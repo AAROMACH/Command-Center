@@ -1,6 +1,7 @@
 'use client';
 
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
+import { PolishWriting } from '@/components/polish-writing';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { isClient } from '@/lib/permissions';
 import { 
@@ -351,6 +352,17 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                     value={formData.scope}
                     onChange={e => setFormData({...formData, scope: e.target.value})}
                     className="bg-bg-primary h-24 text-xs font-medium"
+                />
+                <PolishWriting
+                  kind="project"
+                  title={formData.name || ''}
+                  scope={formData.scope || ''}
+                  context={{ clientName: formData.client, location: formData.location }}
+                  onApply={patch => setFormData(prev => ({
+                    ...prev,
+                    ...(patch.title !== undefined ? { name: patch.title } : {}),
+                    ...(patch.scope !== undefined ? { scope: patch.scope } : {}),
+                  }))}
                 />
               </div>
 

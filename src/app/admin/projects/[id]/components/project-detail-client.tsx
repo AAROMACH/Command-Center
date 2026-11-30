@@ -1,5 +1,6 @@
 'use client';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
+import { PolishWriting } from '@/components/polish-writing';
 import { createProjectInvoice } from '@/lib/project-billing';
 import { usePricingSettings } from '@/hooks/use-billing';
 import { projectLead } from '@/components/project-views';
@@ -390,6 +391,22 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                                             className="bg-bg-primary h-24 text-[11px] leading-relaxed resize-none"
                                             placeholder="Define primary objectives and technical requirements..."
                                         />
+                                        {!isReadOnly && (
+                                          <PolishWriting
+                                            kind="project"
+                                            title={editedProject.name || ''}
+                                            scope={editedProject.scope || ''}
+                                            context={{
+                                              clientName: editedProject.client,
+                                              location: editedProject.location,
+                                            }}
+                                            onApply={patch => setEditedProject({
+                                              ...editedProject,
+                                              ...(patch.title !== undefined ? { name: patch.title } : {}),
+                                              ...(patch.scope !== undefined ? { scope: patch.scope } : {}),
+                                            })}
+                                          />
+                                        )}
                                     </div>
                                     <div className="space-y-2 text-left">
                                         <Label className="text-[10px] font-bold text-text-muted">Access Instructions</Label>

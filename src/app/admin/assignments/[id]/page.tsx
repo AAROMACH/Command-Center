@@ -16,6 +16,7 @@ import {
 } from 'firebase/firestore';
 import type { WorkOrder, Technician } from '@/lib/types';
 import { StatusBadge } from '@/components/status-badge';
+import { PolishWriting } from '@/components/polish-writing';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState, LoadingState, PageLoading } from '@/components/empty-state';
 import { statusLabel, TONE_DOT, TONE_TEXT } from '@/lib/status-styles';
@@ -887,6 +888,24 @@ export default function AssignmentDetailPage() {
                       <FileText size={12} className="text-accent-gold" /> Scope of Work
                     </Label>
                     <Textarea placeholder="Detailed requirements..." value={editedOrder.description || ''} onChange={(e) => setEditedOrder({ ...editedOrder, description: e.target.value })} className="bg-bg-primary border-border-sub h-24 text-xs" />
+                    <PolishWriting
+                      kind="assignment"
+                      title={editedOrder.title || ''}
+                      scope={editedOrder.description || ''}
+                      scopeLabel="Description"
+                      context={{
+                        clientName: editedOrder.clientName,
+                        location: editedOrder.location,
+                        jobType: editedOrder.jobType,
+                        projectType: editedOrder.projectType,
+                      }}
+                      onApply={patch => setEditedOrder(prev => prev ? {
+                        ...prev,
+                        ...(patch.title !== undefined ? { title: patch.title } : {}),
+                        ...(patch.scope !== undefined ? { description: patch.scope } : {}),
+                      } : prev)}
+                      className="mt-2"
+                    />
                   </div>
                 </div>
 

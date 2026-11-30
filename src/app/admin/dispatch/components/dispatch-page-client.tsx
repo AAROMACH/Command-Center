@@ -535,7 +535,7 @@ export function DispatchPageClient() {
     try {
       const target = toUnassignedWorkOrder(wo, [{
         type: 'status_change',
-        date: format(new Date(), 'MM-dd-yyyy'),
+        date: new Date().toISOString(),
         details: `Sent back to Dispatch Hub by ${adminName} from the review queue.`,
         user: adminName,
       }]);

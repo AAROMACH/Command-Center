@@ -285,7 +285,7 @@ export default function AssignmentDetailPage() {
       } as any);
     }
 
-    history.push({ type: 'note', date: format(new Date(), 'MM-dd-yyyy'), details: 'Job details edited.', user: currentUser?.name || 'Admin' });
+    history.push({ type: 'note', date: new Date().toISOString(), details: 'Job details edited.', user: currentUser?.name || 'Admin' });
     finalUpdate.history = history;
 
     // A doc's collection follows its assignment state: unassigned jobs live
@@ -746,7 +746,15 @@ export default function AssignmentDetailPage() {
                         <div className="flex items-start gap-2">
                           <MapPin size={12} className="mt-0.5 shrink-0 text-text-muted" />
                           <dt className="w-16 shrink-0 text-[11px] text-text-muted">Location</dt>
-                          <dd className="min-w-0 break-words text-[12px] text-text-secondary">
+                          {/* On site / off site is the fact that matters: was
+                              the tech at the customer's building? A place name
+                              only shows when there is no verdict to give. */}
+                          <dd className={cn(
+                            'min-w-0 break-words text-[12px]',
+                            st.presence?.onSite === true && 'font-semibold text-text-green',
+                            st.presence?.onSite === false && 'font-semibold text-text-red',
+                            st.presence?.onSite == null && 'text-text-secondary',
+                          )}>
                             {st.location || <span className="text-text-muted">Not recorded</span>}
                           </dd>
                         </div>

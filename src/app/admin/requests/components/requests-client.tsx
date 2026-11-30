@@ -286,7 +286,10 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                     requestId: selectedRequest.id,
                     ...(selectedRequest.clientId ? { clientId: selectedRequest.clientId } : {}),
                     history: [
-                        { type: 'note', date: today, details: `Converted from service intake ${selectedRequest.id.toUpperCase()}.`, user: currentUser?.name || 'Admin' }
+                        // `now`, not `today`: a date-only value renders as
+                        // 12:00 AM in Event history. scheduleDate above is a
+                        // real date and stays one.
+                        { type: 'note', date: now, details: `Converted from service intake ${selectedRequest.id.toUpperCase()}.`, user: currentUser?.name || 'Admin' }
                     ]
                 };
 

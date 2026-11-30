@@ -229,7 +229,9 @@ export const WorkOrdersTable = React.memo(({
       const assignmentId = await createDocId(ID_PREFIXES.ASSIGNMENT);
       const assignmentRef = doc(db, 'assignments', assignmentId);
       const woRef = doc(db, 'workOrders', selectedOrder.id);
-      const today = format(new Date(), 'MM-dd-yyyy');
+      // Full instant: a date-only value renders as 12:00 AM and breaks
+      // site-time location matching (lib/assignment-events).
+      const today = new Date().toISOString();
 
       const assignmentData = {
           ...selectedOrder,
@@ -279,7 +281,8 @@ export const WorkOrdersTable = React.memo(({
       toast({ title: "Pay change requested", description: "Pay changes need approval from a pay admin." });
     }
 
-    const today = format(new Date(), 'MM-dd-yyyy');
+    // Full instant — see the note on the other `today` in this file.
+    const today = new Date().toISOString();
     const history = [...(editedOrder.history || [])];
 
     // Read the RAW legacy field, not the assignedTechnicianId-preferring

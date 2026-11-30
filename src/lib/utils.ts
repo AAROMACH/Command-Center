@@ -109,14 +109,44 @@ export function formatCityState(location: string) {
 }
 
 /**
+ * Reverse geocode through our own API route, for clients with no Maps SDK.
+ * Returns null on any failure so the caller can fall back to coordinates —
+ * a missing place name must never block a check-in.
+ */
+async function reverseGeocodeOnServer(lat: number, lng: number): Promise<string | null> {
+  try {
+    // Imported lazily: lib/firebase pulls in the whole client SDK, and this
+    // file is used by server code paths that must not load it.
+    const { auth } = await import('./firebase');
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return null;
+    const res = await fetch(`/api/geocode/reverse?lat=${lat}&lng=${lng}`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const body = await res.json() as { place?: string | null };
+    return body.place || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * High-fidelity Reverse Geocoding Utility.
  * Resolves raw coordinates into tactical city/state anchors.
  */
 export async function reverseGeocode(lat: number, lng: number): Promise<string> {
   if (typeof window === 'undefined' || !window.google || !window.google.maps) {
-    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`; // Fallback to coords if API restricted
+    // The Maps JS SDK is only injected by a few admin dialogs, so on the
+    // technician app this branch is always taken. It used to return the raw
+    // coordinates, which is why every check-in recorded "42.2814, -83.3863"
+    // instead of a place name. Ask the server instead; it holds the key and
+    // needs no SDK on the phone.
+    const viaServer = await reverseGeocodeOnServer(lat, lng);
+    return viaServer ?? `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
   }
-  
+
   const geocoder = new window.google.maps.Geocoder();
   try {
     const response = await new Promise<any>((resolve, reject) => {

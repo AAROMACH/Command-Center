@@ -5,8 +5,9 @@ import {
 } from 'firebase/firestore';
 import { fetchHelperJob, recentHelperJobs } from './tech-assignments';
 import { db } from './firebase';
-import type { WorkOrder } from './types';
+import type { AssignmentHistoryEntry, WorkOrder } from './types';
 import { calculateDistance, getTacticalCoords, getTacticalLocation } from './utils';
+import { parseCoordText, sitePresence, type SitePresence } from './site-presence';
 import { canCheckIn, canCheckOut, canComplete, canConfirm, canStartTrip, reopenStatusFor } from './trip-flow';
 import { externalWorkOrderId } from './work-order-identity';
 import { removeJobFromDraftLogs, fileCompletedJob } from './weekly-log';
@@ -85,14 +86,63 @@ async function liveJob(job: Job): Promise<{ ref: ReturnType<typeof doc>; data: J
   throw new TechActionError('This job no longer exists.');
 }
 
-const historyEntry = (details: string, user: string, type: 'status_change' | 'note' = 'status_change') => ({
-  type,
-  date: format(new Date(), 'MM-dd-yyyy'),
-  details,
-  user,
-  // Makes each entry unique so arrayUnion never collapses two real events.
-  at: new Date().toISOString(),
-});
+/**
+ * One history row.
+ *
+ * `date` is a full ISO instant. It used to be 'MM-dd-yyyy', which threw the
+ * time away: every event rendered as 12:00 AM, and site-time location matching
+ * (lib/assignment-events) compared an arrival event at local midnight against
+ * a real `checkInAt`, missed its 10-minute window, and showed "Not recorded".
+ *
+ * `fix` carries the GPS reading and the on-site verdict so the record says
+ * where the tech actually was, rather than leaving a coordinate pair buried in
+ * the prose.
+ */
+const historyEntry = (
+  details: string,
+  user: string,
+  type: 'status_change' | 'note' = 'status_change',
+  fix?: ActionFix,
+): AssignmentHistoryEntry => {
+  const iso = new Date().toISOString();
+  return {
+    type,
+    date: iso,
+    details,
+    user,
+    // Kept for older readers, and it makes each entry unique so arrayUnion
+    // never collapses two real events.
+    at: iso,
+    lat: fix?.coords?.lat ?? null,
+    lng: fix?.coords?.lng ?? null,
+    onSite: fix?.presence?.onSite ?? null,
+    distanceMi: fix?.presence?.miles ?? null,
+    place: fix?.place ?? null,
+  };
+};
+
+/** Where the tech was when they acted, and how that compares to the job site. */
+type ActionFix = {
+  coords: { lat: number; lng: number } | null;
+  presence: SitePresence | null;
+  /** A place name, or null when only coordinates could be had. */
+  place: string | null;
+};
+
+/**
+ * Build the fix for an action: the GPS reading, a readable place name when the
+ * text we got is not just a coordinate pair, and the on-site verdict against
+ * the job's geocoded location.
+ */
+function buildFix(coords: { lat: number; lng: number } | null, locationText: string, job: Job): ActionFix {
+  return {
+    coords,
+    // getTacticalLocation falls back to "lat, lng" when it cannot name the
+    // place; that is data, not a name, so it is not stored as one.
+    place: parseCoordText(locationText) ? null : (locationText || null),
+    presence: coords ? sitePresence(coords, { lat: job.lat, lng: job.lng }) : null,
+  };
+}
 
 /** Close the job's open trip: end time/location, and miles when start coords exist. */
 async function finalizeOpenTrip(tripId: string | null | undefined, endLocation: string) {
@@ -121,7 +171,9 @@ async function finalizeOpenTrip(tripId: string | null | undefined, endLocation: 
 
 async function createTrip(job: Job, ctx: TechActionContext, location: string, kind: 'start_trip' | 'check_in'): Promise<string | null> {
   try {
-    const coords = kind === 'start_trip' ? await getTacticalCoords() : null;
+    // A check-in needs its fix too: without it there is nothing to compare
+    // against the job's coordinates, so on-site/off-site cannot be answered.
+    const coords = await getTacticalCoords();
     const now = new Date();
     // The id is made on the phone, so the job can point at the trip at once;
     // the trip write itself finishes in the background (it's a side record —
@@ -137,8 +189,12 @@ async function createTrip(job: Job, ctx: TechActionContext, location: string, ki
       date: format(now, 'yyyy-MM-dd'),
       startLocation: kind === 'start_trip' ? location : '',
       endLocation: '',
-      startLat: coords?.lat ?? null,
-      startLng: coords?.lng ?? null,
+      // Only a real drive gets a start point; a check-in-only record would
+      // otherwise look like a trip that began at the site.
+      startLat: kind === 'start_trip' ? coords?.lat ?? null : null,
+      startLng: kind === 'start_trip' ? coords?.lng ?? null : null,
+      arrivalLat: kind === 'check_in' ? coords?.lat ?? null : null,
+      arrivalLng: kind === 'check_in' ? coords?.lng ?? null : null,
       miles: 0,
       // A check-in-only record (Field Nation jobs skip Start Trip) tracks time
       // on site, not a drive, so it isn't reimbursable mileage.
@@ -192,7 +248,7 @@ async function onSiteElsewhere(techId: string, jobId: string): Promise<string | 
  */
 async function performHelperAction(
   ref: ReturnType<typeof doc>, live: Job, action: TechJobAction, ctx: TechActionContext,
-  started: { locationP: Promise<string>; elsewhereP: Promise<string | null> },
+  started: { locationP: Promise<string>; coordsP: Promise<{ lat: number; lng: number } | null>; elsewhereP: Promise<string | null> },
 ): Promise<TechActionResult> {
   const me = ctx.techId;
   const view = helperView(live, me);
@@ -212,6 +268,7 @@ async function performHelperAction(
   const now = format(new Date(), 'h:mm a');
   const iso = new Date().toISOString();
   const location = await started.locationP;
+  const fix = buildFix(await started.coordsP.catch(() => null), location, live);
   const user = `${ctx.techName} (helper)`;
   const current = helperProgressOf(live, me);
   const tripId = current.activeTripLogId || null;
@@ -219,7 +276,7 @@ async function performHelperAction(
   const write = (patch: Partial<HelperProgress>, details: string, type: 'status_change' | 'note' = 'note') =>
     updateDoc(ref, {
       [`helperProgress.${me}`]: { ...current, ...patch, updatedAt: iso },
-      history: arrayUnion(historyEntry(details, user, type)),
+      history: arrayUnion(historyEntry(details, user, type, fix)),
     });
 
   switch (action) {
@@ -297,10 +354,13 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
   // place name and (for check-in) the "on site elsewhere" check run while the
   // job is read.
   const locationP = getTacticalLocation();
+  // The numeric fix, alongside the place name: without it there is nothing to
+  // compare against the job's coordinates, so on-site/off-site is unknowable.
+  const coordsP = getTacticalCoords();
   const elsewhereP = action === 'checkIn' ? onSiteElsewhere(ctx.techId, job.id) : Promise.resolve(null);
-  locationP.catch(() => {}); elsewhereP.catch(() => {});
+  locationP.catch(() => {}); coordsP.catch(() => {}); elsewhereP.catch(() => {});
   const { ref, data: live } = await liveJob(job);
-  if (isHelperOn(live, ctx.techId)) return performHelperAction(ref, live, action, ctx, { locationP, elsewhereP });
+  if (isHelperOn(live, ctx.techId)) return performHelperAction(ref, live, action, ctx, { locationP, coordsP, elsewhereP });
   const allowed: Record<TechJobAction, boolean> = {
     confirm: canConfirm(live),
     startTrip: canStartTrip(live),
@@ -315,6 +375,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
 
   const now = format(new Date(), 'h:mm a');
   const location = await locationP;
+  const fix = buildFix(await coordsP.catch(() => null), location, live);
   const user = ctx.techName;
   const tripId = (live as Job).activeTripLogId || null;
 
@@ -322,7 +383,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
     case 'confirm':
       await updateDoc(ref, {
         status: 'confirmed', isAcknowledged: true,
-        history: arrayUnion(historyEntry(`Assignment confirmed at ${now}. Location: [${location}].`, user)),
+        history: arrayUnion(historyEntry(`Assignment confirmed at ${now}. Location: [${location}].`, user, 'status_change', fix)),
       });
       return { title: 'Assignment Confirmed' };
 
@@ -331,7 +392,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
       await updateDoc(ref, {
         status: 'on-my-way',
         ...(newTrip ? { activeTripLogId: newTrip } : {}),
-        history: arrayUnion(historyEntry(`Trip initiated at ${now}. Status: EN ROUTE. Location: [${location}].`, user)),
+        history: arrayUnion(historyEntry(`Trip initiated at ${now}. Status: EN ROUTE. Location: [${location}].`, user, 'status_change', fix)),
       });
       return newTrip
         ? { title: 'Trip Started', description: 'Status updated to En Route. Trip logged.' }
@@ -356,7 +417,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
         ...(activeTrip ? { activeTripLogId: activeTrip } : {}),
         // First arrival — the client's request tracker shows "work started" at this time.
         ...(!(live as { checkInAt?: string }).checkInAt ? { checkInAt: new Date().toISOString() } : {}),
-        history: arrayUnion(historyEntry(`Arrival verified at ${now}. Status: ON SITE. Location: [${location}].`, user, 'note')),
+        history: arrayUnion(historyEntry(`Arrival verified at ${now}. Status: ON SITE. Location: [${location}].`, user, 'note', fix)),
       });
       // No admin alert per check-in (it emailed/texted every arrival): the
       // alert band's "On site now" and the dispatch board show it live.
@@ -369,7 +430,11 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
       await updateDoc(ref, {
         status: 'checked-out',
         activeTripLogId: null,
-        history: arrayUnion(historyEntry(`Session paused at ${now}. Status: CHECKED OUT. Location: [${location}].`, user, 'note')),
+        // Without this the job read as checked out while Site time still said
+        // "On site now" with no duration: buildSiteTimes works from checkOutAt,
+        // and only the helper path was writing it.
+        checkOutAt: new Date().toISOString(),
+        history: arrayUnion(historyEntry(`Session paused at ${now}. Status: CHECKED OUT. Location: [${location}].`, user, 'note', fix)),
       });
       return { title: 'Checked Out', description: 'Time on site and trip mileage recorded.' };
 
@@ -382,7 +447,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
         activeTripLogId: null,
         completedAt: new Date().toISOString(),
         // ui-check-ignore: weekly-log-audit matches this stored text
-        history: arrayUnion(historyEntry(`Mission finalized at ${now}. Status: CLOSED. Location: [${location}].`, user, 'note')),
+        history: arrayUnion(historyEntry(`Mission finalized at ${now}. Status: CLOSED. Location: [${location}].`, user, 'note', fix)),
       }));
       NotificationService.notifyAdmins('Job completed',
         `Technician ${user} completed ${live.id.toUpperCase()} at ${location}.`, { id: live.id, type: 'assignment' }).catch(() => {});
@@ -395,7 +460,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
       await updateDoc(ref, {
         status: reopenStatusFor(live),
         // ui-check-ignore: stored history text, kept stable
-        history: arrayUnion(historyEntry(`Mission re-opened at ${now} for correction. Location: [${location}].`, user, 'note')),
+        history: arrayUnion(historyEntry(`Mission re-opened at ${now} for correction. Location: [${location}].`, user, 'note', fix)),
       });
       return { title: 'Job reopened', description: 'Removed from your Draft weekly log until it is completed again.' };
   }

@@ -80,6 +80,36 @@ export type Notification = {
 
 export type SlaStatus = 'on-track' | 'at-risk' | 'breached' | 'met';
 
+/**
+ * One row of a job's event history.
+ *
+ * `date` is the event's timestamp. New rows write a full ISO string; rows
+ * written before that fix hold a date-only 'MM-dd-yyyy', which parses to local
+ * midnight — the reason every older event rendered as 12:00 AM, and the reason
+ * site-time location matching missed (lib/assignment-events). `at` has always
+ * carried the true ISO instant, so readers prefer it and fall back to `date`.
+ *
+ * The declared `type` values are the ones the tech flow writes; several call
+ * sites also write 'tech_swapped', 'helper_added' and 'helper_removed', which
+ * lib/assignment-events classifies by wording.
+ */
+export type AssignmentHistoryEntry = {
+  type: 'tech_swap' | 'tech_add' | 'tech_remove' | 'status_change' | 'note' | 'revisit' | (string & {});
+  date: string;
+  details: string;
+  user: string;
+  /** True ISO instant. Also makes each entry unique so arrayUnion can't collapse two real events. */
+  at?: string;
+  /** GPS fix taken on the tech's phone when the action happened. */
+  lat?: number | null;
+  lng?: number | null;
+  /** Verdict against the job's own coordinates at the time (lib/site-presence). */
+  onSite?: boolean | null;
+  distanceMi?: number | null;
+  /** Place name, when one could be resolved. Never a bare coordinate pair. */
+  place?: string | null;
+};
+
 export type WorkOrder = {
   id: string;
   workOrderId?: string;
@@ -116,7 +146,15 @@ export type WorkOrder = {
   isAcknowledged?: boolean;
   isImported?: boolean;
   source?: 'Imported' | 'Manual' | 'Client';
-  history?: { type: 'tech_swap' | 'tech_add' | 'tech_remove' | 'status_change' | 'note' | 'revisit'; date: string; details: string; user: string }[];
+  /**
+   * The lead tech's own time on site (helpers keep theirs in helperProgress).
+   * Both are ISO instants and drive the Site time card in lib/assignment-events.
+   */
+  checkInAt?: string;
+  checkOutAt?: string;
+  /** The trip record currently open for the lead, if any. */
+  activeTripLogId?: string | null;
+  history?: AssignmentHistoryEntry[];
   notes?: string;
   reimbursements?: FinancialRecord[];
   finalPay?: number;
@@ -1135,6 +1173,9 @@ export type TripLog = {
   endLng?: number | null;
   arrivedAt?: string;
   arrivalLocation?: string;
+  /** GPS fix at check-in — what on-site/off-site is judged from. */
+  arrivalLat?: number | null;
+  arrivalLng?: number | null;
   startOdometer?: number;
   endOdometer?: number;
   calculatedMiles?: number;

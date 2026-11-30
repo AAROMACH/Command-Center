@@ -18,7 +18,11 @@ import type { WorkOrder, Technician } from '@/lib/types';
 import { StatusBadge } from '@/components/status-badge';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState, LoadingState, PageLoading } from '@/components/empty-state';
-import { statusLabel } from '@/lib/status-styles';
+import { statusLabel, TONE_DOT, TONE_TEXT } from '@/lib/status-styles';
+import {
+  buildAssignmentEvents, buildSiteTimes, formatDuration,
+  CATEGORY_LABEL, type EventCategory,
+} from '@/lib/assignment-events';
 import { PayHistorySection, useAssignmentPayHistory } from './pay-history';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -32,7 +36,7 @@ import {
   ShieldCheck, Phone, Calendar, Clock, DollarSign,
   Briefcase, MapPin, Navigation, AlertTriangle, Users, UserPlus,
   ArrowLeftRight, Flag, Activity, MessageSquare, ExternalLink, Wrench,
-  Pencil, Type, FileText,
+  Pencil, Type, FileText, LogIn, LogOut, Timer,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, sanitize, isAssignableTechnician, isInactiveTechnician, sortTechniciansForDeployment } from '@/lib/utils';
@@ -114,7 +118,7 @@ export default function AssignmentDetailPage() {
   const [helperOpen, setHelperOpen] = useState(false);
   const [helperTechId, setHelperTechId] = useState('');
   const [detailView, setDetailView] = useState<'overview' | 'pay' | 'history'>('overview');
-  const [historyTypeFilter, setHistoryTypeFilter] = useState('all');
+  const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | EventCategory>('all');
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editedOrder, setEditedOrder] = useState<WorkOrder | null>(null);
   const dir = useClientDirectory();
@@ -388,8 +392,12 @@ export default function AssignmentDetailPage() {
   const dayNum   = dateObj ? format(dateObj, 'd') : '—';
   const yearStr  = dateObj ? format(dateObj, 'yyyy') : '—';
 
-  const HISTORY_DOTS = ['bg-text-green', 'bg-accent-gold', 'bg-brand-blue', 'bg-brand-red'];
-  const recentHistory = [...(assignment.history || [])].reverse().slice(0, 6);
+  // The whole timeline, newest first. It is NOT truncated here: the old code
+  // sliced to 6 rows and then filtered, so a filter could report "no history"
+  // while matching events sat just outside the slice.
+  const timeline = buildAssignmentEvents(assignment);
+  const siteTimes = buildSiteTimes(assignment, primTechId, helperIds, timeline);
+  const presentCategories = Array.from(new Set(timeline.map(e => e.category)));
 
   const jobDetailRows: { label: string; value?: string; icon: React.ElementType; mono?: boolean }[] = [
     { label: 'Client',      value: assignment.clientName,                                          icon: Users },
@@ -678,53 +686,176 @@ export default function AssignmentDetailPage() {
       {detailView === 'pay' && <PayHistorySection history={payHistory} />}
 
       {detailView === 'history' && (
-        <section className={cn(cardCls, 'flex flex-col p-4')}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className={sectionTitle}><Activity size={14} className="text-text-muted" /> Event history</h2>
-            <Select value={historyTypeFilter} onValueChange={setHistoryTypeFilter}>
-              <SelectTrigger className="h-8 w-[160px] border-border-main bg-bg-primary text-[12px]">
-                <SelectValue placeholder="All events" />
-              </SelectTrigger>
-              <SelectContent className="border-border-main bg-bg-elevated">
-                <SelectItem value="all" className="text-[12px]">All events</SelectItem>
-                <SelectItem value="status" className="text-[12px]">Status changes</SelectItem>
-                <SelectItem value="assignment" className="text-[12px]">Assignments</SelectItem>
-                <SelectItem value="note" className="text-[12px]">Notes</SelectItem>
-                <SelectItem value="dispatch" className="text-[12px]">Dispatch</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="space-y-5">
 
-          {(() => {
-            const filtered = recentHistory.filter(ev =>
-              historyTypeFilter === 'all' || (ev.type || '').includes(historyTypeFilter)
-            );
-            return filtered.length > 0 ? (
-              <ol className="max-h-[480px] overflow-y-auto">
-                {filtered.map((ev, i) => {
-                  const evDate = parseLocalDate(ev.date);
-                  const dateStr = evDate ? format(evDate, 'MM-dd-yyyy') : ev.date?.slice(0, 10) || '';
-                  const timeStr = evDate ? format(evDate, 'h:mm a') : '';
+          {/* Site time — who was on site, when, where, and for how long.
+              Read from the structured checkInAt / checkOutAt fields rather
+              than parsed out of the history prose. */}
+          <section className={cn(cardCls, 'p-4')}>
+            <h2 className={cn(sectionTitle, 'mb-3')}>
+              <Timer size={14} className="text-text-muted" /> Site time
+            </h2>
+            {siteTimes.length > 0 ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {siteTimes.map(st => {
+                  const t = allTechs.find(x => x.id === st.techId);
+                  const clock = (d: Date | null) =>
+                    d ? format(d, 'h:mm a') : '—';
+                  const day = (d: Date | null) => (d ? format(d, 'MM-dd-yyyy') : '');
                   return (
-                    <li key={i} className="flex gap-3 border-b border-border-sub py-2.5 last:border-0">
-                      <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', HISTORY_DOTS[i % HISTORY_DOTS.length])} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                          <p className="text-[13px] font-medium text-text-primary">{statusLabel(ev.type || 'event')}</p>
-                          {ev.user && <span className="shrink-0 text-[11px] text-text-muted">{ev.user}</span>}
-                        </div>
-                        <p className="font-mono text-[11px] text-text-muted">{dateStr}{timeStr && ` ${timeStr}`}</p>
-                        {ev.details && <p className="mt-0.5 break-words text-[12px] leading-snug text-text-secondary">{ev.details}</p>}
+                    <div key={st.techId} className="rounded-lg border border-border-sub bg-bg-primary p-3">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <p className="truncate text-[13px] font-semibold text-text-primary">
+                          {t?.name || 'Unknown tech'}
+                        </p>
+                        <span className="shrink-0 text-[10px] uppercase tracking-wide text-text-muted">
+                          {st.role}
+                        </span>
                       </div>
-                    </li>
+
+                      <dl className="mt-2 space-y-1">
+                        <div className="flex items-center gap-2">
+                          <LogIn size={12} className="shrink-0 text-accent-gold" />
+                          <dt className="w-16 shrink-0 text-[11px] text-text-muted">In</dt>
+                          <dd className="font-mono text-[12px] text-text-primary">
+                            {clock(st.checkInAt)}
+                            {st.checkInAt && (
+                              <span className="ml-1.5 text-[10px] text-text-muted">
+                                {day(st.checkInAt)}
+                              </span>
+                            )}
+                          </dd>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <LogOut size={12} className="shrink-0 text-text-green" />
+                          <dt className="w-16 shrink-0 text-[11px] text-text-muted">Out</dt>
+                          <dd className="font-mono text-[12px] text-text-primary">
+                            {st.onSiteNow
+                              ? <span className="text-accent-gold">On site now</span>
+                              : clock(st.checkOutAt)}
+                          </dd>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Clock size={12} className="shrink-0 text-text-muted" />
+                          <dt className="w-16 shrink-0 text-[11px] text-text-muted">Duration</dt>
+                          <dd className="font-mono text-[12px] text-text-primary">
+                            {formatDuration(st.minutes)}
+                          </dd>
+                        </div>
+                        <div className="flex items-start gap-2">
+                          <MapPin size={12} className="mt-0.5 shrink-0 text-text-muted" />
+                          <dt className="w-16 shrink-0 text-[11px] text-text-muted">Location</dt>
+                          <dd className="min-w-0 break-words text-[12px] text-text-secondary">
+                            {st.location || <span className="text-text-muted">Not recorded</span>}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                   );
                 })}
-              </ol>
+              </div>
             ) : (
-              <EmptyState compact icon={Activity} title="No history recorded" />
-            );
-          })()}
-        </section>
+              <EmptyState
+                compact
+                icon={Timer}
+                title="No check-ins recorded"
+                description="Site time appears here once a tech checks in on this job."
+              />
+            )}
+          </section>
+
+          {/* Event history */}
+          <section className={cn(cardCls, 'flex flex-col p-4')}>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className={sectionTitle}>
+                <Activity size={14} className="text-text-muted" /> Event history
+              </h2>
+              <span className="text-[11px] text-text-muted">
+                {timeline.length} event{timeline.length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            {/* Filters list only the categories this job actually has, so no
+                option can return an empty result. */}
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {([
+                ['all', 'All'],
+                ...presentCategories.map(c => [c, CATEGORY_LABEL[c]] as const),
+              ] as ReadonlyArray<readonly ['all' | EventCategory, string]>).map(([value, label]) => {
+                const count = value === 'all'
+                  ? timeline.length
+                  : timeline.filter(e => e.category === value).length;
+                const active = historyTypeFilter === value;
+                return (
+                  <button
+                    key={value}
+                    onClick={() => setHistoryTypeFilter(value)}
+                    className={cn(
+                      'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      active
+                        ? 'border-brand-red bg-brand-red text-white'
+                        : 'border-border-main bg-bg-primary text-text-secondary hover:text-text-primary',
+                    )}
+                  >
+                    {label}
+                    <span className={cn('ml-1.5', active ? 'text-white/70' : 'text-text-muted')}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(() => {
+              const filtered = timeline.filter(
+                ev => historyTypeFilter === 'all' || ev.category === historyTypeFilter,
+              );
+              return filtered.length > 0 ? (
+                <ol className="max-h-[520px] overflow-y-auto pr-1">
+                  {filtered.map((ev, i) => (
+                    <li
+                      key={i}
+                      className="flex gap-3 border-b border-border-sub py-2.5 last:border-0"
+                    >
+                      <span
+                        className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', TONE_DOT[ev.tone])}
+                      />
+                      <div className="min-w-0 flex-1">
+                        {/* Line 1 — what happened, and who */}
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <p className={cn('text-[13px] font-semibold', TONE_TEXT[ev.tone])}>
+                            {ev.label}
+                          </p>
+                          <span className="shrink-0 text-[11px] text-text-muted">{ev.user}</span>
+                        </div>
+                        {/* Line 2 — when, then where */}
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-text-muted">
+                          <span>
+                            {ev.at ? format(ev.at, 'MM-dd-yyyy h:mm a') : ev.rawDate || '—'}
+                          </span>
+                          {ev.location && (
+                            <span className="flex items-center gap-1 text-text-secondary">
+                              <MapPin size={10} className="shrink-0" />
+                              {ev.location}
+                            </span>
+                          )}
+                        </p>
+                        {/* Line 3 — anything left over */}
+                        {ev.detail && (
+                          <p className="mt-0.5 break-words text-[12px] leading-snug text-text-secondary">
+                            {ev.detail}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <EmptyState compact icon={Activity} title="No history recorded" />
+              );
+            })()}
+          </section>
+        </div>
       )}
 
       {/* Dialogs ────────────────────────────────────────────────────────── */}

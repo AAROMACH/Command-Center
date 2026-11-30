@@ -31,6 +31,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn, reverseGeocode } from '@/lib/utils';
+import { formatMiles, sitePresence } from '@/lib/site-presence';
 import { Badge } from '@/components/ui/badge';
 
 const LocationMap = dynamic(() => import('@/components/location-map'), { ssr: false });
@@ -55,8 +56,9 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
     const [isLocating, setIsLocating] = useState(false);
     const { toast } = useToast();
 
-    // Simulated distance for prototyping logic
-    const [simulatedDistance, setSimulatedDistance] = useState(0.4); 
+    // Real distance from the selected job's geocoded coordinates to the fix
+    // taken on this phone. This was `Math.random() > 0.7 ? 1.4 : 0.4`, so
+    // "Too far from site" was a coin flip rather than a measurement.
 
     /**
      * System-wide Session Monitor.
@@ -79,7 +81,6 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
                             city
                         });
                         setIsLocating(false);
-                        setSimulatedDistance(Math.random() > 0.7 ? 1.4 : 0.4);
                     },
                     (error) => {
                         console.error("Geolocation error:", error);
@@ -104,6 +105,8 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
             id: wo.id,
             name: `${wo.id.toUpperCase()} - ${wo.description}`,
             location: wo.location,
+            lat: wo.lat ?? null,
+            lng: wo.lng ?? null,
             type: 'Assignment' as const,
             icon: FileText
         }));
@@ -111,6 +114,8 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
             id: p.id,
             name: p.name,
             location: p.location,
+            lat: (p as { lat?: number | null }).lat ?? null,
+            lng: (p as { lng?: number | null }).lng ?? null,
             type: 'Project' as const,
             icon: Briefcase
         }));
@@ -131,7 +136,13 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
         searchableItems.find(i => i.id === selectedId),
     [selectedId, searchableItems]);
 
-    const isOutOfRange = simulatedDistance > 1.0;
+    // Unknown is not off site: a job whose address never geocoded, or a tech
+    // whose fix failed, must not be recorded as having checked in elsewhere.
+    const presence = sitePresence(
+        userLocation,
+        selectedItem ? { lat: selectedItem.lat, lng: selectedItem.lng } : null,
+    );
+    const isOutOfRange = presence.onSite === false;
 
     const handleCheckIn = () => {
         if (!selectedId || !userLocation) return;
@@ -140,12 +151,20 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
             toast({
                 variant: "destructive",
                 title: "Check-in flagged",
-                description: `You appear to be in ${userLocation.city}, ${simulatedDistance} mi from the site. Your check-in was saved and flagged for review.`,
+                description: `You appear to be ${formatMiles(presence.miles ?? 0)} from the site. Your check-in was saved and flagged for review.`,
             });
-        } else {
+        } else if (presence.onSite === true) {
             toast({
                 title: "Checked in",
-                description: `Location confirmed in ${userLocation.city}. You're now on site.`,
+                description: "Location confirmed — you're on site.",
+            });
+        } else {
+            // Saved either way; we just can't vouch for where it happened.
+            toast({
+                title: "Checked in",
+                description: presence.reason === 'no_site_coords'
+                    ? "Saved. This job has no site coordinates, so the location couldn't be confirmed."
+                    : "Saved, but your location couldn't be confirmed.",
             });
         }
         setIsOpen(false);
@@ -276,11 +295,15 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
                                     <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted text-left">Distance check</p>
                                     {isOutOfRange ? (
                                         <p className="text-[12px] font-semibold text-text-red flex items-center gap-1.5 text-left">
-                                            <AlertCircle size={12}/> Too far from site ({simulatedDistance} mi)
+                                            <AlertCircle size={12}/> Too far from site ({formatMiles(presence.miles ?? 0)})
                                         </p>
-                                    ) : (
+                                    ) : presence.onSite === true ? (
                                         <p className="text-[12px] font-semibold text-text-green flex items-center gap-1.5 text-left">
                                             <ShieldCheck size={12}/> On site
+                                        </p>
+                                    ) : (
+                                        <p className="text-[12px] font-semibold text-text-muted flex items-center gap-1.5 text-left">
+                                            <AlertCircle size={12}/> {presence.label}
                                         </p>
                                     )}
                                 </div>

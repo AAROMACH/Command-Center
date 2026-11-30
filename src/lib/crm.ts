@@ -28,6 +28,7 @@ export const SOURCES: { key: Lead['source']; label: string }[] = [
   { key: 'partner', label: 'Partner / GC' },
   { key: 'trade_show', label: 'Trade Show' },
   { key: 'field_nation', label: 'Field Nation' },
+  { key: 'research_agent', label: 'Research Agent' },
   { key: 'other', label: 'Other' },
 ];
 export const sourceLabel = (s?: string) => SOURCES.find(x => x.key === s)?.label ?? (s || '').replace(/_/g, ' ');

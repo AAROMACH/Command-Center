@@ -80,6 +80,36 @@ export type Notification = {
 
 export type SlaStatus = 'on-track' | 'at-risk' | 'breached' | 'met';
 
+/**
+ * One row of a job's event history.
+ *
+ * `date` is the event's timestamp. New rows write a full ISO string; rows
+ * written before that fix hold a date-only 'MM-dd-yyyy', which parses to local
+ * midnight — the reason every older event rendered as 12:00 AM, and the reason
+ * site-time location matching missed (lib/assignment-events). `at` has always
+ * carried the true ISO instant, so readers prefer it and fall back to `date`.
+ *
+ * The declared `type` values are the ones the tech flow writes; several call
+ * sites also write 'tech_swapped', 'helper_added' and 'helper_removed', which
+ * lib/assignment-events classifies by wording.
+ */
+export type AssignmentHistoryEntry = {
+  type: 'tech_swap' | 'tech_add' | 'tech_remove' | 'status_change' | 'note' | 'revisit' | (string & {});
+  date: string;
+  details: string;
+  user: string;
+  /** True ISO instant. Also makes each entry unique so arrayUnion can't collapse two real events. */
+  at?: string;
+  /** GPS fix taken on the tech's phone when the action happened. */
+  lat?: number | null;
+  lng?: number | null;
+  /** Verdict against the job's own coordinates at the time (lib/site-presence). */
+  onSite?: boolean | null;
+  distanceMi?: number | null;
+  /** Place name, when one could be resolved. Never a bare coordinate pair. */
+  place?: string | null;
+};
+
 export type WorkOrder = {
   id: string;
   workOrderId?: string;
@@ -116,7 +146,15 @@ export type WorkOrder = {
   isAcknowledged?: boolean;
   isImported?: boolean;
   source?: 'Imported' | 'Manual' | 'Client';
-  history?: { type: 'tech_swap' | 'tech_add' | 'tech_remove' | 'status_change' | 'note' | 'revisit'; date: string; details: string; user: string }[];
+  /**
+   * The lead tech's own time on site (helpers keep theirs in helperProgress).
+   * Both are ISO instants and drive the Site time card in lib/assignment-events.
+   */
+  checkInAt?: string;
+  checkOutAt?: string;
+  /** The trip record currently open for the lead, if any. */
+  activeTripLogId?: string | null;
+  history?: AssignmentHistoryEntry[];
   notes?: string;
   reimbursements?: FinancialRecord[];
   finalPay?: number;
@@ -1135,6 +1173,9 @@ export type TripLog = {
   endLng?: number | null;
   arrivedAt?: string;
   arrivalLocation?: string;
+  /** GPS fix at check-in — what on-site/off-site is judged from. */
+  arrivalLat?: number | null;
+  arrivalLng?: number | null;
   startOdometer?: number;
   endOdometer?: number;
   calculatedMiles?: number;
@@ -1158,7 +1199,7 @@ export type Lead = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
-  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'other';
+  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'other';
   stage: 'new' | 'contacted' | 'qualified' | 'proposal_sent' | 'negotiating' | 'won' | 'lost';
   estimatedValue: number;
   assignedTo: string;
@@ -1198,6 +1239,133 @@ export type Lead = {
   contactId?: string;
   /** Project ops runs once the deal is won. */
   projectId?: string;
+};
+
+// ── Sales lead research agent ──────────────────────────────────────────────
+// The agent discovers opportunities and recommends them; people approve and
+// contact. Candidates live apart from `leads` on purpose: an unapproved
+// candidate must never reach the pipeline, the forecast or the stale-deal
+// digest. Approving one creates a real Lead (source 'research_agent').
+
+/** Which scout found this. Each track has its own cadence and rules. */
+export type ResearchTrack = 'active_opportunity' | 'msp_partnership' | 'local_business';
+
+/**
+ * Intent 1–5. Kept separate from fit and confidence, and never mapped onto a
+ * pipeline Stage: an evergreen vendor portal is 4, not 5, and an employee-only
+ * job posting is 3 unless subcontracting is explicitly accepted.
+ */
+export type IntentLevel = 1 | 2 | 3 | 4 | 5;
+
+/** Where a claim came from. Primary sources outrank aggregators. */
+export type EvidenceSourceType =
+  | 'company_site' | 'partner_page' | 'procurement_page' | 'careers_page'
+  | 'bid_portal' | 'gov_api' | 'news' | 'planning_record' | 'grant_award'
+  | 'directory' | 'job_board' | 'other';
+
+/** Whether the supporting page was actually reachable and still open. */
+export type EvidenceStatus = 'verified' | 'unverified' | 'inaccessible' | 'expired';
+
+/** One supporting fact. No candidate is shown without at least one. */
+export type ResearchEvidence = {
+  /** The exact short statement from the page that supports the claim. */
+  quote: string;
+  /** The publisher's own URL — never a search-provider redirect. */
+  sourceUrl: string;
+  sourceType: EvidenceSourceType;
+  /** Null when the page states no date; never guessed. */
+  publishedAt?: string | null;
+  checkedAt: string;
+  status: EvidenceStatus;
+};
+
+/** Research status, distinct from the sales pipeline's Stage. */
+export type CandidateStatus =
+  | 'new' | 'under_review' | 'approved' | 'assigned'
+  | 'rejected' | 'duplicate' | 'expired' | 'quarantined';
+
+export type SalesLeadCandidate = {
+  id: string;
+  runId: string;
+  track: ResearchTrack;
+  status: CandidateStatus;
+
+  // ── Company ──
+  companyName: string;
+  domain?: string | null;
+  website?: string | null;
+  address?: string | null;
+  /** Independent vs franchise/chain — gates the local-business track only. */
+  ownershipType?: 'independent' | 'franchise' | 'chain' | 'unknown';
+  /** Public contact details only, and only as published. Never guessed. */
+  publicContacts?: { name?: string; title?: string; email?: string; phone?: string }[];
+
+  // ── Opportunity ──
+  title: string;
+  description?: string | null;
+  /** Matched against SERVICE_LINES in lib/crm. */
+  requestedServices?: string[];
+  workLocation?: string | null;
+  /** Whether the work overlaps the service territory, and why. */
+  territoryNote?: string | null;
+  intentLevel: IntentLevel;
+  /** 0–100 territory + service match. Separate from intent. */
+  fitScore: number;
+  /** 0–100. Missing evidence lowers this; it is never inflated to compensate. */
+  confidence: number;
+  /** Licensing, certification, insurance or safety requirements, for a human. */
+  eligibilityFlags?: string[];
+  postedAt?: string | null;
+  deadline?: string | null;
+  applicationUrl?: string | null;
+  paymentTerms?: string | null;
+  nextAction?: string | null;
+
+  evidence: ResearchEvidence[];
+  /** Normalized company+opportunity key — makes repeat runs update, not duplicate. */
+  dedupeKey: string;
+  /** Set when this was quarantined or rejected, so the reason survives. */
+  statusReason?: string | null;
+  /** The lead created when a person approved this. */
+  leadId?: string | null;
+  assignedTo?: string | null;
+  assignedToName?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** One research run, for audit and cost visibility. */
+export type ResearchRun = {
+  id: string;
+  track: ResearchTrack;
+  status: 'running' | 'complete' | 'failed';
+  /** 'schedule' or the uid of the person who pressed the button. */
+  triggeredBy: string;
+  startedAt: string;
+  finishedAt?: string | null;
+  model: string;
+  /** Which discovery sources ran, so a thin run is explainable. */
+  sources: string[];
+  /** Config as it stood for this run — settings change over time. */
+  configSnapshot?: Record<string, unknown>;
+  searchQueries?: number;
+  promptTokens?: number;
+  outputTokens?: number;
+  estimatedCostUsd?: number;
+  /** Sources that refused or required a login. Never silently dropped. */
+  inaccessibleSources?: { source: string; reason: string }[];
+  errors?: string[];
+  counts?: {
+    found: number;
+    created: number;
+    updated: number;
+    rejected: number;
+    quarantined: number;
+  };
 };
 
 export type SurveyPhoto = { url: string; storagePath: string; caption?: string; uploadedAt: string };

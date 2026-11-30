@@ -1123,7 +1123,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         // actually surfaces in the Dispatch Hub's Unassigned tab.
         const target = toUnassignedWorkOrder(wo, [{
             type: 'status_change',
-            date: format(new Date(), 'MM-dd-yyyy'),
+            date: new Date().toISOString(),
             details: `Sent back to Dispatch Hub by ${adminName} — ${technician?.name || 'the tech'} said they didn't do this job.`,
             user: adminName,
         }]);

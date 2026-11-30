@@ -56,6 +56,12 @@ export type Permission =
   | 'admin.crm.import_leads'
   // Price and approve submitted site walks into quotes.
   | 'admin.crm.review_site_walk'
+  // Work the research queue: approve/reject agent-found candidates into leads.
+  | 'admin.crm.review_research'
+  // Optional for Sales (switch on per person): start a research run by hand and
+  // change the agent's settings. Each run spends search/model budget, so this
+  // follows the same per-person pattern as invoicing rather than being default.
+  | 'admin.crm.run_research'
   // Optional for Sales (switch on per person): send approved invoices to clients.
   | 'admin.crm.send_invoice'
   // Optional for Sales (switch on per person): create invoices and bill completed jobs (drafts, for approval).
@@ -194,6 +200,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'admin.crm.create_opportunity', 'admin.crm.create_quote', 'admin.crm.edit_quote', 'admin.crm.send_quote',
   'admin.crm.approve_quote', 'admin.crm.convert_quote', 'admin.crm.mark_won', 'admin.crm.mark_lost',
   'admin.crm.import_leads', 'admin.crm.review_site_walk', 'admin.crm.send_invoice', 'admin.crm.create_invoice',
+  'admin.crm.review_research', 'admin.crm.run_research',
   // Admin - clients
   'admin.clients.view', 'admin.clients.manage',
   // Admin - weekly logs
@@ -267,6 +274,7 @@ export const PERMISSION_TREE: PermissionTree = {
       'admin.crm.create_opportunity', 'admin.crm.create_quote', 'admin.crm.edit_quote', 'admin.crm.send_quote',
       'admin.crm.approve_quote', 'admin.crm.convert_quote', 'admin.crm.mark_won', 'admin.crm.mark_lost',
       'admin.crm.import_leads', 'admin.crm.review_site_walk', 'admin.crm.send_invoice', 'admin.crm.create_invoice',
+      'admin.crm.review_research', 'admin.crm.run_research',
     ],
     clients: ['admin.clients.view', 'admin.clients.manage'],
     logs: [
@@ -461,6 +469,7 @@ export const SUBROLE_DEFINITIONS: Record<AppRole, SubroleDefinition> = {
       'admin.crm.create_lead', 'admin.crm.create_opportunity', 'admin.crm.create_quote',
       'admin.crm.edit_quote', 'admin.crm.send_quote', 'admin.crm.mark_won', 'admin.crm.mark_lost',
       'admin.crm.import_leads', 'admin.crm.review_site_walk',
+      'admin.crm.review_research',
     ],
   },
   field_technician: {

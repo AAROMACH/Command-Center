@@ -107,7 +107,7 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
                 payrollExcluded: true,
                 history: arrayUnion({
                     type: 'note',
-                    date: format(new Date(), 'MM-dd-yyyy'),
+                    date: new Date().toISOString(),
                     details: `Marked not payable through weekly logs by ${adminName} (Insights → Flags → Unlogged jobs).`,
                     user: adminName,
                 }),

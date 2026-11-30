@@ -16,6 +16,7 @@ import { NewLeadDialog } from './components/new-lead-dialog';
 import { LeadDetailDrawer } from './components/lead-detail-drawer';
 import { CloseDealDialog } from './components/close-deal-dialog';
 import { ImportLeadsDialog } from './components/import-leads-dialog';
+import { ResearchQueue, useResearchQueueCount } from './components/research-queue';
 import { cn } from '@/lib/utils';
 import {
   Target, Plus, Search, DollarSign, Phone, Mail, User, TrendingUp, CheckCircle2, XCircle,
@@ -225,6 +226,8 @@ export default function CRMPage() {
   const { user: currentUser } = useAuth();
   const currentUserName = currentUser?.name || '';
   const canImportLeads = hasPermission(currentUser, 'admin.crm.import_leads');
+  const canReviewResearch = hasPermission(currentUser, 'admin.crm.review_research');
+  const researchCount = useResearchQueueCount();
   const [viewMode, _setViewModeRaw] = useState<'kanban' | 'list'>(() => { try { return (localStorage.getItem('cc:crm:view') as 'kanban' | 'list') || 'kanban'; } catch { return 'kanban'; } });
   const setViewMode = (v: 'kanban' | 'list') => { _setViewModeRaw(v); try { localStorage.setItem('cc:crm:view', v); } catch {} };
   const [listSort, setListSort] = useState<{ col: 'company' | 'stage' | 'value' | 'updated' | 'close'; dir: 'asc' | 'desc' }>({ col: 'updated', dir: 'desc' });
@@ -601,6 +604,12 @@ export default function CRMPage() {
             {myDayCount > 0 && <span className="text-[10px] font-bold bg-brand-red text-white px-1.5 py-0.5 rounded">{myDayCount}</span>}
           </TabsTrigger>
           <TabsTrigger value="opportunities" className="crm-tab-trigger">Opportunities</TabsTrigger>
+          {canReviewResearch && (
+            <TabsTrigger value="research" className="crm-tab-trigger flex items-center gap-2">
+              Research
+              {researchCount > 0 && <span className="text-[10px] font-bold bg-accent-gold text-black px-1.5 py-0.5 rounded">{researchCount}</span>}
+            </TabsTrigger>
+          )}
           <TabsTrigger value="insights" className="crm-tab-trigger">Insights</TabsTrigger>
           <TabsTrigger value="quotes" className="crm-tab-trigger flex items-center gap-2">
             Quotes
@@ -824,6 +833,13 @@ export default function CRMPage() {
             );
           })()}
         </TabsContent>
+
+        {/* ── Research queue (agent findings; nothing reaches the pipeline unapproved) ── */}
+        {canReviewResearch && (
+          <TabsContent value="research" className="m-0 pt-3">
+            <ResearchQueue />
+          </TabsContent>
+        )}
 
         {/* ── Insights ── */}
         <TabsContent value="insights" className="m-0 pt-3 space-y-4">

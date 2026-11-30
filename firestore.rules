@@ -912,6 +912,37 @@ service cloud.firestore {
     match /leadActivities/{id} {
       allow read, write: if isAdmin() || isSales();
     }
+    // Sales lead research agent (api/sales-agent/run). Candidates are written
+    // only by the server, which uses the Admin SDK and bypasses these rules.
+    // Reviewers may move a candidate through its research statuses and claim
+    // it, but may not edit what the agent found: evidence, the intent level,
+    // the scores and the dedupe key stay exactly as the run recorded them, so
+    // an approved lead's provenance can still be trusted.
+    function researchReviewer() {
+      return isAdmin()
+          || (isSales() && userData().get('permissionOverrides', {}).get('admin.crm.review_research', true) == true);
+    }
+    function researchFactsUnchanged() {
+      let locked = ['id', 'runId', 'track', 'dedupeKey', 'evidence', 'intentLevel',
+                    'fitScore', 'confidence', 'companyName', 'title', 'domain',
+                    'applicationUrl', 'postedAt', 'deadline', 'firstSeenAt', 'createdAt'];
+      // `resource` is null when this is really a create, which this rule must
+      // refuse rather than error on: diff() against null throws.
+      return resource != null
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(locked);
+    }
+    match /salesLeadCandidates/{id} {
+      allow read: if researchReviewer();
+      allow update: if researchReviewer() && researchFactsUnchanged();
+      // Runs create and expire candidates; nobody deletes research history.
+      allow create, delete: if false;
+    }
+    match /salesLeadRuns/{id} {
+      // Read-only to people: cost and failure reporting (spec §12).
+      allow read: if isAdmin() || isSales();
+      allow write: if false;
+    }
+
     match /crmCompanies/{id} {
       allow read, write: if isAdmin() || isSales();
     }

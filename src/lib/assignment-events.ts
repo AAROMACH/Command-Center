@@ -1,6 +1,7 @@
-import type { WorkOrder } from './types';
+import type { AssignmentHistoryEntry, WorkOrder } from './types';
 import type { Tone } from './status-styles';
 import { helperProgressOf } from './helper-progress';
+import { parseCoordText, storedPresence, type SitePresence } from './site-presence';
 
 /**
  * One normalized timeline for an assignment.
@@ -37,8 +38,15 @@ export type AssignmentEvent = {
   at: Date | null;
   /** Raw stored date, kept so an unparseable value can still be shown. */
   rawDate: string;
-  /** Place lifted out of the prose, e.g. "Warren, MI". */
+  /**
+   * What to show for "where": "On site", "Off site (1.2 mi away)", a place
+   * name, or null. Never a bare coordinate pair — those are meaningless to a
+   * reader, and before the tech side could resolve place names every check-in
+   * wrote one into the prose.
+   */
   location: string | null;
+  /** On-site verdict, when the event carries a fix to judge it by. */
+  presence: SitePresence | null;
   /** What is left of the prose once the label and location are removed. */
   detail: string | null;
   tone: Tone;
@@ -71,6 +79,30 @@ function extractLocation(details: string): string | null {
   const v = m[1].trim();
   if (!v || /^(unknown|n\/?a|none)$/i.test(v)) return null;
   return v;
+}
+
+/**
+ * What to show for "where".
+ *
+ * On-site or off-site is the fact that matters on a job record — it says
+ * whether the person was at the customer's building — so it wins over a place
+ * name. A bare coordinate pair is never shown: it tells a reader nothing, and
+ * for a long time it was all the tech side could produce, because the Google
+ * Maps SDK is only loaded by admin dialogs and `reverseGeocode` fell through
+ * to its "lat, lng" fallback on every phone.
+ */
+function displayLocation(
+  raw: string | null,
+  place: string | null | undefined,
+  presence: SitePresence | null,
+): string | null {
+  if (presence && presence.onSite !== null) return presence.label;
+  if (place) return place;
+  if (raw && !parseCoordText(raw)) return raw;
+  // A coordinate pair with nothing to compare it to: say so plainly rather
+  // than print numbers or claim nothing was recorded.
+  if (raw && parseCoordText(raw)) return 'Recorded, no site coordinates to compare';
+  return null;
 }
 
 /**
@@ -140,19 +172,60 @@ function parseWhen(raw: string): Date | null {
   return null;
 }
 
+/** True when a parsed time is local midnight — i.e. a date with no clock. */
+function isDateOnly(raw: string): boolean {
+  return /^\d{2}-\d{2}-\d{4}$/.test((raw || '').trim())
+    || /^\d{4}-\d{2}-\d{2}$/.test((raw || '').trim());
+}
+
+/**
+ * The event's true instant.
+ *
+ * `date` was written as 'MM-dd-yyyy' for a long time, which parses to local
+ * midnight — why older events all rendered 12:00 AM. `at` has always held the
+ * real ISO instant on rows the tech flow wrote, so it wins when `date` carries
+ * no clock.
+ */
+function eventInstant(ev: Pick<AssignmentHistoryEntry, 'date' | 'at'>): Date | null {
+  const fromAt = ev.at ? parseWhen(ev.at) : null;
+  const fromDate = parseWhen(ev.date || '');
+  if (fromAt && (!fromDate || isDateOnly(ev.date || ''))) return fromAt;
+  return fromDate ?? fromAt;
+}
+
 /** Newest first. */
 export function buildAssignmentEvents(job: Partial<WorkOrder> | null | undefined): AssignmentEvent[] {
   const rows = job?.history || [];
+  const site = { lat: job?.lat, lng: job?.lng };
   const events: AssignmentEvent[] = rows.map(ev => {
     const details = ev.details || '';
     const { category, label } = classify(ev.type || '', details);
+    const raw = extractLocation(details);
+
+    // Prefer the stored fix; fall back to coordinates older events left in the
+    // prose, which is the only record of where those check-ins happened.
+    const fallback = parseCoordText(raw);
+    const hasFix = typeof ev.lat === 'number' || !!fallback;
+    const presence = hasFix
+      ? storedPresence(
+          {
+            lat: ev.lat ?? fallback?.lat,
+            lng: ev.lng ?? fallback?.lng,
+            onSite: ev.onSite,
+            distanceMi: ev.distanceMi,
+          },
+          site,
+        )
+      : null;
+
     return {
       category,
       label,
       user: ev.user || 'System',
-      at: parseWhen(ev.date || ''),
+      at: eventInstant(ev),
       rawDate: ev.date || '',
-      location: extractLocation(details),
+      location: displayLocation(raw, ev.place, presence),
+      presence,
       detail: cleanDetail(details, label),
       tone: CATEGORY_TONE[category],
     };
@@ -176,6 +249,8 @@ export type SiteTime = {
   onSiteNow: boolean;
   /** Arrival location from the matching history row, when one exists. */
   location: string | null;
+  /** On-site verdict for that arrival, when it carried a GPS fix. */
+  presence: SitePresence | null;
 };
 
 /**
@@ -191,8 +266,10 @@ export function buildSiteTimes(
   events: AssignmentEvent[],
 ): SiteTime[] {
   const arrivals = events.filter(e => e.category === 'arrival' && e.location);
-  const nearestLocation = (at: Date | null): string | null => {
-    if (!at || arrivals.length === 0) return arrivals[0]?.location ?? null;
+  const nearestArrival = (at: Date | null): AssignmentEvent | null => {
+    if (arrivals.length === 0) return null;
+    if (!at) return arrivals[0] ?? null;
+
     let best: AssignmentEvent | null = null;
     let bestGap = Infinity;
     for (const a of arrivals) {
@@ -200,8 +277,22 @@ export function buildSiteTimes(
       const gap = Math.abs(a.at.getTime() - at.getTime());
       if (gap < bestGap) { bestGap = gap; best = a; }
     }
-    // Within 10 minutes counts as the same arrival.
-    return bestGap <= 10 * 60 * 1000 ? best?.location ?? null : null;
+    if (!best) return null;
+
+    // Within 10 minutes is certainly the same arrival.
+    if (bestGap <= 10 * 60 * 1000) return best;
+
+    // Older events stored only a date, so they parse to local midnight and sit
+    // hours away from a real checkInAt. Rejecting them is what made this read
+    // "Not recorded" for every check-in. Same calendar day and the only
+    // arrival on it is still the same arrival.
+    const sameDay = best.at
+      && best.at.getFullYear() === at.getFullYear()
+      && best.at.getMonth() === at.getMonth()
+      && best.at.getDate() === at.getDate();
+    if (sameDay && isDateOnly(best.rawDate)) return best;
+
+    return null;
   };
 
   const make = (techId: string, role: 'lead' | 'helper', inAt?: string, outAt?: string): SiteTime => {
@@ -210,10 +301,12 @@ export function buildSiteTimes(
     const minutes = checkInAt && checkOutAt
       ? Math.max(0, Math.round((checkOutAt.getTime() - checkInAt.getTime()) / 60000))
       : null;
+    const arrival = nearestArrival(checkInAt);
     return {
       techId, role, checkInAt, checkOutAt, minutes,
       onSiteNow: !!checkInAt && !checkOutAt,
-      location: nearestLocation(checkInAt),
+      location: arrival?.location ?? null,
+      presence: arrival?.presence ?? null,
     };
   };
 

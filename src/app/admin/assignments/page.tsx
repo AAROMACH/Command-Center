@@ -419,7 +419,8 @@ export default function AssignmentsHubPage() {
       toast({ title: "Pay change requested", description: "Pay changes need approval from a pay admin." });
     }
 
-    const today = format(new Date(), 'MM-dd-yyyy');
+    // Full instant: a date-only value renders as 12:00 AM in Event history.
+    const today = new Date().toISOString();
     // Read the RAW legacy field, not the assignedTechnicianId-preferring
     // helper — a doc left desynced by a pre-fix swap has techId still
     // pointing at the old tech even though assignedTechnicianId is already

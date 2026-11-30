@@ -359,7 +359,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
         payrollExcluded: !filing,
         history: arrayUnion({
           type: 'status_change',
-          date: format(new Date(), 'MM-dd-yyyy'),
+          date: new Date().toISOString(),
           details: `Force-completed by ${adminName}${filing ? ' · filed to weekly log' : ' · not filed to payroll'}.`,
           user: adminName,
         }),

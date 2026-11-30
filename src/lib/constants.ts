@@ -195,4 +195,6 @@ export const ID_PREFIXES = {
   WEEKLY_LOG_ITEM:   'wli',
   QUOTE:             'qt',
   WORK_ORDER:        'wo',
+  LEAD_CANDIDATE:    'cand',
+  RESEARCH_RUN:      'rrun',
 } as const;

@@ -114,7 +114,7 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
             technicianName: techName(to),
             history: arrayUnion({
                 type: 'note',
-                date: format(new Date(), 'MM-dd-yyyy'),
+                date: new Date().toISOString(),
                 details: `Tech portal ownership synced from ${techName(job.techId)} to ${techName(to)} by ${adminName} (Insights → Flags → Wrong tech).`,
                 user: adminName,
             }),

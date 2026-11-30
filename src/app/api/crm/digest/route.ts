@@ -44,10 +44,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const [leadSnap, taskSnap, projSnap] = await Promise.all([
+  const [leadSnap, taskSnap, projSnap, candSnap] = await Promise.all([
     fs.collection('leads').get(),
     fs.collection('leadActivities').where('type', '==', 'task').get(),
     fs.collection('projects').where('status', '==', 'on-hold').get(),
+    // Research candidates waiting on a person. One line in the digest beats a
+    // second scheduled report nobody opens.
+    fs.collection('salesLeadCandidates').where('status', 'in', ['new', 'under_review', 'quarantined']).get(),
   ]);
   const leads = leadSnap.docs.map(d => ({ ...d.data(), id: d.id } as Lead));
   const leadById = new Map(leads.map(l => [l.id, l]));
@@ -63,6 +66,27 @@ export async function POST(req: NextRequest) {
   const section = (owner: string, header: string, lines: string[]) => {
     if (lines.length) add(owner, `${header}\n${lines.map(l => `  • ${l}`).join('\n')}`);
   };
+
+  // The research queue is shared, so every rep gets the same line: the count,
+  // the nearest deadline, and anything held back for a human to look at.
+  const candidates = candSnap.docs.map(d => d.data() as {
+    status: string; companyName?: string; title?: string; deadline?: string; intentLevel?: number;
+  });
+  const researchLines = (() => {
+    if (!candidates.length) return [] as string[];
+    const held = candidates.filter(c => c.status === 'quarantined').length;
+    const soon = candidates
+      .filter(c => c.deadline && c.deadline >= today)
+      .sort((a, b) => a.deadline!.localeCompare(b.deadline!))
+      .slice(0, 3)
+      .map(c => `${c.companyName} — closes ${String(c.deadline).slice(0, 10)}`);
+    const hot = candidates.filter(c => (c.intentLevel || 0) >= 4).length;
+    return [
+      `${candidates.length} research lead${candidates.length === 1 ? '' : 's'} waiting${hot ? `, ${hot} with active or vendor-recruitment intent` : ''}`,
+      ...(held ? [`${held} held back for review — citations could not be traced`] : []),
+      ...soon,
+    ];
+  })();
 
   const owners = new Set(leads.filter(isOpen).map(l => l.assignedTo).filter(Boolean));
   for (const owner of owners) {
@@ -82,6 +106,7 @@ export async function POST(req: NextRequest) {
     section(owner, 'PAST EXPECTED CLOSE', mine
       .filter(l => l.expectedCloseDate && l.expectedCloseDate < today)
       .map(l => `${l.companyName} — was due ${l.expectedCloseDate}; update the date or close it`));
+    section(owner, 'RESEARCH QUEUE', researchLines);
   }
 
   let repMessages = 0;
@@ -109,6 +134,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  await stateRef.set({ lastRun: today, ranAt: new Date().toISOString(), repMessages, opsWaiting: waiting.length }, { merge: true });
-  return NextResponse.json({ status: 'ok', date: today, repMessages, opsWaiting: waiting.length });
+  await stateRef.set({ lastRun: today, ranAt: new Date().toISOString(), repMessages, opsWaiting: waiting.length, researchWaiting: candidates.length }, { merge: true });
+  return NextResponse.json({ status: 'ok', date: today, repMessages, opsWaiting: waiting.length, researchWaiting: candidates.length });
 }

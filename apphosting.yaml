@@ -35,3 +35,32 @@ env:
     secret: GEMINI_API_KEY
     availability:
       - RUNTIME
+
+  # Sales lead research agent (src/app/api/sales-agent/run).
+  #
+  # Shared secret the scheduler sends as `Authorization: Bearer …`. Signed-in
+  # users with admin.crm.run_research can also start a run from the CRM, so
+  # the agent still works on demand before any schedule exists.
+  - variable: SALES_AGENT_SECRET
+    secret: SALES_AGENT_SECRET
+    availability:
+      - RUNTIME
+  # Free api.data.gov key for SAM.gov contract opportunities. Without it the
+  # federal-solicitation source reports itself as unconfigured rather than
+  # silently returning nothing.
+  - variable: SAM_GOV_API_KEY
+    secret: SAM_GOV_API_KEY
+    availability:
+      - RUNTIME
+  # General web discovery. One of: brave, serper, tavily. Leave unset to run
+  # the agent on official APIs alone. Confirm the provider's terms permit
+  # retrieving pages and storing evidence before switching one on — see
+  # docs/sales-research-agent.md.
+  - variable: RESEARCH_SEARCH_PROVIDER
+    value: ''
+    availability:
+      - RUNTIME
+  - variable: RESEARCH_SEARCH_API_KEY
+    secret: RESEARCH_SEARCH_API_KEY
+    availability:
+      - RUNTIME

@@ -92,3 +92,122 @@ test('duration formatting', () => {
   assert.equal(formatDuration(45), '45m');
   assert.equal(formatDuration(null), '—');
 });
+
+// ── Regressions from the reported bugs ────────────────────────────────────
+// All three came from one habit: `historyEntry` wrote `date` as 'MM-dd-yyyy',
+// throwing the clock away, while the true instant sat unread in `at`.
+
+test('a date-only row falls back to its `at` instant instead of midnight', () => {
+  const events = buildAssignmentEvents({
+    history: [{
+      type: 'note',
+      date: '11-30-2026',                     // what the writer actually stored
+      at: '2026-11-30T16:42:00.000Z',         // the real instant, unread before
+      details: 'Arrival verified at 11:42 AM. Status: ON SITE. Location: [Wayne, MI].',
+      user: 'Nicholas Simmons',
+    }],
+  });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].at?.toISOString(), '2026-11-30T16:42:00.000Z');
+  // The symptom: anything parsed from the date alone lands on local midnight.
+  assert.notEqual(events[0].at?.getHours(), 0);
+});
+
+test('a date-only row with no `at` still renders, just without a clock', () => {
+  const events = buildAssignmentEvents({
+    history: [{ type: 'status_change', date: '11-30-2026', details: 'Job assigned.', user: 'Admin' }],
+  });
+  assert.ok(events[0].at instanceof Date);
+  assert.equal(events[0].at?.getHours(), 0);
+});
+
+test('site time finds the arrival location despite a date-only arrival row', () => {
+  // Exactly the reported case: checkInAt is a true instant, the arrival event
+  // carries only a date, so the 10-minute match failed and the card read
+  // "Not recorded".
+  const job = {
+    checkInAt: '2026-11-30T16:42:00.000Z',
+    history: [{
+      type: 'note',
+      date: '11-30-2026',
+      details: 'Arrival verified at 11:42 AM. Status: ON SITE. Location: [Wayne, MI].',
+      user: 'Nicholas Simmons',
+    }],
+  };
+  const events = buildAssignmentEvents(job);
+  const [site] = buildSiteTimes(job, 'tech-1', [], events);
+  assert.equal(site.location, 'Wayne, MI');
+});
+
+test('a check-out ends the session instead of reading "on site now"', () => {
+  // The lead's checkOut wrote `status` but never `checkOutAt`, so site time
+  // saw a check-in with no end.
+  const job = {
+    checkInAt: '2026-11-30T16:42:00.000Z',
+    checkOutAt: '2026-11-30T19:12:00.000Z',
+    history: [],
+  };
+  const [site] = buildSiteTimes(job, 'tech-1', [], buildAssignmentEvents(job));
+  assert.equal(site.onSiteNow, false);
+  assert.equal(site.minutes, 150);
+  assert.equal(formatDuration(site.minutes), '2h 30m');
+});
+
+test('a check-in shows on-site rather than the coordinates it recorded', () => {
+  const job = {
+    lat: 42.2814,
+    lng: -83.3863,
+    checkInAt: '2026-11-30T16:42:00.000Z',
+    history: [{
+      type: 'note',
+      date: '2026-11-30T16:42:00.000Z',
+      at: '2026-11-30T16:42:00.000Z',
+      lat: 42.2820,
+      lng: -83.3870,
+      onSite: true,
+      distanceMi: 0.1,
+      details: 'Arrival verified at 11:42 AM. Status: ON SITE. Location: [42.2814, -83.3863].',
+      user: 'Nicholas Simmons',
+    }],
+  };
+  const events = buildAssignmentEvents(job);
+  assert.equal(events[0].location, 'On site');
+  assert.equal(events[0].presence?.onSite, true);
+
+  const [site] = buildSiteTimes(job, 'tech-1', [], events);
+  assert.equal(site.location, 'On site');
+  assert.equal(site.presence?.onSite, true);
+});
+
+test('an off-site check-in says so, with the distance', () => {
+  const job = {
+    lat: 42.2814,
+    lng: -83.3863,
+    checkInAt: '2026-11-30T16:42:00.000Z',
+    history: [{
+      type: 'note',
+      date: '2026-11-30T16:42:00.000Z',
+      at: '2026-11-30T16:42:00.000Z',
+      lat: 42.3914, lng: -83.3527,
+      details: 'Arrival verified at 11:42 AM. Status: ON SITE. Location: [42.3914, -83.3527].',
+      user: 'Nicholas Simmons',
+    }],
+  };
+  const events = buildAssignmentEvents(job);
+  assert.equal(events[0].presence?.onSite, false);
+  assert.match(events[0].location || '', /^Off site \(/);
+});
+
+test('a bare coordinate pair is never shown to a reader', () => {
+  // An older check-in, no stored fix, and a job that never geocoded.
+  const job = {
+    history: [{
+      type: 'note',
+      date: '11-29-2026',
+      details: 'Arrival verified at 9:02 AM. Status: ON SITE. Location: [42.2814, -83.3863].',
+      user: 'Nicholas Simmons',
+    }],
+  };
+  const events = buildAssignmentEvents(job);
+  assert.doesNotMatch(events[0].location || '', /\d+\.\d+/);
+});

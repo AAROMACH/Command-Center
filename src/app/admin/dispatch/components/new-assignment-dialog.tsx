@@ -1,5 +1,7 @@
 'use client';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
+import { IntakeExtract } from '@/components/intake-extract';
+import { to12Hour } from '@/lib/intake-extract';
 import { PolishWriting } from '@/components/polish-writing';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
@@ -303,6 +305,34 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                     value={formData.description}
                     onChange={(e) => setFormData({...formData, description: e.target.value})}
                     className="bg-bg-primary border-border-sub h-24 text-xs font-medium"
+                  />
+                  <IntakeExtract
+                    kind="assignment"
+                    className="mb-3"
+                    onApply={patch => setFormData(prev => ({
+                      ...prev,
+                      ...(patch.title ? { title: patch.title } : {}),
+                      ...(patch.scope ? { description: patch.scope } : {}),
+                      ...(patch.clientName ? { clientName: patch.clientName } : {}),
+                      ...(patch.address ? { location: patch.address } : {}),
+                      ...(patch.date ? { scheduleDate: patch.date } : {}),
+                      ...(patch.time ? { scheduleTime: to12Hour(patch.time) } : {}),
+                      // Contact and reference have no field on this form yet, so
+                      // they are appended to the scope rather than dropped.
+                      ...(patch.contactName || patch.contactPhone || patch.contactEmail || patch.reference
+                        ? {
+                            description: [
+                              patch.scope ?? prev.description ?? '',
+                              [
+                                patch.contactName ? `Site contact: ${patch.contactName}` : '',
+                                patch.contactPhone ? `Phone: ${patch.contactPhone}` : '',
+                                patch.contactEmail ? `Email: ${patch.contactEmail}` : '',
+                                patch.reference ? `Reference: ${patch.reference}` : '',
+                              ].filter(Boolean).join('\n'),
+                            ].filter(Boolean).join('\n\n'),
+                          }
+                        : {}),
+                    }))}
                   />
                   <PolishWriting
                     kind="assignment"

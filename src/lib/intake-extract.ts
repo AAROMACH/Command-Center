@@ -1,9 +1,9 @@
 /**
  * Reading a customer's emailed request out of a screenshot.
  *
- * A direct customer emails scope, a site contact, an address and a time; the
- * office screenshots it and retypes it into a new assignment or project. This
- * extracts those fields so they can be reviewed and applied instead.
+ * A direct customer emails scope, contacts, an address and times; the office
+ * retypes it into a new assignment or project. This extracts those fields so
+ * they can be checked and applied instead.
  *
  * Every field carries the verbatim text it came from. That is the check against
  * a confident wrong answer: the reviewer compares the value to the quote beside
@@ -17,8 +17,12 @@ export type ExtractField = {
 };
 
 export const EXTRACT_FIELDS = [
-  'title', 'scope', 'clientName', 'contactName', 'contactPhone', 'contactEmail',
-  'address', 'date', 'time', 'reference',
+  'title', 'scope', 'clientName',
+  'siteContactName', 'siteContactPhone', 'siteContactEmail',
+  'supportContactName', 'supportContactPhone',
+  'address', 'unit',
+  'date', 'startTime', 'endTime',
+  'accessNotes', 'reference',
 ] as const;
 
 export type ExtractFieldName = typeof EXTRACT_FIELDS[number];
@@ -31,14 +35,28 @@ export const FIELD_LABEL: Record<ExtractFieldName, string> = {
   title: 'Title',
   scope: 'Scope of work',
   clientName: 'Client',
-  contactName: 'Site contact',
-  contactPhone: 'Contact phone',
-  contactEmail: 'Contact email',
+  siteContactName: 'Site contact',
+  siteContactPhone: 'Site contact phone',
+  siteContactEmail: 'Site contact email',
+  supportContactName: 'Tech support contact',
+  supportContactPhone: 'Tech support phone',
   address: 'Site address',
+  unit: 'Suite / apt / floor',
   date: 'Date',
-  time: 'Time',
+  startTime: 'Start time',
+  endTime: 'End time',
+  accessNotes: 'Site access and restrictions',
   reference: 'PO / reference',
 };
+
+/** Grouping for the review panel, so related fields read together. */
+export const FIELD_GROUPS: { label: string; fields: ExtractFieldName[] }[] = [
+  { label: 'Work', fields: ['title', 'scope', 'reference'] },
+  { label: 'Where', fields: ['clientName', 'address', 'unit'] },
+  { label: 'When', fields: ['date', 'startTime', 'endTime'] },
+  { label: 'Who', fields: ['siteContactName', 'siteContactPhone', 'siteContactEmail', 'supportContactName', 'supportContactPhone'] },
+  { label: 'Access', fields: ['accessNotes'] },
+];
 
 export const MAX_IMAGES = 4;
 /** Per image, after the client downscales. Comfortably under the route limit. */
@@ -50,29 +68,50 @@ export const EXTRACT_INSTRUCTIONS = `You read a screenshot or photo of a custome
 You pull out the facts the office needs to open a job. You are a transcriber, not an author.
 
 THE RULE THAT MATTERS MOST — never invent:
-- If a field is not in the image, return null for it. Do not guess, do not infer from context, do not fill in a plausible value.
+- If a field is not in the image, return null for it. Do not guess, do not infer, do not fill in a plausible value.
 - Never complete a partial value. A phone number missing digits is null, not a guessed number.
 - Never convert a relative date you cannot resolve. "Next Tuesday" with no sent-date visible is null, and you ask about it in questions.
-- If the image is unreadable, blurred or is not a service request at all, return null for every field and say so in questions.
+- If the image is unreadable or is not a service request, return null for every field and say so in questions.
 
 EVIDENCE:
-- For every field you fill, evidence must be the exact words from the image, copied character for character. Do not paraphrase it, do not clean it up.
+- For every field you fill, evidence must be the exact words from the image, copied character for character. Do not paraphrase or tidy it.
 - If you cannot quote it, you cannot claim it: return null for that field.
 
-FIELD RULES:
+TELLING TIMES APART — this is where most mistakes happen:
+- startTime is when the tech is expected to ARRIVE or begin. "Be on site at 8", "arrival window 7-9am" (take 07:00), "first thing Monday" is not a time, it is null.
+- endTime is a hard stop or expected finish: "out by 4pm", "work must be complete by 16:00", "building closes at 5".
+- A duration is NOT an end time. "4 hours on site" goes in accessNotes, not endTime.
+- A break, a blackout window or a quiet period is NEVER startTime or endTime. These go in accessNotes, verbatim in meaning:
+  · lunch and break windows — "no work 12-1", "crew breaks 11:30-12:00"
+  · site inactivity or quiet hours — "no drilling during business hours", "store closed 2-4, work then", "no loud work while patients are in"
+  · after-hours or weekend-only requirements
+- If a single time is given and you cannot tell whether it is arrival or completion, put it in startTime only if the wording implies arriving; otherwise leave both null and ask in questions.
+
+TELLING CONTACTS APART:
+- siteContact is the person physically at the location: who to meet, who lets you in, the store manager, the facilities lead, the onsite POC.
+- supportContact is remote help, not at the site: a help desk, NOC, dispatch line, "call this number on arrival to open a ticket", an IT support number, a vendor's technical line, an 800 number.
+- An 800 or 888 number is almost never a site contact.
+- If the email names one person with no indication which they are, treat them as the site contact.
+- If a role is given with no name (for example "ask for the store manager"), put that in siteContactName as written.
+
+ADDRESS AND UNIT:
+- address is the street address, city, state and ZIP. Do NOT put the suite, apartment, floor, building or dock in it.
+- unit is that sub-location on its own: "Suite 400", "Apt 3B", "Floor 2", "Building C", "Dock 4", "Rm 118". Copy the label the customer used.
+- If the email shows both a billing and a site address, take the site one and note the other in questions.
+
+OTHER FIELD RULES:
 - title: a short sentence-case summary of the work, at most 70 characters, leading with what is being done. No client name, no address. This is the one field you may compose rather than copy — evidence is the line it is based on.
-- scope: what the customer is asking for, in their meaning but tidied into plain sentences or short bullets. Keep every concrete fact: counts, rooms, buildings, equipment. Drop greetings, signatures, disclaimers and email footers.
-- clientName: the company being served. Prefer the company name over the individual's name.
-- contactName: the person to meet or call on site.
-- contactPhone: digits as written, formatted (313) 555-0142 when it is clearly a US number.
+- scope: what the customer is asking for, in their meaning, tidied into plain sentences or short bullets. Keep every concrete fact: counts, rooms, buildings, equipment. Drop greetings, signatures, disclaimers and footers. Do NOT put access restrictions or break windows here — those belong in accessNotes.
+- accessNotes: how to get in and when work may happen. Badge, escort, check-in desk, parking, loading dock, gate code, keys, lunch and quiet windows, after-hours rules. Short lines, one restriction each.
+- clientName: the company being served, preferred over an individual's name.
+- phones: digits as written, formatted (313) 555-0142 when clearly a US number.
 - contactEmail: lowercase.
-- address: the SITE address where the work happens. If the email shows both a billing and a site address, take the site one and note the other in questions.
-- date: ISO yyyy-mm-dd. Only if an actual calendar date is determinable from the image.
-- time: 24-hour HH:mm. A window like "8-10am" takes the start, 08:00, and you note the window in questions.
-- reference: a PO number, work order number, ticket or quote number if shown.
+- date: ISO yyyy-mm-dd, only if an actual calendar date is determinable from the image.
+- startTime / endTime: 24-hour HH:mm.
+- reference: a PO, work order, ticket or quote number if shown.
 
 QUESTIONS:
-- Specific things the office must confirm: an unresolved relative date, a time window, two addresses, an unclear count, a missing contact.
+- Specific things the office must confirm: an unresolved relative date, an ambiguous single time, two addresses, an unclear count, a missing contact, a time that might be arrival or completion.
 - At most 6. Zero is a fine answer.`;
 
 const FIELD_SCHEMA = {
@@ -98,13 +137,14 @@ export const EXTRACT_SCHEMA = {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const LONG_FIELDS: ExtractFieldName[] = ['scope', 'accessNotes'];
 
 /**
  * Guards on the model's output.
  *
  * A field whose evidence is missing is dropped, except `title`, which the model
- * is allowed to compose. That one rule does most of the work: a hallucinated
- * phone number rarely arrives with a quotable source attached.
+ * is allowed to compose. That rule does most of the work: a hallucinated phone
+ * number rarely arrives with a quotable source attached.
  */
 export function clampExtract(raw: unknown): ExtractResult {
   const r = (raw || {}) as Record<string, unknown>;
@@ -116,15 +156,17 @@ export function clampExtract(raw: unknown): ExtractResult {
     const evidence = typeof f.evidence === 'string' ? f.evidence.trim().slice(0, 400) : null;
 
     if (value === '') value = null;
-    if (value && name === 'title') value = value.slice(0, 70);
-    if (value && name === 'scope') value = value.slice(0, 4000);
-    if (value && name !== 'title' && name !== 'scope') value = value.slice(0, 300);
+    if (value) {
+      if (name === 'title') value = value.slice(0, 70);
+      else if (LONG_FIELDS.includes(name)) value = value.slice(0, 4000);
+      else value = value.slice(0, 300);
+    }
 
     // Format guards: a malformed date or time is worse than none, because it
     // silently schedules the wrong day.
     if (value && name === 'date' && !ISO_DATE.test(value)) value = null;
-    if (value && name === 'time' && !HHMM.test(value)) value = null;
-    if (value && name === 'contactEmail' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) value = null;
+    if (value && (name === 'startTime' || name === 'endTime') && !HHMM.test(value)) value = null;
+    if (value && name === 'siteContactEmail' && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) value = null;
 
     // No quotable source means we do not carry the claim (title excepted).
     if (value && name !== 'title' && !evidence) value = null;
@@ -152,4 +194,109 @@ export function to12Hour(hhmm: string): string {
 
 export function anyExtracted(r: ExtractResult | null): boolean {
   return !!r && EXTRACT_FIELDS.some(f => r[f].value);
+}
+
+const val = (r: ExtractResult, f: ExtractFieldName) => r[f].value || '';
+
+/** Street address plus the unit, which is captured separately. */
+function fullAddress(r: ExtractResult): string {
+  const a = val(r, 'address');
+  const u = val(r, 'unit');
+  if (!a) return u;
+  if (!u) return a;
+  // "123 Main St, Warren MI" + "Suite 400" → "123 Main St, Suite 400, Warren MI"
+  const parts = a.split(',');
+  if (parts.length >= 2) {
+    return [parts[0].trim(), u, ...parts.slice(1).map(p => p.trim())].join(', ');
+  }
+  return `${a}, ${u}`;
+}
+
+/**
+ * Everything that has no field of its own, as labelled lines. Used for the
+ * assignment's description, where there is nowhere else for it to go.
+ */
+function extras(r: ExtractResult, include: { access: boolean; contacts: boolean }): string {
+  const lines: string[] = [];
+  if (include.contacts) {
+    const site = [val(r, 'siteContactName'), val(r, 'siteContactPhone'), val(r, 'siteContactEmail')]
+      .filter(Boolean).join(' · ');
+    if (site) lines.push(`Site contact: ${site}`);
+    const sup = [val(r, 'supportContactName'), val(r, 'supportContactPhone')]
+      .filter(Boolean).join(' · ');
+    if (sup) lines.push(`Tech support: ${sup}`);
+  }
+  if (val(r, 'endTime')) lines.push(`Expected end: ${to12Hour(val(r, 'endTime'))}`);
+  if (val(r, 'reference')) lines.push(`Reference: ${val(r, 'reference')}`);
+  if (include.access && val(r, 'accessNotes')) {
+    lines.push('', 'Site access and restrictions:', val(r, 'accessNotes'));
+  }
+  return lines.join('\n').trim();
+}
+
+export type AssignmentPatch = {
+  title?: string; description?: string; clientName?: string;
+  location?: string; scheduleDate?: string; scheduleTime?: string;
+};
+
+/**
+ * An assignment has no access or contact fields, so the restrictions, the
+ * contacts and the end time are appended to the scope under their own headings
+ * rather than dropped.
+ */
+export function routeToAssignment(r: ExtractResult, existingDescription = ''): AssignmentPatch {
+  const patch: AssignmentPatch = {};
+  if (val(r, 'title')) patch.title = val(r, 'title');
+  if (val(r, 'clientName')) patch.clientName = val(r, 'clientName');
+
+  const addr = fullAddress(r);
+  if (addr) patch.location = addr;
+  if (val(r, 'date')) patch.scheduleDate = val(r, 'date');
+  if (val(r, 'startTime')) patch.scheduleTime = to12Hour(val(r, 'startTime'));
+
+  const body = val(r, 'scope') || existingDescription;
+  const tail = extras(r, { access: true, contacts: true });
+  const description = [body, tail].filter(Boolean).join('\n\n').trim();
+  if (description) patch.description = description;
+
+  return patch;
+}
+
+export type ProjectPatch = {
+  name?: string; scope?: string; client?: string; location?: string;
+  startDate?: string; startTime?: string;
+  onsiteContactName?: string; onsiteContactPhone?: string;
+  siteAccessInstructions?: string;
+};
+
+/**
+ * A project has real homes for most of this: the site contact has its own
+ * fields, and access restrictions go to siteAccessInstructions rather than
+ * being mixed into the scope.
+ */
+export function routeToProject(r: ExtractResult): ProjectPatch {
+  const patch: ProjectPatch = {};
+  if (val(r, 'title')) patch.name = val(r, 'title');
+  if (val(r, 'scope')) patch.scope = val(r, 'scope');
+  if (val(r, 'clientName')) patch.client = val(r, 'clientName');
+
+  const addr = fullAddress(r);
+  if (addr) patch.location = addr;
+  if (val(r, 'date')) patch.startDate = val(r, 'date');
+  if (val(r, 'startTime')) patch.startTime = to12Hour(val(r, 'startTime'));
+
+  if (val(r, 'siteContactName')) patch.onsiteContactName = val(r, 'siteContactName');
+  if (val(r, 'siteContactPhone')) patch.onsiteContactPhone = val(r, 'siteContactPhone');
+
+  const access = [
+    val(r, 'accessNotes'),
+    extras(r, { access: false, contacts: false }),
+    val(r, 'supportContactName') || val(r, 'supportContactPhone')
+      ? `Tech support: ${[val(r, 'supportContactName'), val(r, 'supportContactPhone')].filter(Boolean).join(' · ')}`
+      : '',
+    val(r, 'siteContactEmail') ? `Site contact email: ${val(r, 'siteContactEmail')}` : '',
+  ].filter(Boolean).join('\n').trim();
+  if (access) patch.siteAccessInstructions = access;
+
+  return patch;
 }

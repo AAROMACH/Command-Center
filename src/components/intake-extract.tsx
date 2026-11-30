@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { auth } from '@/lib/firebase';
 import { cn } from '@/lib/utils';
 import {
-  EXTRACT_FIELDS, FIELD_LABEL, MAX_IMAGES, anyExtracted,
+  EXTRACT_FIELDS, FIELD_LABEL, FIELD_GROUPS, MAX_IMAGES, anyExtracted,
   type ExtractResult, type ExtractFieldName,
 } from '@/lib/intake-extract';
 
@@ -51,9 +51,14 @@ function toBase64(file: File): Promise<string> {
 
 type Shot = { mimeType: string; data: string; preview: string; name: string };
 
-export function IntakeExtract({ kind, onApply, className }: {
+export function IntakeExtract({ kind, onApplyAll, className }: {
   kind: 'assignment' | 'project';
-  onApply: (patch: Partial<Record<ExtractFieldName, string>>) => void;
+  /**
+   * Receives the whole extraction. Routing to form fields lives in
+   * lib/intake-extract (routeToAssignment / routeToProject) so it is testable
+   * and the two dialogs cannot drift apart.
+   */
+  onApplyAll: (result: ExtractResult) => void;
   className?: string;
 }) {
   const [shots, setShots] = useState<Shot[]>([]);
@@ -121,14 +126,15 @@ export function IntakeExtract({ kind, onApply, className }: {
 
   const applyAll = () => {
     if (!result) return;
-    const patch: Partial<Record<ExtractFieldName, string>> = {};
-    for (const f of EXTRACT_FIELDS) if (result[f].value) patch[f] = result[f].value!;
-    onApply(patch);
+    onApplyAll(result);
     setApplied(new Set(EXTRACT_FIELDS.filter(f => result[f].value)));
   };
 
   const found = result ? EXTRACT_FIELDS.filter(f => result[f].value) : [];
   const missing = result ? EXTRACT_FIELDS.filter(f => !result[f].value) : [];
+  const destination = kind === 'project'
+    ? 'Contacts go to the site contact fields; breaks, quiet hours and entry rules go to site access instructions.'
+    : 'Contacts, end time and access restrictions are added to the scope — an assignment has no separate fields for them.';
 
   return (
     <div
@@ -204,7 +210,8 @@ export function IntakeExtract({ kind, onApply, className }: {
         </Button>
         {result && found.length > 0 && (
           <Button type="button" size="sm" onClick={applyAll} className="h-8 text-[12px]">
-            <Upload size={13} className="mr-1.5" /> Fill all {found.length}
+            <Upload size={13} className="mr-1.5" />
+            {applied.size > 0 ? 'Fill the form again' : `Fill the form (${found.length})`}
           </Button>
         )}
       </div>
@@ -219,42 +226,33 @@ export function IntakeExtract({ kind, onApply, className }: {
       )}
 
       {result && found.length > 0 && (
-        <div className="space-y-1.5">
-          {found.map(f => {
-            const isApplied = applied.has(f);
-            const field = result[f];
+        <div className="space-y-2">
+          <p className="text-[11px] text-text-muted">{destination}</p>
+          {FIELD_GROUPS.map(group => {
+            const fields = group.fields.filter(f => result[f].value);
+            if (fields.length === 0) return null;
             return (
-              <div key={f} className="rounded-lg border border-border-sub bg-bg-primary p-2.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">
-                      {FIELD_LABEL[f]}
-                    </p>
-                    <p className="mt-0.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug text-text-primary">
-                      {field.value}
-                    </p>
-                    {field.evidence && (
-                      <p className="mt-1 break-words border-l-2 border-border-main pl-2 text-[11px] italic leading-snug text-text-muted">
-                        “{field.evidence}”
-                      </p>
-                    )}
-                  </div>
-                  {isApplied ? (
-                    <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-text-green">
-                      <Check size={12} /> Filled
-                    </span>
-                  ) : (
-                    <Button
-                      type="button" size="sm" variant="outline"
-                      className="h-7 shrink-0 text-[11px]"
-                      onClick={() => {
-                        onApply({ [f]: field.value! });
-                        setApplied(a => new Set(a).add(f));
-                      }}
-                    >
-                      Use
-                    </Button>
-                  )}
+              <div key={group.label} className="rounded-lg border border-border-sub bg-bg-primary p-2.5">
+                <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">
+                  {group.label}
+                </p>
+                <div className="space-y-2">
+                  {fields.map(f => {
+                    const field = result[f];
+                    return (
+                      <div key={f}>
+                        <p className="text-[11px] text-text-muted">{FIELD_LABEL[f]}</p>
+                        <p className="whitespace-pre-wrap break-words text-[12.5px] leading-snug text-text-primary">
+                          {field.value}
+                        </p>
+                        {field.evidence && (
+                          <p className="mt-0.5 break-words border-l-2 border-border-main pl-2 text-[11px] italic leading-snug text-text-muted">
+                            “{field.evidence}”
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             );

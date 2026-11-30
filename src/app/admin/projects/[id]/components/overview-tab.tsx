@@ -1,5 +1,6 @@
 'use client';
 import { useProjectParts } from '@/lib/project-parts';
+import { PolishWriting } from '@/components/polish-writing';
 import { UnlockableField } from '@/components/unlockable-field';
 import { ProjectBillingPanel } from './project-billing-panel';
 import type { Quote, Project, Technician, ProjectDailyLog, Expense, Invoice } from '@/lib/types';
@@ -209,6 +210,23 @@ export function OverviewTab({ project, allTechnicians, dailyLogs, showMoney = tr
                                 onKeyDown={saveKeys}
                             ></Textarea>
                         </UnlockableField>
+                        {!isReadOnly && unlocked.has('scope') && (
+                          <PolishWriting
+                            kind="project"
+                            title={localProjectData.name || ''}
+                            scope={localProjectData.scope || ''}
+                            context={{
+                              clientName: localProjectData.client,
+                              location: localProjectData.location,
+                            }}
+                            onApply={patch => setLocalProjectData({
+                              ...localProjectData,
+                              ...(patch.title !== undefined ? { name: patch.title } : {}),
+                              ...(patch.scope !== undefined ? { scope: patch.scope } : {}),
+                            })}
+                            className="mt-2"
+                          />
+                        )}
                     </div>
 
                     <div className="lg:col-span-2 space-y-3">

@@ -1,5 +1,8 @@
 'use client';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
+import { IntakeExtract } from '@/components/intake-extract';
+import { routeToAssignment } from '@/lib/intake-extract';
+import { PolishWriting } from '@/components/polish-writing';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
@@ -302,6 +305,30 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                     value={formData.description}
                     onChange={(e) => setFormData({...formData, description: e.target.value})}
                     className="bg-bg-primary border-border-sub h-24 text-xs font-medium"
+                  />
+                  <IntakeExtract
+                    kind="assignment"
+                    className="mb-3"
+                    onApplyAll={result => setFormData(prev => ({
+                      ...prev,
+                      ...routeToAssignment(result, prev.description || ''),
+                    }))}
+                  />
+                  <PolishWriting
+                    kind="assignment"
+                    title={formData.title || ''}
+                    scope={formData.description || ''}
+                    scopeLabel="Scope of work"
+                    context={{
+                      clientName: formData.clientName,
+                      location: formData.location,
+                      projectType: formData.projectType,
+                    }}
+                    onApply={patch => setFormData(prev => ({
+                      ...prev,
+                      ...(patch.title !== undefined ? { title: patch.title } : {}),
+                      ...(patch.scope !== undefined ? { description: patch.scope } : {}),
+                    }))}
                   />
                 </div>
               </div>

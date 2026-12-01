@@ -484,20 +484,10 @@ export default function TechAssignmentsPage() {
                                             <LogOut size={14} className="mr-2"/> Check out
                                         </Button>
                                     )}
-                                    {canComplete(wo) && wo.status === 'in-progress' && (
-                                        <Button variant="default" size="sm" className="h-10 flex-1 bg-text-green hover:bg-text-green/90" onClick={() => handleMarkComplete(wo.id)}>
-                                            <CheckCircle2 size={14} className="mr-2"/> Complete
-                                        </Button>
-                                    )}
-                                    {/* 'checked-out' is covered by the buttons above. A second
-                                        pair here showed a disabled "Check back in" beside
-                                        "Back from break" on a paused job. */}
-                                    {canCheckIn(wo) && wo.status === 'checked-out' && (
-                                        <Button disabled={hasActiveSession} variant="outline" size="sm" className="h-10 flex-1 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50" onClick={() => handleCheckIn(wo.id)}>
-                                            <RotateCcw size={14} className="mr-2"/> Check back in
-                                        </Button>
-                                    )}
-                                    {canComplete(wo) && wo.status === 'checked-out' && (
+                                    {/* canComplete already encodes which statuses may finish
+                                        a job, so there is no second status check here and no
+                                        separate "Check back in": Check in above covers it. */}
+                                    {canComplete(wo) && (
                                         <Button variant="default" size="sm" className="h-10 flex-1 bg-text-green hover:bg-text-green/90" onClick={() => handleMarkComplete(wo.id)}>
                                             <CheckCircle2 size={14} className="mr-2"/> Complete
                                         </Button>
@@ -598,31 +588,25 @@ export default function TechAssignmentsPage() {
                                                       Check in
                                                   </Button>
                                               )}
+                                              {canPause(wo) && (
+                                                  <Button variant="outline" size="sm" className="h-9 border-accent-gold text-accent-gold hover:bg-accent-gold/10" onClick={() => handlePause(wo.id)}>
+                                                      <Pause size={14} className="mr-2"/>
+                                                      Break
+                                                  </Button>
+                                              )}
+                                              {canResume(wo) && (
+                                                  <Button variant="default" size="sm" className="h-9 bg-text-green hover:bg-text-green/90" onClick={() => handleResume(wo.id)}>
+                                                      <Play size={14} className="mr-2 fill-current"/>
+                                                      Back from break
+                                                  </Button>
+                                              )}
                                               {canCheckOut(wo) && (
                                                   <Button variant="outline" size="sm" className="h-9 border-text-red text-text-red hover:bg-brand-red-dim" onClick={() => handleCheckOut(wo.id)}>
                                                       <LogOut size={14} className="mr-2"/>
                                                       Check out
                                                   </Button>
                                               )}
-                                              {canComplete(wo) && wo.status === 'in-progress' && (
-                                                  <Button variant="default" size="sm" className="h-9 bg-text-green hover:bg-text-green/90" onClick={() => handleMarkComplete(wo.id)}>
-                                                      <CheckCircle2 size={14} className="mr-2"/>
-                                                      Mark complete
-                                                  </Button>
-                                              )}
-                                              {canCheckIn(wo) && wo.status === 'checked-out' && (
-                                                  <Button
-                                                    disabled={hasActiveSession}
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="h-9 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50"
-                                                    onClick={() => handleCheckIn(wo.id)}
-                                                  >
-                                                      <RotateCcw size={14} className="mr-2"/>
-                                                      Check back in
-                                                  </Button>
-                                              )}
-                                              {canComplete(wo) && wo.status === 'checked-out' && (
+                                              {canComplete(wo) && (
                                                   <Button
                                                     variant="default"
                                                     size="sm"

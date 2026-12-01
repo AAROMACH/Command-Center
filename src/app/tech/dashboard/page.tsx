@@ -294,17 +294,12 @@ export default function TechDashboardPage() {
                                             <LogOut size={14} className="mr-2"/> Check out
                                         </Button>
                                     )}
-                                    {canComplete(activeJob) && activeJob.status === 'in-progress' && (
-                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'completed'); }}>
-                                            <CheckCircle2 size={14} className="mr-2"/> Complete
-                                        </Button>
-                                    )}
-                                    {/* The Check in / Back from break / Complete buttons above
-                                        already cover 'checked-out'. A second pair here showed
-                                        three buttons at once on a break, and its "Resume" ran
-                                        a check-in, which a paused job refuses — so it looked
-                                        like checking in was broken. */}
-                                    {canComplete(activeJob) && activeJob.status === 'checked-out' && (
+                                    {/* canComplete already encodes which statuses may finish a
+                                        job, so there is no second status check and no second
+                                        Resume: a duplicate pair here once rendered three
+                                        buttons at a time and ran a check-in a paused job
+                                        refuses, which looked like checking in was broken. */}
+                                    {canComplete(activeJob) && (
                                         <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'complete'); }}>
                                             <CheckCircle2 size={14} className="mr-2"/> Complete
                                         </Button>

@@ -17,14 +17,14 @@ import {
   ChevronLeft, ChevronRight, Clock, MapPin, DollarSign,
   Building2, Calendar as CalendarIcon, X, Download,
   Check, Play, LogIn, LogOut, CheckCircle2, RotateCcw, ExternalLink,
-  Loader2, Maximize2, Minimize2, Route as RouteIcon,
+  Loader2, Maximize2, Minimize2, Route as RouteIcon, Pause,
 } from 'lucide-react';
 import {
   format, addMonths, subMonths, startOfMonth, endOfMonth,
   eachDayOfInterval, getDay, isSameDay, isToday, addDays, startOfWeek,
 } from 'date-fns';
 import { cn, techDisplayName, getTacticalLocation, geocodeAddress, sumRouteMileage, compareScheduleTime, calculateDistance, formatDistance } from '@/lib/utils';
-import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete } from '@/lib/trip-flow';
+import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume } from '@/lib/trip-flow';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState, LoadingState } from '@/components/empty-state';
@@ -290,9 +290,11 @@ export default function TechCalendarPage() {
   // Same shared workflow as the dashboard, assignments list and detail page
   // (lib/tech-job-actions.ts): trip records, history, weekly-log filing.
   // Re-open returns the job to the step before completion, like everywhere else.
-  const statusAction = async (wo: JobWithSrc, newStatus: string, _label: string) => {
-    const action: TechJobAction | undefined =
-      newStatus === 'assigned' ? 'reopen' : ACTION_FOR_STATUS[newStatus as WorkOrder['status']];
+  const statusAction = async (wo: JobWithSrc, newStatus: string, _label: string, explicit?: TechJobAction) => {
+    // A break and a check-out both land on 'checked-out', so the status alone
+    // cannot say which was meant — those buttons name their action outright.
+    const action: TechJobAction | undefined = explicit
+      ?? (newStatus === 'assigned' ? 'reopen' : ACTION_FOR_STATUS[newStatus as WorkOrder['status']]);
     if (action) await runAction(wo, action);
   };
 
@@ -300,7 +302,9 @@ export default function TechCalendarPage() {
     { key: 'confirm',   label: 'Confirm',       icon: Check,        show: canConfirm(wo),   newStatus: 'confirmed',   cls: 'bg-text-green hover:bg-text-green/90 text-white' },
     { key: 'trip',      label: 'Start trip',    icon: Play,         show: canStartTrip(wo), newStatus: 'on-my-way',   cls: 'bg-brand-blue hover:bg-brand-blue/90 text-white' },
     { key: 'checkin',   label: 'Check in',      icon: LogIn,        show: canCheckIn(wo),   newStatus: 'in-progress', cls: 'bg-text-green hover:bg-text-green/90 text-white' },
-    { key: 'checkout',  label: 'Check out',     icon: LogOut,       show: canCheckOut(wo),  newStatus: 'checked-out', cls: 'bg-accent-gold hover:bg-accent-gold/90 text-white' },
+    { key: 'pause',     label: 'Break',         icon: Pause,        show: canPause(wo),     newStatus: 'checked-out', action: 'pause' as TechJobAction,  cls: 'bg-accent-gold hover:bg-accent-gold/90 text-white' },
+    { key: 'resume',    label: 'Back from break', icon: Play,       show: canResume(wo),    newStatus: 'in-progress', action: 'resume' as TechJobAction, cls: 'bg-text-green hover:bg-text-green/90 text-white' },
+    { key: 'checkout',  label: 'Check out',     icon: LogOut,       show: canCheckOut(wo),  newStatus: 'checked-out', action: 'checkOut' as TechJobAction, cls: 'bg-accent-gold hover:bg-accent-gold/90 text-white' },
     { key: 'complete',  label: 'Mark complete', icon: CheckCircle2, show: canComplete(wo),  newStatus: 'completed',   cls: 'bg-text-green hover:bg-text-green/90 text-white' },
     { key: 'reopen',    label: 'Re-open',       icon: RotateCcw,    show: wo.status === 'completed',   newStatus: 'assigned',    cls: 'bg-bg-tertiary hover:bg-bg-primary border border-border-main text-text-secondary' },
   ].filter(a => a.show);
@@ -721,7 +725,7 @@ export default function TechCalendarPage() {
                       key={action.key}
                       className={cn('w-full h-10', action.cls)}
                       disabled={actionLoading}
-                      onClick={() => withLoading(() => statusAction(drawerJob, action.newStatus, action.label))}
+                      onClick={() => withLoading(() => statusAction(drawerJob, action.newStatus, action.label, (action as { action?: TechJobAction }).action))}
                     >
                       {actionLoading
                         ? <Loader2 size={13} className="animate-spin mr-1.5" />

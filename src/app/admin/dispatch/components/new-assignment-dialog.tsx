@@ -1,5 +1,6 @@
 'use client';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
+import { SiteContactField } from '@/components/site-contact-field';
 import { IntakeExtract } from '@/components/intake-extract';
 import { routeToAssignment } from '@/lib/intake-extract';
 import { PolishWriting } from '@/components/polish-writing';
@@ -362,6 +363,21 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                         </div>
                     </div>
                 </div>
+              </div>
+
+              {/* Who the tech asks for at the building. Optional, and picked
+                  from the client's stored CRM contacts where they exist. */}
+              <div className="space-y-2">
+                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site contact</Label>
+                <SiteContactField
+                  clientId={(formData as { clientId?: string | null }).clientId || clientByName(dir.clients, formData.clientName)?.id}
+                  siteId={dir.sites.find(s => s.location === formData.location)?.id}
+                  name={formData.siteContactName || ''}
+                  phone={formData.siteContactPhone || ''}
+                  onChange={({ name, phone }) => setFormData(prev => ({
+                    ...prev, siteContactName: name, siteContactPhone: phone,
+                  }))}
+                />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

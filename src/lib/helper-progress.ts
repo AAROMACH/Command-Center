@@ -21,6 +21,8 @@ export type HelperProgress = {
   confirmedAt?: string;
   checkInAt?: string;
   checkOutAt?: string;
+  /** Set while on a break, so a pause is told apart from a real check-out. */
+  breakStartedAt?: string | null;
   completedAt?: string;
   updatedAt?: string;
 };

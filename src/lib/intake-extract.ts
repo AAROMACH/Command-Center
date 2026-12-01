@@ -62,19 +62,23 @@ export const MAX_IMAGES = 4;
 /** Per image, after the client downscales. Comfortably under the route limit. */
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const ACCEPTED_MIME = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+/** Pasted scope text. Long enough for a forwarded thread, short of a novel. */
+export const MAX_TEXT_CHARS = 12_000;
 
-export const EXTRACT_INSTRUCTIONS = `You read a screenshot or photo of a customer's emailed service request for a low-voltage / IT field services contractor (structured cabling, cameras, AV, fiber, network racks, VoIP, access control).
+export const EXTRACT_INSTRUCTIONS = `You read a customer's service request for a low-voltage / IT field services contractor (structured cabling, cameras, AV, fiber, network racks, VoIP, access control).
+
+The request reaches you as a screenshot or photo of an email, as pasted text, or as both. "The input" below means whichever you were given. When you get both, they are the same request: prefer the image for anything the text contradicts, since the text may have been retyped.
 
 You pull out the facts the office needs to open a job. You are a transcriber, not an author.
 
 THE RULE THAT MATTERS MOST — never invent:
-- If a field is not in the image, return null for it. Do not guess, do not infer, do not fill in a plausible value.
+- If a field is not in the input, return null for it. Do not guess, do not infer, do not fill in a plausible value.
 - Never complete a partial value. A phone number missing digits is null, not a guessed number.
 - Never convert a relative date you cannot resolve. "Next Tuesday" with no sent-date visible is null, and you ask about it in questions.
-- If the image is unreadable or is not a service request, return null for every field and say so in questions.
+- If the input is unreadable or is not a service request, return null for every field and say so in questions.
 
 EVIDENCE:
-- For every field you fill, evidence must be the exact words from the image, copied character for character. Do not paraphrase or tidy it.
+- For every field you fill, evidence must be the exact words from the input, copied character for character. Do not paraphrase or tidy it.
 - If you cannot quote it, you cannot claim it: return null for that field.
 
 TELLING TIMES APART — this is where most mistakes happen:
@@ -91,17 +95,22 @@ TELLING CONTACTS APART:
 - siteContact is the person physically at the location: who to meet, who lets you in, the store manager, the facilities lead, the onsite POC.
 - supportContact is remote help, not at the site: a help desk, NOC, dispatch line, "call this number on arrival to open a ticket", an IT support number, a vendor's technical line, an 800 number.
 - An 800 or 888 number is almost never a site contact.
-- If the email names one person with no indication which they are, treat them as the site contact.
+- If the input names one person with no indication which they are, treat them as the site contact.
 - If a role is given with no name (for example "ask for the store manager"), put that in siteContactName as written.
 
 ADDRESS AND UNIT:
 - address is the street address, city, state and ZIP. Do NOT put the suite, apartment, floor, building or dock in it.
 - unit is that sub-location on its own: "Suite 400", "Apt 3B", "Floor 2", "Building C", "Dock 4", "Rm 118". Copy the label the customer used.
-- If the email shows both a billing and a site address, take the site one and note the other in questions.
+- If the input shows both a billing and a site address, take the site one and note the other in questions.
 
 OTHER FIELD RULES:
 - title: a short sentence-case summary of the work, at most 70 characters, leading with what is being done. No client name, no address. This is the one field you may compose rather than copy — evidence is the line it is based on.
-- scope: what the customer is asking for, in their meaning, tidied into plain sentences or short bullets. Keep every concrete fact: counts, rooms, buildings, equipment. Drop greetings, signatures, disclaimers and footers. Do NOT put access restrictions or break windows here — those belong in accessNotes.
+- scope: WHAT IS LEFT once every other field has been lifted out, in the customer's meaning, tidied into plain sentences or short bullets.
+  · Keep every concrete fact about the work: counts, rooms, buildings, floors, equipment, make and model.
+  · Take OUT anything that now has its own field and do not repeat it here: the title, the client, the address and unit, the date, the times, the contacts and their numbers, the PO or reference, and the access restrictions. A fact that moved to a field must not also stay in the scope.
+  · Drop greetings, sign-offs, signatures, disclaimers, footers, quoted reply chains and pleasantries entirely.
+  · Do NOT put access restrictions or break windows here — those belong in accessNotes.
+  · If nothing is left that describes the work, return null rather than padding it.
 - accessNotes: how to get in and when work may happen. Badge, escort, check-in desk, parking, loading dock, gate code, keys, lunch and quiet windows, after-hours rules. Short lines, one restriction each.
 - clientName: the company being served, preferred over an individual's name.
 - phones: digits as written, formatted (313) 555-0142 when clearly a US number.
@@ -113,6 +122,9 @@ OTHER FIELD RULES:
 QUESTIONS:
 - Specific things the office must confirm: an unresolved relative date, an ambiguous single time, two addresses, an unclear count, a missing contact, a time that might be arrival or completion.
 - At most 6. Zero is a fine answer.`;
+
+/** Appended when the caller also pasted the scope box's current contents. */
+export const SCOPE_TEXT_PREAMBLE = `The text below was pasted into the scope box of a job form. Read it exactly as you would an email: pull out every field it contains, and return in the scope field only what genuinely describes the work once the rest has been lifted out.`;
 
 const FIELD_SCHEMA = {
   type: 'object',
@@ -216,12 +228,20 @@ function fullAddress(r: ExtractResult): string {
  * Everything that has no field of its own, as labelled lines. Used for the
  * assignment's description, where there is nowhere else for it to go.
  */
-function extras(r: ExtractResult, include: { access: boolean; contacts: boolean }): string {
+function extras(r: ExtractResult, include: {
+  access: boolean; siteContact: boolean; support: boolean; siteContactEmail?: boolean;
+}): string {
   const lines: string[] = [];
-  if (include.contacts) {
+  if (include.siteContact) {
     const site = [val(r, 'siteContactName'), val(r, 'siteContactPhone'), val(r, 'siteContactEmail')]
       .filter(Boolean).join(' · ');
     if (site) lines.push(`Site contact: ${site}`);
+  } else if (include.siteContactEmail && val(r, 'siteContactEmail')) {
+    // The name and phone went to their own fields; the job has nowhere to put
+    // an email, so it would otherwise be silently lost.
+    lines.push(`Site contact email: ${val(r, 'siteContactEmail')}`);
+  }
+  if (include.support) {
     const sup = [val(r, 'supportContactName'), val(r, 'supportContactPhone')]
       .filter(Boolean).join(' · ');
     if (sup) lines.push(`Tech support: ${sup}`);
@@ -237,12 +257,18 @@ function extras(r: ExtractResult, include: { access: boolean; contacts: boolean 
 export type AssignmentPatch = {
   title?: string; description?: string; clientName?: string;
   location?: string; scheduleDate?: string; scheduleTime?: string;
+  siteContactName?: string; siteContactPhone?: string;
 };
 
 /**
- * An assignment has no access or contact fields, so the restrictions, the
- * contacts and the end time are appended to the scope under their own headings
- * rather than dropped.
+ * The site contact now has real fields on an assignment, so it goes there and
+ * is no longer mixed into the scope — a number in prose is a number nobody can
+ * dial from a job card.
+ *
+ * What still has nowhere else to live is appended under its own headings
+ * rather than dropped: the site contact's EMAIL (the job keeps a name and a
+ * phone only), tech support, the expected end time, the PO reference and the
+ * access restrictions.
  */
 export function routeToAssignment(r: ExtractResult, existingDescription = ''): AssignmentPatch {
   const patch: AssignmentPatch = {};
@@ -254,8 +280,18 @@ export function routeToAssignment(r: ExtractResult, existingDescription = ''): A
   if (val(r, 'date')) patch.scheduleDate = val(r, 'date');
   if (val(r, 'startTime')) patch.scheduleTime = to12Hour(val(r, 'startTime'));
 
+  if (val(r, 'siteContactName')) patch.siteContactName = val(r, 'siteContactName');
+  if (val(r, 'siteContactPhone')) patch.siteContactPhone = val(r, 'siteContactPhone');
+
   const body = val(r, 'scope') || existingDescription;
-  const tail = extras(r, { access: true, contacts: true });
+  // The name and phone are fields now; only the email still needs the tail.
+  const tail = extras(r, {
+    access: true,
+    // Name and phone have fields now; only the email still needs the tail.
+    siteContact: false,
+    siteContactEmail: true,
+    support: true,
+  });
   const description = [body, tail].filter(Boolean).join('\n\n').trim();
   if (description) patch.description = description;
 
@@ -290,7 +326,7 @@ export function routeToProject(r: ExtractResult): ProjectPatch {
 
   const access = [
     val(r, 'accessNotes'),
-    extras(r, { access: false, contacts: false }),
+    extras(r, { access: false, siteContact: false, support: false }),
     val(r, 'supportContactName') || val(r, 'supportContactPhone')
       ? `Tech support: ${[val(r, 'supportContactName'), val(r, 'supportContactPhone')].filter(Boolean).join(' · ')}`
       : '',
@@ -299,4 +335,70 @@ export function routeToProject(r: ExtractResult): ProjectPatch {
   if (access) patch.siteAccessInstructions = access;
 
   return patch;
+}
+
+// ── Correcting where a value landed ───────────────────────────────────────
+
+/**
+ * Move an extracted value to a different field.
+ *
+ * The model mostly gets this right, but when it misreads a layout the whole
+ * job goes wrong quietly: a client name sitting in `title` means the Client
+ * box stays empty and nobody notices until dispatch. The reviewer can see
+ * both the value and the words it came from, so they are better placed to
+ * decide than a second model pass would be.
+ *
+ * Moving onto an occupied field SWAPS the two, because that is almost always
+ * what happened — the model transposed a pair, and correcting one half should
+ * not silently discard the other.
+ */
+export function reassignField(
+  result: ExtractResult,
+  from: ExtractFieldName,
+  to: ExtractFieldName,
+): ExtractResult {
+  if (from === to) return result;
+  return {
+    ...result,
+    [from]: result[to],
+    [to]: result[from],
+  };
+}
+
+/** Drop a value the reviewer does not want applied, keeping the rest. */
+export function clearField(result: ExtractResult, field: ExtractFieldName): ExtractResult {
+  return { ...result, [field]: { value: null, evidence: null } };
+}
+
+/**
+ * Fields a value could plausibly be moved to, given what it looks like.
+ *
+ * Offering all fifteen for every value makes the common fix slow, so the
+ * shape of the value narrows the list: a date can only sensibly become a
+ * date, something with an @ is an email, a run of ten digits is a phone.
+ * The full list is still reachable — this orders and filters a menu, it does
+ * not decide anything.
+ */
+export function plausibleFields(value: string): ExtractFieldName[] {
+  const v = (value || '').trim();
+  if (!v) return [...EXTRACT_FIELDS];
+
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return ['siteContactEmail'];
+  if (ISO_DATE.test(v)) return ['date'];
+  if (HHMM.test(v)) return ['startTime', 'endTime'];
+
+  const digits = v.replace(/\D/g, '');
+  if (digits.length >= 10 && digits.length <= 11 && /^[\d\s()+.-]+$/.test(v)) {
+    return ['siteContactPhone', 'supportContactPhone'];
+  }
+
+  // Long prose is a scope or an access note, never a name or a unit.
+  if (v.length > 120) return ['scope', 'accessNotes', 'description' as ExtractFieldName]
+    .filter(f => (EXTRACT_FIELDS as readonly string[]).includes(f)) as ExtractFieldName[];
+
+  const short: ExtractFieldName[] = [
+    'title', 'clientName', 'address', 'unit',
+    'siteContactName', 'supportContactName', 'reference', 'scope', 'accessNotes',
+  ];
+  return short;
 }

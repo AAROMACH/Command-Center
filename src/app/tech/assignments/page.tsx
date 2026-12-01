@@ -21,7 +21,7 @@ import {
   ArrowUpDown,
   ExternalLink,
   Navigation,
-  Play,
+  Play, Pause,
   Check,
   LogOut,
   FileCheck,
@@ -42,7 +42,7 @@ import { fieldNationUrl, displayWorkOrderNumber } from '@/lib/work-order-identit
 import { removeJobFromDraftLogs } from '@/lib/weekly-log';
 import { useTechJobActions } from '@/hooks/use-tech-job-actions';
 import type { TechJobAction } from '@/lib/tech-job-actions';
-import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, reopenStatusFor } from '@/lib/trip-flow';
+import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume, reopenStatusFor } from '@/lib/trip-flow';
 import { jobDateTimeValue, isArchivedJob, isAssignedTo } from '@/lib/jobs';
 import { Car, MoreVertical, Ban, XCircle } from 'lucide-react';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -260,6 +260,8 @@ export default function TechAssignmentsPage() {
     const handleConfirm = act('confirm');
     const handleStartTrip = act('startTrip');
     const handleCheckIn = act('checkIn');
+    const handlePause = act('pause');
+    const handleResume = act('resume');
     const handleCheckOut = act('checkOut');
     const handleMarkComplete = act('complete');
     const handleReopen = act('reopen');
@@ -465,6 +467,16 @@ export default function TechAssignmentsPage() {
                                     {canCheckIn(wo) && (
                                         <Button disabled={hasActiveSession} variant="outline" size="sm" className="h-10 flex-1 border-text-green text-text-green hover:bg-green-dim disabled:opacity-50" onClick={() => handleCheckIn(wo.id)}>
                                             <Play size={14} className="mr-2 fill-current"/> Check in
+                                        </Button>
+                                    )}
+                                    {canPause(wo) && (
+                                        <Button variant="outline" size="sm" className="h-10 flex-1 border-accent-gold text-accent-gold hover:bg-accent-gold/10" onClick={() => handlePause(wo.id)}>
+                                            <Pause size={14} className="mr-2"/> Break
+                                        </Button>
+                                    )}
+                                    {canResume(wo) && (
+                                        <Button variant="default" size="sm" className="h-10 flex-1 bg-text-green hover:bg-text-green/90" onClick={() => handleResume(wo.id)}>
+                                            <Play size={14} className="mr-2 fill-current"/> Back from break
                                         </Button>
                                     )}
                                     {canCheckOut(wo) && (

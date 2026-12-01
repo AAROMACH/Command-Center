@@ -18,7 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Clock,
-  Play,
+  Play, Pause,
   ClipboardList,
   Receipt,
   LogOut,
@@ -57,9 +57,9 @@ import { useRouter } from 'next/navigation';
 import { format, startOfWeek, parseISO } from 'date-fns';
 import { removeJobFromDraftLogs } from '@/lib/weekly-log';
 import { useTechJobActions } from '@/hooks/use-tech-job-actions';
-import { ACTION_FOR_STATUS } from '@/lib/tech-job-actions';
+import { ACTION_FOR_STATUS, type TechJobAction } from '@/lib/tech-job-actions';
 import { cn, getTacticalLocation, compareScheduleTime } from '@/lib/utils';
-import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete } from '@/lib/trip-flow';
+import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume } from '@/lib/trip-flow';
 import { NotificationService } from '@/lib/notification-service';
 import { useHelperLogSync } from '@/hooks/use-helper-log-sync';
 import { techDisplayName } from '@/lib/utils';
@@ -188,6 +188,13 @@ export default function TechDashboardPage() {
         await runAction(targetWO, action);
     };
 
+    // A break and a check-out both land on 'checked-out', so these name the
+    // action rather than going through the status map.
+    const handleJobAction = async (woId: string, action: TechJobAction) => {
+        const targetWO = allWorkOrders.find(wo => wo.id === woId);
+        if (targetWO) await runAction(targetWO, action);
+    };
+
     if (!currentTechId || !tech) {
         return (
             <PageLoading label="Loading your day…" />
@@ -272,8 +279,18 @@ export default function TechDashboardPage() {
                                             <Play size={14} className="mr-2 fill-current"/> Check in
                                         </Button>
                                     )}
+                                    {canPause(activeJob) && (
+                                        <Button variant="outline" className="h-10 px-5 border-accent-gold text-accent-gold hover:bg-accent-gold/10 flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'pause'); }}>
+                                            <Pause size={14} className="mr-2"/> Break
+                                        </Button>
+                                    )}
+                                    {canResume(activeJob) && (
+                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'resume'); }}>
+                                            <Play size={14} className="mr-2 fill-current"/> Back from break
+                                        </Button>
+                                    )}
                                     {canCheckOut(activeJob) && (
-                                        <Button variant="outline" className="h-10 px-5 border-text-red text-text-red hover:bg-brand-red-dim flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'checked-out'); }}>
+                                        <Button variant="outline" className="h-10 px-5 border-text-red text-text-red hover:bg-brand-red-dim flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'checkOut'); }}>
                                             <LogOut size={14} className="mr-2"/> Check out
                                         </Button>
                                     )}

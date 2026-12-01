@@ -5,8 +5,8 @@ import { adminApp } from '@/lib/firebase-admin';
 import { hasPermission } from '@/lib/permissions';
 import { GEMINI_MODEL, gemini, geminiKey } from '@/lib/server/gemini';
 import {
-  EXTRACT_INSTRUCTIONS, EXTRACT_SCHEMA, clampExtract,
-  MAX_IMAGES, MAX_IMAGE_BYTES, ACCEPTED_MIME,
+  EXTRACT_INSTRUCTIONS, EXTRACT_SCHEMA, SCOPE_TEXT_PREAMBLE, clampExtract,
+  MAX_IMAGES, MAX_IMAGE_BYTES, ACCEPTED_MIME, MAX_TEXT_CHARS,
 } from '@/lib/intake-extract';
 import type { Technician } from '@/lib/types';
 
@@ -40,6 +40,8 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null) as {
     images?: { mimeType?: string; data?: string }[];
+    /** Whatever is in the scope box — usually pasted email text. */
+    text?: string;
     kind?: string;
   } | null;
 
@@ -72,8 +74,11 @@ export async function POST(req: NextRequest) {
     }
     images.push({ mimeType, data });
   }
-  if (images.length === 0) {
-    return NextResponse.json({ error: 'No image to read.' }, { status: 400 });
+  // Either source is enough on its own: a screenshot, or text pasted straight
+  // into the scope box.
+  const text = String(body?.text || '').trim().slice(0, MAX_TEXT_CHARS);
+  if (images.length === 0 && !text) {
+    return NextResponse.json({ error: 'Nothing to read.' }, { status: 400 });
   }
 
   // Resolving "next Tuesday" needs a reference point. The model is told to use
@@ -90,12 +95,13 @@ export async function POST(req: NextRequest) {
           {
             text: [
               `Today's date is ${today}, for reference only.`,
-              'Prefer a sent-date or a date written in the image over this one.',
-              'If a relative date cannot be resolved from the image itself, return null',
+              'Prefer a sent-date or a date written in the request over this one.',
+              'If a relative date cannot be resolved from the request itself, return null',
               'for date and raise it in questions rather than computing it from today.',
               images.length > 1
                 ? `These ${images.length} images are parts of one request, in order.`
                 : '',
+              text ? `\n${SCOPE_TEXT_PREAMBLE}\n\n<<<SCOPE_TEXT\n${text}\nSCOPE_TEXT` : '',
             ].filter(Boolean).join('\n'),
           },
         ],
@@ -112,6 +118,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(clampExtract(JSON.parse(response.text || '{}')));
   } catch (e) {
     console.error('[extract-intake] failed', e);
-    return NextResponse.json({ error: 'Could not read that image right now.' }, { status: 502 });
+    return NextResponse.json({ error: 'Could not read that right now.' }, { status: 502 });
   }
 }

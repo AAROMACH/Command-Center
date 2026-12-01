@@ -99,9 +99,9 @@ function displayLocation(
   if (presence && presence.onSite !== null) return presence.label;
   if (place) return place;
   if (raw && !parseCoordText(raw)) return raw;
-  // A coordinate pair with nothing to compare it to: say so plainly rather
-  // than print numbers or claim nothing was recorded.
-  if (raw && parseCoordText(raw)) return 'Recorded, no site coordinates to compare';
+  // A coordinate pair with nothing to compare it to. Short, because it
+  // repeats on every row of a job whose address never geocoded.
+  if (raw && parseCoordText(raw)) return 'GPS recorded';
   return null;
 }
 
@@ -113,6 +113,15 @@ function classify(type: string, details: string): { category: EventCategory; lab
   const d = details.toLowerCase();
   const t = (type || '').toLowerCase();
 
+  // Breaks must be read before arrivals and departures: a break ends a
+  // session and coming back starts one, so misreading either would put a
+  // lunch hour into someone's paid time.
+  if (/back from break|back on site/.test(d)) {
+    return { category: 'arrival', label: 'Back from break' };
+  }
+  if (/break started|started a break|\bon break\b/.test(d)) {
+    return { category: 'departure', label: 'Break' };
+  }
   if (/\bon site\b|arrival verified|arrived at|checked in/.test(d)) {
     return { category: 'arrival', label: 'Checked in' };
   }
@@ -239,13 +248,23 @@ export function buildAssignmentEvents(job: Partial<WorkOrder> | null | undefined
   });
 }
 
+/** One continuous stretch on site: arrive, then leave (or still there). */
+export type SiteSession = { in: Date; out: Date | null; minutes: number | null };
+
 export type SiteTime = {
   techId: string;
   role: 'lead' | 'helper';
+  /** First arrival of the day. */
   checkInAt: Date | null;
+  /** Last departure. Null while still on site. */
   checkOutAt: Date | null;
-  /** Minutes on site; null when still on site or never checked in. */
+  /**
+   * Minutes actually on site — the sum of the sessions, so a lunch break is
+   * not paid for. Null while still on site or never checked in.
+   */
   minutes: number | null;
+  /** Every in/out pair, so a job worked around a break reads correctly. */
+  sessions: SiteSession[];
   onSiteNow: boolean;
   /** Arrival location from the matching history row, when one exists. */
   location: string | null;
@@ -264,6 +283,8 @@ export function buildSiteTimes(
   leadTechId: string | null | undefined,
   helperIds: string[],
   events: AssignmentEvent[],
+  /** techId → display name, so an event can be attributed to the right person. */
+  names?: Record<string, string>,
 ): SiteTime[] {
   const arrivals = events.filter(e => e.category === 'arrival' && e.location);
   const nearestArrival = (at: Date | null): AssignmentEvent | null => {
@@ -295,15 +316,103 @@ export function buildSiteTimes(
     return null;
   };
 
+  // Departures in the timeline, oldest first, for jobs whose check-out never
+  // reached a field.
+  const departures = events
+    .filter(e => e.category === 'departure' && e.at)
+    .sort((a, b) => a.at!.getTime() - b.at!.getTime());
+
+  /**
+   * The check-out a job really had.
+   *
+   * Only the helper path ever wrote `checkOutAt`; the lead's check-out set
+   * `status` and nothing else, so a job could sit at "On site now" with no
+   * duration while a "Checked out" event sat in its own history. The writer
+   * records the field now, but every job checked out before that still has
+   * only the event, so the event stands in for the missing field.
+   *
+   * Events are attributed by the name on them — a helper's rows read
+   * "Name (helper)" — because one person's check-out must never close
+   * someone else's session. With no name to match, the fallback is used only
+   * when this is the single person on the job, where it cannot be ambiguous.
+   */
+  const departureAfter = (checkInAt: Date | null, name: string | undefined, soloJob: boolean): Date | null => {
+    if (!checkInAt) return null;
+    const mine = name
+      ? departures.filter(e => e.user && e.user.toLowerCase().includes(name.toLowerCase()))
+      : (soloJob ? departures : []);
+    const next = mine.find(e => e.at!.getTime() >= checkInAt.getTime());
+    return next?.at ?? null;
+  };
+
+  const soloJob = helperIds.length === 0;
+
+  /** This person's arrivals and departures, oldest first. */
+  const theirs = (list: AssignmentEvent[], name: string | undefined) =>
+    (name
+      ? list.filter(e => e.user && e.user.toLowerCase().includes(name.toLowerCase()))
+      : (soloJob ? list : []))
+      .filter(e => e.at)
+      .sort((a, b) => a.at!.getTime() - b.at!.getTime());
+
+  /**
+   * Every stretch on site, not one in/out pair.
+   *
+   * Checking out is a pause: a tech can check out for lunch and back in
+   * afterwards. Measuring first-arrival to last-departure would bill the
+   * break, so each arrival is closed by the next departure after it.
+   */
+  const sessionsFor = (techId: string, firstIn: Date | null): SiteSession[] => {
+    const name = names?.[techId];
+    const ins = theirs(events.filter(e => e.category === 'arrival'), name);
+    const outs = theirs(departures, name);
+
+    // No usable events (an older job, or a crew job with no names to match):
+    // fall back to the single pair the fields describe.
+    if (ins.length === 0) return [];
+
+    const out: SiteSession[] = [];
+    for (let i = 0; i < ins.length; i++) {
+      const start = ins[i].at!;
+      // Ignore a repeat arrival inside a session already open.
+      if (out.length && out[out.length - 1].out === null) break;
+      const next = ins[i + 1]?.at ?? null;
+      const end = outs.find(o => o.at! >= start && (!next || o.at! <= next))?.at ?? null;
+      out.push({
+        in: start,
+        out: end,
+        minutes: end ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000)) : null,
+      });
+      if (!end) break; // still on site; nothing after this counts
+    }
+    // Keep the stored first check-in authoritative when it predates the
+    // earliest event we could attribute.
+    if (firstIn && out.length && firstIn < out[0].in) out[0] = { ...out[0], in: firstIn };
+    return out;
+  };
+
   const make = (techId: string, role: 'lead' | 'helper', inAt?: string, outAt?: string): SiteTime => {
-    const checkInAt = inAt ? parseWhen(inAt) : null;
-    const checkOutAt = outAt ? parseWhen(outAt) : null;
-    const minutes = checkInAt && checkOutAt
-      ? Math.max(0, Math.round((checkOutAt.getTime() - checkInAt.getTime()) / 60000))
-      : null;
+    const storedIn = inAt ? parseWhen(inAt) : null;
+    const storedOut = (outAt ? parseWhen(outAt) : null)
+      ?? departureAfter(storedIn, names?.[techId], soloJob);
+
+    const sessions = sessionsFor(techId, storedIn);
+    const checkInAt = sessions[0]?.in ?? storedIn;
+    const last = sessions[sessions.length - 1];
+    const checkOutAt = sessions.length ? last.out : storedOut;
+
+    const minutes = sessions.length
+      // Null while a session is open: a running total would read as final.
+      ? (sessions.some(x => x.out === null)
+          ? null
+          : sessions.reduce((n, x) => n + (x.minutes || 0), 0))
+      : (storedIn && storedOut
+          ? Math.max(0, Math.round((storedOut.getTime() - storedIn.getTime()) / 60000))
+          : null);
+
     const arrival = nearestArrival(checkInAt);
     return {
-      techId, role, checkInAt, checkOutAt, minutes,
+      techId, role, checkInAt, checkOutAt, minutes, sessions,
       onSiteNow: !!checkInAt && !checkOutAt,
       location: arrival?.location ?? null,
       presence: arrival?.presence ?? null,

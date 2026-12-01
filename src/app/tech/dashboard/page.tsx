@@ -299,15 +299,15 @@ export default function TechDashboardPage() {
                                             <CheckCircle2 size={14} className="mr-2"/> Complete
                                         </Button>
                                     )}
-                                    {activeJob.status === 'checked-out' && (
-                                        <div className="flex gap-2">
-                                            <Button disabled={hasActiveSession} variant="outline" className="h-10 px-4 border-accent-gold text-accent-gold hover:bg-accent-gold-dim flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'in-progress'); }}>
-                                                <RotateCcw size={14} className="mr-2"/> Resume
-                                            </Button>
-                                            <Button className="h-10 px-4 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'completed'); }}>
-                                                <CheckCircle2 size={14} className="mr-2"/> Complete
-                                            </Button>
-                                        </div>
+                                    {/* The Check in / Back from break / Complete buttons above
+                                        already cover 'checked-out'. A second pair here showed
+                                        three buttons at once on a break, and its "Resume" ran
+                                        a check-in, which a paused job refuses — so it looked
+                                        like checking in was broken. */}
+                                    {canComplete(activeJob) && activeJob.status === 'checked-out' && (
+                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'complete'); }}>
+                                            <CheckCircle2 size={14} className="mr-2"/> Complete
+                                        </Button>
                                     )}
                                 </div>
                             </div>
@@ -316,7 +316,7 @@ export default function TechDashboardPage() {
                         <EmptyState compact icon={CheckCircle2} title="No job in progress" description="Your next job shows up here when it's assigned to you." />
                     )}
 
-                    <ScheduleBox workOrders={allWorkOrders} onStatusTransition={handleStatusTransition} />
+                    <ScheduleBox workOrders={allWorkOrders} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
 
                     <ActiveProjectsCard techId={tech?.id || null} />
                 </div>

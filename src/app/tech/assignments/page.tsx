@@ -489,15 +489,18 @@ export default function TechAssignmentsPage() {
                                             <CheckCircle2 size={14} className="mr-2"/> Complete
                                         </Button>
                                     )}
-                                    {wo.status === 'checked-out' && (
-                                        <>
-                                            <Button disabled={hasActiveSession} variant="outline" size="sm" className="h-10 flex-1 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50" onClick={() => handleCheckIn(wo.id)}>
-                                                <RotateCcw size={14} className="mr-2"/> Check back in
-                                            </Button>
-                                            <Button variant="default" size="sm" className="h-10 flex-1 bg-text-green hover:bg-text-green/90" onClick={() => handleMarkComplete(wo.id)}>
-                                                <CheckCircle2 size={14} className="mr-2"/> Complete
-                                            </Button>
-                                        </>
+                                    {/* 'checked-out' is covered by the buttons above. A second
+                                        pair here showed a disabled "Check back in" beside
+                                        "Back from break" on a paused job. */}
+                                    {canCheckIn(wo) && wo.status === 'checked-out' && (
+                                        <Button disabled={hasActiveSession} variant="outline" size="sm" className="h-10 flex-1 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50" onClick={() => handleCheckIn(wo.id)}>
+                                            <RotateCcw size={14} className="mr-2"/> Check back in
+                                        </Button>
+                                    )}
+                                    {canComplete(wo) && wo.status === 'checked-out' && (
+                                        <Button variant="default" size="sm" className="h-10 flex-1 bg-text-green hover:bg-text-green/90" onClick={() => handleMarkComplete(wo.id)}>
+                                            <CheckCircle2 size={14} className="mr-2"/> Complete
+                                        </Button>
                                     )}
                                 </div>
                             </div>
@@ -607,28 +610,28 @@ export default function TechAssignmentsPage() {
                                                       Mark complete
                                                   </Button>
                                               )}
-                                              {wo.status === 'checked-out' && (
-                                                  <>
-                                                      <Button 
-                                                        disabled={hasActiveSession}
-                                                        variant="outline" 
-                                                        size="sm" 
-                                                        className="h-9 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50" 
-                                                        onClick={() => handleCheckIn(wo.id)}
-                                                      >
-                                                          <RotateCcw size={14} className="mr-2"/>
-                                                          Check back in
-                                                      </Button>
-                                                      <Button 
-                                                        variant="default" 
-                                                        size="sm" 
-                                                        className="h-9 bg-text-green hover:bg-text-green/90"
-                                                        onClick={() => handleMarkComplete(wo.id)}
-                                                      >
-                                                          <CheckCircle2 size={14} className="mr-2"/>
-                                                          Mark complete
-                                                      </Button>
-                                                  </>
+                                              {canCheckIn(wo) && wo.status === 'checked-out' && (
+                                                  <Button
+                                                    disabled={hasActiveSession}
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-9 border-accent-gold text-accent-gold hover:bg-accent-gold-dim disabled:opacity-50"
+                                                    onClick={() => handleCheckIn(wo.id)}
+                                                  >
+                                                      <RotateCcw size={14} className="mr-2"/>
+                                                      Check back in
+                                                  </Button>
+                                              )}
+                                              {canComplete(wo) && wo.status === 'checked-out' && (
+                                                  <Button
+                                                    variant="default"
+                                                    size="sm"
+                                                    className="h-9 bg-text-green hover:bg-text-green/90"
+                                                    onClick={() => handleMarkComplete(wo.id)}
+                                                  >
+                                                      <CheckCircle2 size={14} className="mr-2"/>
+                                                      Mark complete
+                                                  </Button>
                                               )}
                                               <DropdownMenu>
                                                   <DropdownMenuTrigger asChild>

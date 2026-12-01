@@ -38,12 +38,17 @@ test('a break is told apart from a real check-out', () => {
   assert.equal(canCheckIn(doneForNow), true);
 });
 
-test('a break never completes the job', () => {
+test('on a break the only way forward is coming back', () => {
   const onBreak = manual({ status: 'checked-out', breakStartedAt: '2026-11-30T17:00:00.000Z' });
-  // Mark Complete is still reachable — a break does not block finishing —
-  // but nothing about pausing finishes the job on its own.
-  assert.equal(canComplete(onBreak), true);
+  // Offering Complete beside Back from break asks the tech to choose between
+  // resuming and finishing work they have not finished.
+  assert.equal(canResume(onBreak), true);
+  assert.equal(canComplete(onBreak), false);
+  assert.equal(canCheckIn(onBreak), false);
   assert.equal(canCheckOut(onBreak), false);
+
+  // Completing is available again once they are properly checked out.
+  assert.equal(canComplete(manual({ status: 'checked-out' })), true);
 });
 
 test('the normal cycle still works', () => {

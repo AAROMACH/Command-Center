@@ -3,6 +3,8 @@
 import { useState, useMemo } from 'react';
 import type { WorkOrder } from '@/lib/types';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
+import { canResume } from '@/lib/trip-flow';
+import type { TechJobAction } from '@/lib/tech-job-actions';
 import { 
   addMonths, 
   subMonths, 
@@ -43,13 +45,15 @@ type ViewMode = 'week' | 'month';
 type ScheduleBoxProps = {
     workOrders: WorkOrder[];
     onStatusTransition?: (woId: string, status: WorkOrder['status']) => void;
+    /** A break and a check-out share a status, so those name their action. */
+    onJobAction?: (woId: string, action: TechJobAction) => void;
 };
 
 /**
  * Tactical Operational Schedule.
  * Hardened date parsing for cross-registry format synchronization.
  */
-export function ScheduleBox({ workOrders, onStatusTransition }: ScheduleBoxProps) {
+export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: ScheduleBoxProps) {
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
@@ -173,7 +177,17 @@ export function ScheduleBox({ workOrders, onStatusTransition }: ScheduleBoxProps
 
     const handleCheckOut = (e: React.MouseEvent, workOrderId: string) => {
       e.stopPropagation();
-      if (onStatusTransition) onStatusTransition(workOrderId, 'checked-out');
+      onJobAction?.(workOrderId, 'checkOut');
+    };
+
+    const handlePause = (e: React.MouseEvent, workOrderId: string) => {
+      e.stopPropagation();
+      onJobAction?.(workOrderId, 'pause');
+    };
+
+    const handleResume = (e: React.MouseEvent, workOrderId: string) => {
+      e.stopPropagation();
+      onJobAction?.(workOrderId, 'resume');
     };
 
     // Imported jobs check out off-app, so they finalize straight from on-site.
@@ -324,10 +338,24 @@ export function ScheduleBox({ workOrders, onStatusTransition }: ScheduleBoxProps
                                                         Complete
                                                     </button>
                                                 ) : (
-                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-border-main text-[13px] text-text-red font-medium hover:bg-brand-red-dim" onClick={(e) => handleCheckOut(e, wo.id)}>
-                                                        Check out
-                                                    </button>
+                                                    <div className="flex gap-2">
+                                                        <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-accent-gold text-[13px] text-accent-gold font-medium hover:bg-accent-gold/10" onClick={(e) => handlePause(e, wo.id)}>
+                                                            Break
+                                                        </button>
+                                                        <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-border-main text-[13px] text-text-red font-medium hover:bg-brand-red-dim" onClick={(e) => handleCheckOut(e, wo.id)}>
+                                                            Check out
+                                                        </button>
+                                                    </div>
                                                 )
+                                            ) : canResume(wo) ? (
+                                                // A paused job refuses a check-in, so offering
+                                                // one here made checking in look broken.
+                                                <button
+                                                    className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-white text-[13px] font-medium hover:bg-text-green/90"
+                                                    onClick={(e) => handleResume(e, wo.id)}
+                                                >
+                                                    Back from break
+                                                </button>
                                             ) : (
                                                 <button 
                                                     className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-brand-red text-white text-[13px] font-medium hover:bg-brand-red-hover disabled:opacity-50 disabled:cursor-not-allowed"

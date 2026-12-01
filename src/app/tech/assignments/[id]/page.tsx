@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, getTacticalLocation, getTacticalCoords, calculateDistance } from '@/lib/utils';
-import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume, reopenStatusFor } from '@/lib/trip-flow';
+import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume, isOnBreak, reopenStatusFor } from '@/lib/trip-flow';
 import { externalWorkOrderId } from '@/lib/work-order-identity';
 import { removeJobFromDraftLogs } from '@/lib/weekly-log';
 import { useAuth } from '@/contexts/auth-context';
@@ -53,7 +53,10 @@ function getTechBg(name: string): string {
   return palette[h % palette.length];
 }
 
-function getStatusLabel(status: string) {
+function getStatusLabel(status: string, onBreak = false) {
+  // A paused job is 'checked-out' underneath; calling it that would read as
+  // finished for the day.
+  if (onBreak) return 'On break';
   return ({
     unassigned: 'Unassigned', assigned: 'Assigned', confirmed: 'Confirmed',
     'on-my-way': 'On my way', 'in-progress': 'In progress',
@@ -318,7 +321,7 @@ export default function TechAssignmentDetailPage() {
         : assignment.priority === 'high' ? 'var(--priority-high)'
         : assignment.priority === 'medium' ? 'var(--accent-gold)'
         : undefined },
-    { icon: ShieldCheck,   label: 'Status',     value: getStatusLabel(status),
+    { icon: ShieldCheck,   label: 'Status',     value: getStatusLabel(status, isOnBreak(assignment)),
       color: status === 'confirmed' || status === 'completed' ? 'var(--text-green)' : undefined },
     { icon: AlertTriangle, label: 'Risk', value: riskLabel,
       color: riskLabel === 'At risk' || riskLabel === 'Breached' ? 'var(--accent-gold)' : undefined },
@@ -400,7 +403,7 @@ export default function TechAssignmentDetailPage() {
         />
 
         <div className="flex items-center gap-2 flex-wrap">
-          <StatusBadge kind="job" value={status} label={getStatusLabel(status)} />
+          <StatusBadge kind="job" value={status} label={getStatusLabel(status, isOnBreak(assignment))} />
           {assignment.priority && (
             <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full border border-accent-gold/30 bg-accent-gold/10 text-accent-gold">
               {assignment.priority} priority

@@ -59,9 +59,17 @@ export const isResumingAfterBreak = (job: Job): boolean => isOnBreak(job);
 export const canCheckOut = (job: Job): boolean =>
   usesFullTripCycle(job) && job?.status === 'in-progress';
 
-/** Manual: from 'checked-out'. Imported: straight from 'in-progress'. */
+/**
+ * Manual: from 'checked-out'. Imported: straight from 'in-progress'.
+ *
+ * Never while on a break. A paused job is one the tech is still in the middle
+ * of, and offering Complete beside Back from break asks them to choose
+ * between resuming and finishing work they have not finished — the break is
+ * a pause on the timer, not a step towards closing the job.
+ */
 export const canComplete = (job: Job): boolean =>
-  job?.status === 'checked-out' || (!usesFullTripCycle(job) && job?.status === 'in-progress');
+  (job?.status === 'checked-out' && !isOnBreak(job))
+  || (!usesFullTripCycle(job) && job?.status === 'in-progress');
 
 /**
  * When re-opening a completed job, return it to the state that shows "Mark

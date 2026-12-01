@@ -25,9 +25,23 @@ export const canConfirm = (job: Job): boolean => job?.status === 'assigned';
 export const canStartTrip = (job: Job): boolean =>
   usesFullTripCycle(job) && job?.status === 'confirmed';
 
-/** Manual: from 'on-my-way'. Imported: straight from 'confirmed'. */
+/**
+ * Manual: from 'on-my-way', or back from 'checked-out' to resume after a
+ * break. Imported: straight from 'confirmed'.
+ *
+ * Checking out is a pause, not an ending — the job is only finished by Mark
+ * Complete. Without the 'checked-out' case a tech who checked out for lunch
+ * was stuck: the one action left was to complete a job they were still in the
+ * middle of. Each resume opens a new session, so the break is not paid for.
+ */
 export const canCheckIn = (job: Job): boolean =>
-  job?.status === 'on-my-way' || (!usesFullTripCycle(job) && job?.status === 'confirmed');
+  job?.status === 'on-my-way'
+  || (usesFullTripCycle(job) && job?.status === 'checked-out')
+  || (!usesFullTripCycle(job) && job?.status === 'confirmed');
+
+/** True when checking in would resume after a break rather than first arrival. */
+export const isResumingAfterBreak = (job: Job): boolean =>
+  usesFullTripCycle(job) && job?.status === 'checked-out';
 
 /** Only manual jobs check out (imported check-out happens off-app). */
 export const canCheckOut = (job: Job): boolean =>

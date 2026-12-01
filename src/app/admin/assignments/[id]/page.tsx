@@ -397,7 +397,10 @@ export default function AssignmentDetailPage() {
   // sliced to 6 rows and then filtered, so a filter could report "no history"
   // while matching events sat just outside the slice.
   const timeline = buildAssignmentEvents(assignment);
-  const siteTimes = buildSiteTimes(assignment, primTechId, helperIds, timeline);
+  // Names let a check-out event be attributed to the right person on jobs
+  // whose check-out predates the checkOutAt field.
+  const techNames = Object.fromEntries(allTechs.map(t => [t.id, t.name || '']));
+  const siteTimes = buildSiteTimes(assignment, primTechId, helperIds, timeline, techNames);
   const presentCategories = Array.from(new Set(timeline.map(e => e.category)));
 
   const jobDetailRows: { label: string; value?: string; icon: React.ElementType; mono?: boolean }[] = [
@@ -742,11 +745,24 @@ export default function AssignmentDetailPage() {
                               : clock(st.checkOutAt)}
                           </dd>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Clock size={12} className="shrink-0 text-text-muted" />
+                        <div className="flex items-start gap-2">
+                          <Clock size={12} className="mt-0.5 shrink-0 text-text-muted" />
                           <dt className="w-16 shrink-0 text-[11px] text-text-muted">Duration</dt>
-                          <dd className="font-mono text-[12px] text-text-primary">
+                          <dd className="min-w-0 font-mono text-[12px] text-text-primary">
                             {formatDuration(st.minutes)}
+                            {/* A total alone would hide that the day was
+                                broken up, and breaks are not paid time. */}
+                            {st.sessions.length > 1 && (
+                              <span className="mt-0.5 block font-sans text-[11px] font-normal text-text-muted">
+                                {st.sessions.length} sessions
+                                {st.sessions.map((s, i) => (
+                                  <span key={i} className="block">
+                                    {clock(s.in)} – {s.out ? clock(s.out) : 'now'}
+                                    {s.minutes !== null && ` · ${formatDuration(s.minutes)}`}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                           </dd>
                         </div>
                         <div className="flex items-start gap-2">

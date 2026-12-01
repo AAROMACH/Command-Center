@@ -97,7 +97,7 @@ test('on a project, the end time is recorded in access instructions', () => {
 
 // ---- routing: assignments -------------------------------------------------
 
-test('on an assignment, access notes and contacts are appended to the scope under headings', () => {
+test('on an assignment, what has no field of its own is appended to the scope under headings', () => {
   const r = make({
     scope: 'Replace the failed switch in IDF 2.',
     accessNotes: 'Badge in at the front desk.',
@@ -107,7 +107,10 @@ test('on an assignment, access notes and contacts are appended to the scope unde
   });
   const a = routeToAssignment(r);
   assert.match(a.description!, /^Replace the failed switch in IDF 2\./);
-  assert.match(a.description!, /Site contact: Dana Reyes · \(313\) 555-0142/);
+  // The site contact has real fields now, so it is no longer mixed into prose.
+  assert.equal(a.siteContactName, 'Dana Reyes');
+  assert.equal(a.siteContactPhone, '(313) 555-0142');
+  assert.doesNotMatch(a.description!, /Dana Reyes/);
   assert.match(a.description!, /Tech support: \(800\) 555-0199/);
   assert.match(a.description!, /Expected end: 04:00 PM/);
   assert.match(a.description!, /Reference: PO-4471/);
@@ -117,7 +120,9 @@ test('on an assignment, access notes and contacts are appended to the scope unde
 test('an assignment keeps the typed description when the image has no scope', () => {
   const a = routeToAssignment(make({ siteContactName: 'Dana Reyes' }), 'Already typed this.');
   assert.match(a.description!, /^Already typed this\./);
-  assert.match(a.description!, /Site contact: Dana Reyes/);
+  // The contact goes to its field and leaves the typed scope alone.
+  assert.equal(a.siteContactName, 'Dana Reyes');
+  assert.equal(a.description, 'Already typed this.');
 });
 
 test('start time becomes the 12-hour format the schedule field expects', () => {
@@ -129,4 +134,56 @@ test('start time becomes the 12-hour format the schedule field expects', () => {
 test('an empty extraction produces an empty patch rather than blank fields', () => {
   assert.deepEqual(routeToAssignment(make({})), {});
   assert.deepEqual(routeToProject(make({})), {});
+});
+
+// ── Site contact now has real fields on an assignment ─────────────────────
+
+test('an extracted site contact goes to its fields, not the scope box', () => {
+  const r = make({
+    scope: 'Replace four cameras in the warehouse.',
+    siteContactName: 'Dave Kowalski',
+    siteContactPhone: '(313) 555-0142',
+  });
+  const p = routeToAssignment(r);
+
+  assert.equal(p.siteContactName, 'Dave Kowalski');
+  assert.equal(p.siteContactPhone, '(313) 555-0142');
+  // A number buried in prose is a number nobody can dial from a job card.
+  assert.doesNotMatch(p.description || '', /Dave Kowalski/);
+  assert.doesNotMatch(p.description || '', /555-0142/);
+});
+
+test('what still has no field is kept in the scope rather than dropped', () => {
+  const r = make({
+    scope: 'Replace four cameras.',
+    siteContactName: 'Dave Kowalski',
+    siteContactPhone: '(313) 555-0142',
+    siteContactEmail: 'dave@example.com',
+    supportContactName: 'NOC',
+    supportContactPhone: '800-555-0199',
+    endTime: '16:00',
+    reference: 'PO-44821',
+    accessNotes: 'Badge required at front desk.',
+  });
+  const d = routeToAssignment(r).description || '';
+
+  // The job holds a name and a phone only, so the email would be lost.
+  assert.match(d, /dave@example\.com/);
+  assert.match(d, /Tech support: NOC/);
+  assert.match(d, /Expected end: 04:00 PM/);
+  assert.match(d, /PO-44821/);
+  assert.match(d, /Badge required/);
+});
+
+test('a project keeps routing contacts to its own fields', () => {
+  const r = make({ siteContactName: 'Dave Kowalski', siteContactPhone: '(313) 555-0142' });
+  const p = routeToProject(r);
+  assert.equal(p.onsiteContactName, 'Dave Kowalski');
+  assert.equal(p.onsiteContactPhone, '(313) 555-0142');
+});
+
+test('nothing is invented when the email names no contact', () => {
+  const p = routeToAssignment(make({ scope: 'Pull six drops.' }));
+  assert.equal(p.siteContactName, undefined);
+  assert.equal(p.siteContactPhone, undefined);
 });

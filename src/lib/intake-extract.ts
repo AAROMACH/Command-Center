@@ -216,12 +216,20 @@ function fullAddress(r: ExtractResult): string {
  * Everything that has no field of its own, as labelled lines. Used for the
  * assignment's description, where there is nowhere else for it to go.
  */
-function extras(r: ExtractResult, include: { access: boolean; contacts: boolean }): string {
+function extras(r: ExtractResult, include: {
+  access: boolean; siteContact: boolean; support: boolean; siteContactEmail?: boolean;
+}): string {
   const lines: string[] = [];
-  if (include.contacts) {
+  if (include.siteContact) {
     const site = [val(r, 'siteContactName'), val(r, 'siteContactPhone'), val(r, 'siteContactEmail')]
       .filter(Boolean).join(' · ');
     if (site) lines.push(`Site contact: ${site}`);
+  } else if (include.siteContactEmail && val(r, 'siteContactEmail')) {
+    // The name and phone went to their own fields; the job has nowhere to put
+    // an email, so it would otherwise be silently lost.
+    lines.push(`Site contact email: ${val(r, 'siteContactEmail')}`);
+  }
+  if (include.support) {
     const sup = [val(r, 'supportContactName'), val(r, 'supportContactPhone')]
       .filter(Boolean).join(' · ');
     if (sup) lines.push(`Tech support: ${sup}`);
@@ -237,12 +245,18 @@ function extras(r: ExtractResult, include: { access: boolean; contacts: boolean 
 export type AssignmentPatch = {
   title?: string; description?: string; clientName?: string;
   location?: string; scheduleDate?: string; scheduleTime?: string;
+  siteContactName?: string; siteContactPhone?: string;
 };
 
 /**
- * An assignment has no access or contact fields, so the restrictions, the
- * contacts and the end time are appended to the scope under their own headings
- * rather than dropped.
+ * The site contact now has real fields on an assignment, so it goes there and
+ * is no longer mixed into the scope — a number in prose is a number nobody can
+ * dial from a job card.
+ *
+ * What still has nowhere else to live is appended under its own headings
+ * rather than dropped: the site contact's EMAIL (the job keeps a name and a
+ * phone only), tech support, the expected end time, the PO reference and the
+ * access restrictions.
  */
 export function routeToAssignment(r: ExtractResult, existingDescription = ''): AssignmentPatch {
   const patch: AssignmentPatch = {};
@@ -254,8 +268,18 @@ export function routeToAssignment(r: ExtractResult, existingDescription = ''): A
   if (val(r, 'date')) patch.scheduleDate = val(r, 'date');
   if (val(r, 'startTime')) patch.scheduleTime = to12Hour(val(r, 'startTime'));
 
+  if (val(r, 'siteContactName')) patch.siteContactName = val(r, 'siteContactName');
+  if (val(r, 'siteContactPhone')) patch.siteContactPhone = val(r, 'siteContactPhone');
+
   const body = val(r, 'scope') || existingDescription;
-  const tail = extras(r, { access: true, contacts: true });
+  // The name and phone are fields now; only the email still needs the tail.
+  const tail = extras(r, {
+    access: true,
+    // Name and phone have fields now; only the email still needs the tail.
+    siteContact: false,
+    siteContactEmail: true,
+    support: true,
+  });
   const description = [body, tail].filter(Boolean).join('\n\n').trim();
   if (description) patch.description = description;
 
@@ -290,7 +314,7 @@ export function routeToProject(r: ExtractResult): ProjectPatch {
 
   const access = [
     val(r, 'accessNotes'),
-    extras(r, { access: false, contacts: false }),
+    extras(r, { access: false, siteContact: false, support: false }),
     val(r, 'supportContactName') || val(r, 'supportContactPhone')
       ? `Tech support: ${[val(r, 'supportContactName'), val(r, 'supportContactPhone')].filter(Boolean).join(' · ')}`
       : '',

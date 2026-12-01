@@ -37,7 +37,7 @@ import {
   ShieldCheck, Phone, Calendar, Clock, DollarSign,
   Briefcase, MapPin, Navigation, AlertTriangle, Users, UserPlus,
   ArrowLeftRight, Flag, Activity, MessageSquare, ExternalLink, Wrench,
-  Pencil, Type, FileText, LogIn, LogOut, Timer,
+  Pencil, Type, FileText, LogIn, LogOut, Timer, UserRound,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, sanitize, isAssignableTechnician, isInactiveTechnician, sortTechniciansForDeployment } from '@/lib/utils';
@@ -403,6 +403,12 @@ export default function AssignmentDetailPage() {
   const jobDetailRows: { label: string; value?: string; icon: React.ElementType; mono?: boolean }[] = [
     { label: 'Client',      value: assignment.clientName,                                          icon: Users },
     { label: 'Location',    value: assignment.location,                                             icon: MapPin },
+    // Only shown when there is one — most jobs have no named contact.
+    ...(assignment.siteContactName || assignment.siteContactPhone ? [{
+      label: 'Site contact',
+      value: [assignment.siteContactName, assignment.siteContactPhone].filter(Boolean).join(' · '),
+      icon: UserRound,
+    }] : []),
     { label: 'Job type',    value: assignment.jobType || assignment.projectType,                   icon: Wrench },
     { label: 'Pay',         value: payLabel,                                                        icon: DollarSign },
     { label: 'Work order',  value: assignment.externalWorkOrderId || assignmentId.toUpperCase(),   icon: ExternalLink, mono: true },

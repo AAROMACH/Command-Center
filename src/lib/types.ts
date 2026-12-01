@@ -147,6 +147,16 @@ export type WorkOrder = {
   isImported?: boolean;
   source?: 'Imported' | 'Manual' | 'Client';
   /**
+   * Who the tech asks for at the building. Optional — plenty of jobs have no
+   * named contact. Chosen from the client's stored CRM contacts where the
+   * customer is on record, typed otherwise (lib/client-contacts).
+   *
+   * Before these existed, an extracted contact was appended as prose to the
+   * scope of work, where nothing could dial it.
+   */
+  siteContactName?: string;
+  siteContactPhone?: string;
+  /**
    * The lead tech's own time on site (helpers keep theirs in helperProgress).
    * Both are ISO instants and drive the Site time card in lib/assignment-events.
    */

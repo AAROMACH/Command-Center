@@ -22,7 +22,7 @@ import {
   ArrowLeft, ShieldCheck, Phone, Mail, Calendar, Clock, DollarSign,
   Briefcase, MapPin, Navigation, AlertTriangle, Users, Check,
   Flag, Activity, MessageSquare, ExternalLink, Wrench, Play,
-  LogIn, LogOut, CheckCircle2, RotateCcw,
+  LogIn, LogOut, CheckCircle2, RotateCcw, UserRound,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, getTacticalLocation, getTacticalCoords, calculateDistance } from '@/lib/utils';
@@ -518,6 +518,27 @@ export default function TechAssignmentDetailPage() {
               Open map <ExternalLink size={12} />
             </button>
           </div>
+
+          {/* Who to ask for at the building — tappable, because the moment
+              this matters you are standing at a locked door. */}
+          {(assignment.siteContactName || assignment.siteContactPhone) && (
+            <div className="flex items-center justify-between gap-2 border-b border-border-sub px-3 py-2.5 shrink-0">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <UserRound size={11} className="shrink-0 text-text-muted" />
+                <span className="truncate text-[12px] font-medium text-text-primary">
+                  {assignment.siteContactName || 'Site contact'}
+                </span>
+              </div>
+              {assignment.siteContactPhone && (
+                <a
+                  href={`tel:${assignment.siteContactPhone.replace(/[^\d+]/g, '')}`}
+                  className="flex h-10 shrink-0 items-center gap-1 px-2 text-[12px] font-semibold text-text-green transition-colors hover:underline sm:h-8"
+                >
+                  <Phone size={12} /> {assignment.siteContactPhone}
+                </a>
+              )}
+            </div>
+          )}
 
           <div className="flex-1" style={{ minHeight: 170 }}>
             <AssignmentMap location={assignment.location} lat={assignment.lat} lng={assignment.lng} />

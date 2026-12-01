@@ -36,31 +36,15 @@ env:
     availability:
       - RUNTIME
 
-  # Sales lead research agent (src/app/api/sales-agent/run).
+  # The sales lead research agent (src/app/api/sales-agent/run) reads
+  # SALES_AGENT_SECRET, SAM_GOV_API_KEY, RESEARCH_SEARCH_PROVIDER and
+  # RESEARCH_SEARCH_API_KEY. They are deliberately NOT listed here.
   #
-  # Shared secret the scheduler sends as `Authorization: Bearer …`. Signed-in
-  # users with admin.crm.run_research can also start a run from the CRM, so
-  # the agent still works on demand before any schedule exists.
-  - variable: SALES_AGENT_SECRET
-    secret: SALES_AGENT_SECRET
-    availability:
-      - RUNTIME
-  # Free api.data.gov key for SAM.gov contract opportunities. Without it the
-  # federal-solicitation source reports itself as unconfigured rather than
-  # silently returning nothing.
-  - variable: SAM_GOV_API_KEY
-    secret: SAM_GOV_API_KEY
-    availability:
-      - RUNTIME
-  # General web discovery. One of: brave, serper, tavily. Leave unset to run
-  # the agent on official APIs alone. Confirm the provider's terms permit
-  # retrieving pages and storing evidence before switching one on — see
+  # App Hosting resolves every `secret:` reference at rollout and fails the
+  # whole deploy when one is missing from Secret Manager — so listing a key
+  # before it exists takes the entire app down for a feature that is inert
+  # without it. The agent degrades honestly instead: each source reports
+  # itself unconfigured, and the run says so rather than returning nothing.
+  #
+  # To switch it on, create the secrets first, then add the entries. See
   # docs/sales-research-agent.md.
-  - variable: RESEARCH_SEARCH_PROVIDER
-    value: ''
-    availability:
-      - RUNTIME
-  - variable: RESEARCH_SEARCH_API_KEY
-    secret: RESEARCH_SEARCH_API_KEY
-    availability:
-      - RUNTIME

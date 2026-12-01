@@ -115,15 +115,49 @@ still means something.
 
 ## Configuration
 
-Secrets in Secret Manager, wired in `apphosting.yaml`:
-
 | Variable | Required | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | yes | Extraction. Already used by the help assistant. |
-| `SALES_AGENT_SECRET` | for scheduling | Bearer token the scheduler sends. |
-| `SAM_GOV_API_KEY` | for federal bids | Free key from api.data.gov. Without it that source reports itself unconfigured. |
+| `GEMINI_API_KEY` | yes | Extraction. Already used by the help assistant, already in `apphosting.yaml`. |
+| `SALES_AGENT_SECRET` | for scheduling | Bearer token the scheduler sends. Without it, only signed-in users with `admin.crm.run_research` can start a run. |
+| `SAM_GOV_API_KEY` | for federal bids | Free key from api.data.gov. |
 | `RESEARCH_SEARCH_PROVIDER` | for web search | `brave`, `serper` or `tavily`. Unset = official APIs only. |
 | `RESEARCH_SEARCH_API_KEY` | with a provider | That provider's key. |
+
+### These are NOT in `apphosting.yaml`, on purpose
+
+App Hosting resolves every `secret:` reference at rollout and **fails the
+entire deploy** when one is missing from Secret Manager or the compute service
+account cannot read it. Listing a key before creating it therefore takes the
+whole app down — for a feature that does nothing until the key exists.
+
+So the agent degrades honestly instead. Each source reports itself
+unconfigured with the reason, and a run with no usable source fails loudly
+saying which sources were unavailable, rather than returning zero
+opportunities as though it had looked.
+
+To switch it on, create the secret first, grant access, then add the entry:
+
+```bash
+printf '%s' "YOUR_VALUE" | gcloud secrets create SAM_GOV_API_KEY --data-file=-
+```
+
+```bash
+firebase apphosting:secrets:grantaccess SAM_GOV_API_KEY --backend <backend-id>
+```
+
+Then add to `apphosting.yaml` and redeploy:
+
+```yaml
+  - variable: SAM_GOV_API_KEY
+    secret: SAM_GOV_API_KEY
+    availability:
+      - RUNTIME
+```
+
+`RESEARCH_SEARCH_PROVIDER` is a plain value, not a secret, so it takes
+`value: brave` rather than a `secret:` line. Do not give it `value: ''` —
+an empty value is worth nothing and only adds a way for the config to be
+wrong.
 
 Tunables in Firestore at `adminConfig/salesResearch` — territory, radius,
 score weights, per-track queries, document and candidate limits, lookback

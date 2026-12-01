@@ -423,6 +423,23 @@ export default function TechAssignmentDetailPage() {
             </span>
           )}
         </div>
+
+        {/* What to do next, at the top. These used to sit below the job
+            details, schedule, map and quick actions, so checking in meant
+            scrolling past everything — on a phone, at the job. */}
+        {techActions.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {techActions.map(action => (
+              <Button key={action.key} size="sm"
+                variant={action.cls ? 'default' : 'outline'}
+                className={cn('h-11 flex-1 min-w-[140px] gap-1.5 px-4 sm:h-10 sm:flex-none', action.cls)}
+                disabled={actionLoading}
+                onClick={action.handler}>
+                <action.icon size={14} /> {action.label}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Team (read-only for techs) ──────────────────────────────────────── */}
@@ -523,11 +540,11 @@ export default function TechAssignmentDetailPage() {
         <div className="md:col-span-3 bg-bg-secondary rounded-xl border border-border-main shadow-sm overflow-hidden flex flex-col">
           <div className="flex items-center justify-between px-3 py-2.5 border-b border-border-sub shrink-0 gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <MapPin size={11} style={{ color: 'var(--text-green)' }} className="shrink-0" />
+              <MapPin size={11} className="shrink-0 text-brand-red" />
               <span className="text-[12px] font-medium text-text-primary truncate">{assignment.location || '—'}</span>
             </div>
             <button
-              className="h-10 sm:h-8 px-2 text-[12px] font-semibold text-text-green flex items-center gap-1 shrink-0 transition-colors hover:underline"
+              className="h-10 sm:h-8 px-2 text-[12px] font-semibold text-brand-blue flex items-center gap-1 shrink-0 transition-colors hover:underline"
               onClick={() => window.open(
                 `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(assignment.location || '')}`,
                 '_blank', 'noopener'
@@ -628,19 +645,6 @@ export default function TechAssignmentDetailPage() {
             </Button>
           </div>
 
-          {/* Status action buttons */}
-          {techActions.length > 0 && (
-            <div className={cn('grid gap-2', techActions.length >= 2 ? 'grid-cols-2' : 'grid-cols-1')}>
-              {techActions.map(action => (
-                <Button key={action.key} size="sm" variant="outline"
-                  className={cn('h-10 gap-1.5 px-3 justify-start', action.cls)}
-                  disabled={actionLoading}
-                  onClick={action.handler}>
-                  <action.icon size={14} /> {action.label}
-                </Button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 

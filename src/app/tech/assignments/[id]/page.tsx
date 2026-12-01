@@ -22,11 +22,11 @@ import {
   ArrowLeft, ShieldCheck, Phone, Mail, Calendar, Clock, DollarSign,
   Briefcase, MapPin, Navigation, AlertTriangle, Users, Check,
   Flag, Activity, MessageSquare, ExternalLink, Wrench, Play,
-  LogIn, LogOut, CheckCircle2, RotateCcw, UserRound,
+  LogIn, LogOut, CheckCircle2, RotateCcw, UserRound, Pause,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn, getTacticalLocation, getTacticalCoords, calculateDistance } from '@/lib/utils';
-import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, reopenStatusFor } from '@/lib/trip-flow';
+import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume, reopenStatusFor } from '@/lib/trip-flow';
 import { externalWorkOrderId } from '@/lib/work-order-identity';
 import { removeJobFromDraftLogs } from '@/lib/weekly-log';
 import { useAuth } from '@/contexts/auth-context';
@@ -252,6 +252,8 @@ export default function TechAssignmentDetailPage() {
   const handleConfirm = act('confirm');
   const handleStartTrip = act('startTrip');
   const handleCheckIn = act('checkIn');
+  const handlePause = act('pause');
+  const handleResume = act('resume');
   const handleCheckOut = act('checkOut');
   const handleMarkComplete = act('complete');
   const handleReopen = act('reopen');
@@ -344,6 +346,19 @@ export default function TechAssignmentDetailPage() {
       key: 'check-in', label: 'Check in', icon: LogIn,
       show: canCheckIn(assignment),
       handler: handleCheckIn,
+      cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
+    },
+    {
+      // A break, not an ending: the job stays open and the gap is unpaid.
+      key: 'pause', label: 'Break', icon: Pause,
+      show: canPause(assignment),
+      handler: handlePause,
+      cls: 'bg-accent-gold hover:bg-accent-gold/90 text-white border-0',
+    },
+    {
+      key: 'resume', label: 'Back from break', icon: Play,
+      show: canResume(assignment),
+      handler: handleResume,
       cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
     },
     {

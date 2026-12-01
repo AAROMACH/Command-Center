@@ -336,3 +336,30 @@ test('a tech back from lunch reads as on site, with no total yet', () => {
   assert.equal(site.sessions[0].minutes, 180);
   assert.equal(site.sessions[1].out, null);
 });
+
+test('a break closes a session and coming back opens a new one', () => {
+  // The wording the pause and resume actions actually write.
+  const job = {
+    checkInAt: '2026-11-30T14:00:00.000Z',
+    history: [
+      { type: 'note', date: '2026-11-30T14:00:00.000Z',
+        details: 'Arrival verified at 9:00 AM. Status: ON SITE. Location: [Wayne, MI].', user: 'Nick' },
+      { type: 'note', date: '2026-11-30T17:00:00.000Z',
+        details: 'Break started at 12:00 PM. Status: ON BREAK. Location: [Wayne, MI].', user: 'Nick' },
+      { type: 'note', date: '2026-11-30T18:00:00.000Z',
+        details: 'Back from break at 1:00 PM. Status: ON SITE. Location: [Wayne, MI].', user: 'Nick' },
+      { type: 'note', date: '2026-11-30T21:00:00.000Z',
+        details: 'Session paused at 4:00 PM. Status: CHECKED OUT. Location: [Wayne, MI].', user: 'Nick' },
+    ],
+  } as never;
+  const events = buildAssignmentEvents(job);
+
+  // A break must read as leaving, not as a note, or the hour gets paid.
+  assert.equal(events.find(e => e.label === 'Break')?.category, 'departure');
+  assert.equal(events.find(e => e.label === 'Back from break')?.category, 'arrival');
+
+  const [site] = buildSiteTimes(job, 'tech-1', [], events, { 'tech-1': 'Nick' });
+  assert.equal(site.sessions.length, 2);
+  assert.equal(site.minutes, 360);
+  assert.equal(site.onSiteNow, false);
+});

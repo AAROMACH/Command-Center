@@ -8,7 +8,7 @@ import { db } from './firebase';
 import type { AssignmentHistoryEntry, WorkOrder } from './types';
 import { calculateDistance, getTacticalCoords, getTacticalLocation } from './utils';
 import { parseCoordText, sitePresence, type SitePresence } from './site-presence';
-import { canCheckIn, canCheckOut, canComplete, canConfirm, canStartTrip, isResumingAfterBreak, reopenStatusFor } from './trip-flow';
+import { canCheckIn, canCheckOut, canComplete, canConfirm, canPause, canResume, canStartTrip, reopenStatusFor } from './trip-flow';
 import { externalWorkOrderId } from './work-order-identity';
 import { removeJobFromDraftLogs, fileCompletedJob } from './weekly-log';
 import { isLockedLog } from './weekly-log-core';
@@ -33,12 +33,14 @@ import { NotificationService } from './notification-service';
  * backwards or skip a step.
  */
 
-export type TechJobAction = 'confirm' | 'startTrip' | 'checkIn' | 'checkOut' | 'complete' | 'reopen';
+export type TechJobAction = 'confirm' | 'startTrip' | 'checkIn' | 'pause' | 'resume' | 'checkOut' | 'complete' | 'reopen';
 
 export const TECH_ACTION_LABELS: Record<TechJobAction, string> = {
   confirm: 'Confirm',
   startTrip: 'Start Trip',
   checkIn: 'Check In',
+  pause: 'Break',
+  resume: 'Back from break',
   checkOut: 'Check Out',
   complete: 'Mark Complete',
   reopen: 'Re-open',
@@ -256,6 +258,8 @@ async function performHelperAction(
     confirm: canConfirm(view),
     startTrip: canStartTrip(view),
     checkIn: canCheckIn(view),
+    pause: canPause(view),
+    resume: canResume(view),
     checkOut: canCheckOut(view),
     complete: canComplete(view),
     reopen: view.status === 'completed',
@@ -306,9 +310,25 @@ async function performHelperAction(
       return { title: 'Checked In', description: 'You are on site. The lead tech\'s status is unchanged.' };
     }
 
+    case 'pause':
+      // A break leaves the job open. breakStartedAt is what tells a pause
+      // apart from a real check-out, so the next step is Play, not Complete.
+      await write(
+        { status: 'checked-out', checkOutAt: iso, breakStartedAt: iso },
+        `Helper started a break at ${now}. Status: ON BREAK. Location: [${location}].`,
+      );
+      return { title: 'On break', description: 'The break is not counted as time on site.' };
+
+    case 'resume':
+      await write(
+        { status: 'in-progress', breakStartedAt: null },
+        `Helper back from break at ${now}. Status: ON SITE. Location: [${location}].`,
+      );
+      return { title: 'Back on site', description: 'Your break was not counted as time on site.' };
+
     case 'checkOut':
       void finalizeOpenTrip(tripId, location); // background — doesn't hold up the helper's action
-      await write({ status: 'checked-out', activeTripLogId: null, checkOutAt: iso }, `Helper checked out at ${now}. Location: [${location}].`);
+      await write({ status: 'checked-out', activeTripLogId: null, checkOutAt: iso, breakStartedAt: null }, `Helper checked out at ${now}. Location: [${location}].`);
       return {
         title: 'Checked Out',
         description: 'Time on site recorded. Check in again when you are back — the job stays open until you mark it complete.',
@@ -368,6 +388,8 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
     confirm: canConfirm(live),
     startTrip: canStartTrip(live),
     checkIn: canCheckIn(live),
+    pause: canPause(live),
+    resume: canResume(live),
     checkOut: canCheckOut(live),
     complete: canComplete(live),
     reopen: live.status === 'completed',
@@ -406,9 +428,6 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
       // One job on site at a time — helper jobs count too.
       const other = await elsewhereP;
       if (other) throw new TechActionError(`You're still checked in at ${other}. Check out or complete it first.`);
-      // Coming back from a break rather than arriving: the first check-in
-      // stands, and the gap is not time on site.
-      const resuming = isResumingAfterBreak(live);
       let activeTrip = tripId;
       if (activeTrip) {
         updateDoc(doc(db, 'tripLogs', activeTrip), { arrivedAt: now, arrivalLocation: location, updatedAt: new Date().toISOString() })
@@ -423,18 +442,31 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
         ...(activeTrip ? { activeTripLogId: activeTrip } : {}),
         // First arrival — the client's request tracker shows "work started" at this time.
         ...(!(live as { checkInAt?: string }).checkInAt ? { checkInAt: new Date().toISOString() } : {}),
-        history: arrayUnion(historyEntry(
-          resuming
-            ? `Back on site at ${now} after a break. Status: ON SITE. Location: [${location}].`
-            : `Arrival verified at ${now}. Status: ON SITE. Location: [${location}].`,
-          user, 'note', fix)),
+        history: arrayUnion(historyEntry(`Arrival verified at ${now}. Status: ON SITE. Location: [${location}].`, user, 'note', fix)),
       });
       // No admin alert per check-in (it emailed/texted every arrival): the
       // alert band's "On site now" and the dispatch board show it live.
-      return resuming
-        ? { title: 'Back on site', description: 'Your break is not counted as time on site.' }
-        : { title: 'Checked In', description: 'Status updated to In Progress.' };
+      return { title: 'Checked In', description: 'Status updated to In Progress.' };
     }
+
+    case 'pause':
+      // The trip stays open: the tech has not left for the day, and closing
+      // it here would end the drive record mid-job.
+      await updateDoc(ref, {
+        status: 'checked-out',
+        checkOutAt: new Date().toISOString(),
+        breakStartedAt: new Date().toISOString(),
+        history: arrayUnion(historyEntry(`Break started at ${now}. Status: ON BREAK. Location: [${location}].`, user, 'note', fix)),
+      });
+      return { title: 'On break', description: 'The job stays open. The break is not counted as time on site.' };
+
+    case 'resume':
+      await updateDoc(ref, {
+        status: 'in-progress',
+        breakStartedAt: null,
+        history: arrayUnion(historyEntry(`Back from break at ${now}. Status: ON SITE. Location: [${location}].`, user, 'note', fix)),
+      });
+      return { title: 'Back on site', description: 'Your break was not counted as time on site.' };
 
     case 'checkOut':
       // Closing the trip (end GPS, miles) finishes in the background.
@@ -446,6 +478,7 @@ async function runTechJobAction(job: Job, action: TechJobAction, ctx: TechAction
         // "On site now" with no duration: buildSiteTimes works from checkOutAt,
         // and only the helper path was writing it.
         checkOutAt: new Date().toISOString(),
+        breakStartedAt: null,
         history: arrayUnion(historyEntry(`Session paused at ${now}. Status: CHECKED OUT. Location: [${location}].`, user, 'note', fix)),
       });
       return {

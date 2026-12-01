@@ -113,6 +113,15 @@ function classify(type: string, details: string): { category: EventCategory; lab
   const d = details.toLowerCase();
   const t = (type || '').toLowerCase();
 
+  // Breaks must be read before arrivals and departures: a break ends a
+  // session and coming back starts one, so misreading either would put a
+  // lunch hour into someone's paid time.
+  if (/back from break|back on site/.test(d)) {
+    return { category: 'arrival', label: 'Back from break' };
+  }
+  if (/break started|started a break|\bon break\b/.test(d)) {
+    return { category: 'departure', label: 'Break' };
+  }
   if (/\bon site\b|arrival verified|arrived at|checked in/.test(d)) {
     return { category: 'arrival', label: 'Checked in' };
   }

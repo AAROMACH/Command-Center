@@ -162,6 +162,12 @@ export type WorkOrder = {
    */
   checkInAt?: string;
   checkOutAt?: string;
+  /**
+   * Set while the lead is on a break. A pause and a real check-out both leave
+   * the job 'checked-out', so without this the app cannot tell whether the
+   * next step is to resume or to mark the job complete.
+   */
+  breakStartedAt?: string | null;
   /** The trip record currently open for the lead, if any. */
   activeTripLogId?: string | null;
   history?: AssignmentHistoryEntry[];

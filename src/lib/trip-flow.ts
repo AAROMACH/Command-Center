@@ -25,23 +25,35 @@ export const canConfirm = (job: Job): boolean => job?.status === 'assigned';
 export const canStartTrip = (job: Job): boolean =>
   usesFullTripCycle(job) && job?.status === 'confirmed';
 
+/** On a break right now — paused rather than finished for the day. */
+export const isOnBreak = (job: Job): boolean =>
+  usesFullTripCycle(job) && job?.status === 'checked-out' && !!job?.breakStartedAt;
+
 /**
- * Manual: from 'on-my-way', or back from 'checked-out' to resume after a
- * break. Imported: straight from 'confirmed'.
+ * Manual: from 'on-my-way', or back from a plain 'checked-out' if someone
+ * checked out by mistake. Imported: straight from 'confirmed'.
  *
- * Checking out is a pause, not an ending — the job is only finished by Mark
- * Complete. Without the 'checked-out' case a tech who checked out for lunch
- * was stuck: the one action left was to complete a job they were still in the
- * middle of. Each resume opens a new session, so the break is not paid for.
+ * A break has its own action — see canResume — so the two never both offer a
+ * way back in and leave the tech choosing between identical buttons.
  */
 export const canCheckIn = (job: Job): boolean =>
   job?.status === 'on-my-way'
-  || (usesFullTripCycle(job) && job?.status === 'checked-out')
+  || (usesFullTripCycle(job) && job?.status === 'checked-out' && !isOnBreak(job))
   || (!usesFullTripCycle(job) && job?.status === 'confirmed');
 
+/**
+ * Pause for a break. Manual jobs only: an imported (Field Nation) job has its
+ * check-in and check-out tracked off-app, so a pause here would record time
+ * against a clock we do not own.
+ */
+export const canPause = (job: Job): boolean =>
+  usesFullTripCycle(job) && job?.status === 'in-progress';
+
+/** Back from the break. The gap is not counted as time on site. */
+export const canResume = (job: Job): boolean => isOnBreak(job);
+
 /** True when checking in would resume after a break rather than first arrival. */
-export const isResumingAfterBreak = (job: Job): boolean =>
-  usesFullTripCycle(job) && job?.status === 'checked-out';
+export const isResumingAfterBreak = (job: Job): boolean => isOnBreak(job);
 
 /** Only manual jobs check out (imported check-out happens off-app). */
 export const canCheckOut = (job: Job): boolean =>

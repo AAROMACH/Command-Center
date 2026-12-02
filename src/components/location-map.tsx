@@ -32,9 +32,23 @@ type Props = {
   zoom?: number;
   /** Allow pinch/drag and zoom buttons (full maps); off for small previews. */
   interactive?: boolean;
+  /**
+   * Marker colour. Defaults to the app's location red (--brand-red), the same
+   * colour every MapPin icon uses. It used to be a fixed bright green, which
+   * reads as "done / approved" in this app's status palette — the wrong thing
+   * for a pin that only says where a job is.
+   */
+  markerColor?: string;
 };
 
-export default function LocationMap({ location, lat, lng, zoom = 13, interactive = false }: Props) {
+/** The themed value, so the pin follows light and dark like everything else. */
+function cssColor(varName: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  const v = getComputedStyle(document.documentElement).getPropertyValue(varName).trim();
+  return v || fallback;
+}
+
+export default function LocationMap({ location, lat, lng, zoom = 13, interactive = false, markerColor }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
 
@@ -69,9 +83,10 @@ export default function LocationMap({ location, lat, lng, zoom = 13, interactive
       L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
 
       if (found) {
+        const pin = markerColor || cssColor('--brand-red', '#CC2200');
         L.marker(coords, {
           icon: L.divIcon({
-            html: `<div style="width:22px;height:22px;border-radius:50%;background:#00d36f;border:3px solid rgba(255,255,255,0.9);box-shadow:0 0 16px rgba(0,211,111,0.5),0 2px 6px rgba(0,0,0,0.4)"></div>`,
+            html: `<div style="width:22px;height:22px;border-radius:50%;background:${pin};border:3px solid rgba(255,255,255,0.9);box-shadow:0 0 16px ${pin}80,0 2px 6px rgba(0,0,0,0.4)"></div>`,
             className: '',
             iconSize: [22, 22],
             iconAnchor: [11, 11],
@@ -89,7 +104,7 @@ export default function LocationMap({ location, lat, lng, zoom = 13, interactive
       if (map) { map.remove(); map = null; }
       mapRef.current = null;
     };
-  }, [location, lat, lng, zoom, interactive]);
+  }, [location, lat, lng, zoom, interactive, markerColor]);
 
   return <div ref={containerRef} className="w-full h-full" />;
 }

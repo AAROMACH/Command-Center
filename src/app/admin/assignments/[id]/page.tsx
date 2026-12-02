@@ -576,11 +576,11 @@ export default function AssignmentDetailPage() {
         <section className={cn(cardCls, 'flex min-w-0 flex-col overflow-hidden md:col-span-3')}>
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-sub px-3 py-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
-              <MapPin size={13} className="shrink-0 text-text-green" />
+              <MapPin size={13} className="shrink-0 text-brand-red" />
               <span className="truncate text-[12px] font-medium text-text-primary">{assignment.location || '—'}</span>
             </div>
             <button
-              className="flex shrink-0 items-center gap-1 text-[12px] font-medium text-text-green hover:underline"
+              className="flex shrink-0 items-center gap-1 text-[12px] font-medium text-brand-blue hover:underline"
               onClick={() => window.open(
                 `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(assignment.location || '')}`,
                 '_blank', 'noopener'

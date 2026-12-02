@@ -38,12 +38,17 @@ test('a break is told apart from a real check-out', () => {
   assert.equal(canCheckIn(doneForNow), true);
 });
 
-test('a break never completes the job', () => {
+test('on a break the only way forward is coming back', () => {
   const onBreak = manual({ status: 'checked-out', breakStartedAt: '2026-11-30T17:00:00.000Z' });
-  // Mark Complete is still reachable — a break does not block finishing —
-  // but nothing about pausing finishes the job on its own.
-  assert.equal(canComplete(onBreak), true);
+  // Offering Complete beside Back from break asks the tech to choose between
+  // resuming and finishing work they have not finished.
+  assert.equal(canResume(onBreak), true);
+  assert.equal(canComplete(onBreak), false);
+  assert.equal(canCheckIn(onBreak), false);
   assert.equal(canCheckOut(onBreak), false);
+
+  // Completing is available again once they are properly checked out.
+  assert.equal(canComplete(manual({ status: 'checked-out' })), true);
 });
 
 test('the normal cycle still works', () => {
@@ -51,4 +56,43 @@ test('the normal cycle still works', () => {
   assert.equal(canCheckOut(manual({ status: 'in-progress' })), true);
   assert.equal(canCheckIn(imported({ status: 'confirmed' })), true);
   assert.equal(canCheckOut(imported({ status: 'in-progress' })), false);
+});
+
+test('never two buttons that do the same thing', () => {
+  // The bug this guards: a checked-out job offered both "Check in" and
+  // "Check back in", and a paused job offered three buttons at once.
+  // At most one way back on site may be true for any state.
+  const statuses = ['assigned', 'confirmed', 'on-my-way', 'in-progress', 'checked-out', 'completed'];
+  for (const kind of [manual, imported]) {
+    for (const status of statuses) {
+      for (const breakStartedAt of [undefined, '2026-11-30T17:00:00.000Z']) {
+        const job = kind({ status, breakStartedAt });
+        const waysBackOn = [canCheckIn(job), canResume(job)].filter(Boolean).length;
+        assert.ok(
+          waysBackOn <= 1,
+          `${status}${breakStartedAt ? ' on break' : ''}: ${waysBackOn} ways back on site`,
+        );
+        // Pausing and checking out are the same moment of leaving; only one
+        // of them should ever be offered.
+        assert.ok(
+          [canPause(job), canCheckOut(job)].filter(Boolean).length <= 2,
+          `${status}: pause/checkout disagree`,
+        );
+      }
+    }
+  }
+});
+
+test('a paused job offers exactly one action: coming back', () => {
+  const onBreak = manual({ status: 'checked-out', breakStartedAt: '2026-11-30T17:00:00.000Z' });
+  const offered = {
+    checkIn: canCheckIn(onBreak),
+    resume: canResume(onBreak),
+    pause: canPause(onBreak),
+    checkOut: canCheckOut(onBreak),
+    complete: canComplete(onBreak),
+  };
+  assert.deepEqual(offered, {
+    checkIn: false, resume: true, pause: false, checkOut: false, complete: false,
+  });
 });

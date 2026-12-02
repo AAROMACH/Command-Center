@@ -768,7 +768,10 @@ export default function DirectoryPersonPage() {
                   </div>
                 </div>
               </div>
-              {(person.billingDetails || person.billingEmail) && (
+              {/* Always shown. This card was hidden until a billing address or
+                  billing details existed, which hid "Invoices go to" on exactly
+                  the clients where nobody had checked it yet. */}
+              {(
                 <div className="p-5 rounded-xl border border-border-sub bg-bg-secondary space-y-3">
                   <h3 className="text-[13px] font-semibold text-text-primary border-b border-border-sub pb-2 flex items-center gap-2">
                     <FileText size={11} /> Billing details

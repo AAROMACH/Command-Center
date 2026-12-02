@@ -175,3 +175,71 @@ export function recipientOptions(
   push(clientBillingEmail(client), 'Client billing email', 'On the client profile');
   return out;
 }
+
+// ── The person on the account itself ──────────────────────────────────────
+
+/**
+ * A client's account holder, as a contact.
+ *
+ * A client is created with a name, an email and often a phone, all stored on
+ * the user doc — and nothing has ever written a matching row into
+ * `users/{id}/contacts`. So the Contacts tab opened empty on a client whose
+ * contact details had just been filled in, and the only place that address
+ * appeared was a billing fallback buried in lib/recipients.
+ *
+ * New clients get a real contact seeded at creation. This covers every client
+ * made before that, without a migration: the account holder is shown in the
+ * list like any other contact, marked as coming from the account so it is
+ * clear where it came from and that editing it means editing the profile.
+ */
+export const ACCOUNT_CONTACT_ID = '__account__';
+
+export const isAccountContact = (c: Pick<ClientContact, 'id'>) => c.id === ACCOUNT_CONTACT_ID;
+
+export function accountContact(person: Partial<Technician> | null | undefined): ClientContact | null {
+  if (!person) return null;
+  const email = String(person.email || '').trim();
+  const name = String(person.name || '').trim();
+  // Without a name or an address there is nobody to show.
+  if (!name && !email) return null;
+  return {
+    id: ACCOUNT_CONTACT_ID,
+    clientId: String(person.id || ''),
+    name: name || email,
+    title: 'Account holder',
+    email,
+    phone: String(person.phone || ''),
+    contactType: 'main',
+    isPrimary: true,
+    createdAt: '',
+  };
+}
+
+/**
+ * The client's contacts with the account holder included, unless a stored
+ * contact is already that person. Matching is by email, then by name: an
+ * admin who added the account holder by hand should see one row, not two.
+ */
+export function withAccountContact(
+  person: Partial<Technician> | null | undefined,
+  contacts: ClientContact[],
+): ClientContact[] {
+  const account = accountContact(person);
+  if (!account) return contacts;
+
+  const email = account.email?.trim().toLowerCase();
+  const name = account.name.trim().toLowerCase();
+  const alreadyStored = contacts.some(c =>
+    (!!email && String(c.email || '').trim().toLowerCase() === email)
+    || (!!name && String(c.name || '').trim().toLowerCase() === name));
+
+  return alreadyStored ? contacts : [account, ...contacts];
+}
+
+/** The contact row to seed when a client account is created. */
+export function seedContactFor(person: Partial<Technician>): Omit<ClientContact, 'id'> | null {
+  const account = accountContact(person);
+  if (!account || !account.email) return null;
+  const { id: _id, ...rest } = account;
+  return { ...rest, createdAt: new Date().toISOString() };
+}

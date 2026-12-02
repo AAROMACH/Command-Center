@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DOC_BRAND, DocKindHeader, PriceBookPicker } from '@/components/price-book-picker';
 import { ClientPicker } from '@/components/client-picker';
@@ -63,6 +64,12 @@ export type PriceDocValues = {
   issueDate: string;
   dueDate: string;
   relatedId: string;
+  /**
+   * Every job this invoice covers. A batch cannot be expressed by relatedId,
+   * which holds one id, so the editor lists these instead of offering a
+   * single-select that would show nothing useful.
+   */
+  relatedIds?: string[];
   status: InvoiceStatus;
   lines: PriceLine[];
 };
@@ -90,13 +97,20 @@ export function emptyPriceDoc(kind: PriceDocKind): PriceDocValues {
   };
 }
 
+/** "4h 27m", or "27m" under an hour. */
+function formatMinutes(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
 const inputCls = 'h-9 text-[12px] bg-bg-secondary border-border-main';
 const areaCls = 'w-full text-[12px] bg-bg-secondary border border-border-main rounded-md p-2 text-text-primary placeholder:text-text-muted resize-none focus:outline-none focus:ring-1 focus:ring-brand-red/40';
 
 export function PriceDocEditor({
   open, onClose, kind, initial, initialDiscount, title, saveLabel, saving, onSave, externalOnly = false,
-  onDelete, deleting = false, deleteLabel, headerExtra, draftOnly = false,
+  onDelete, deleting = false, deleteLabel, headerExtra, draftOnly = false, loggedTime,
 }: {
   open: boolean;
   onClose: () => void;
@@ -116,6 +130,14 @@ export function PriceDocEditor({
   onDelete?: () => void;
   deleting?: boolean;
   deleteLabel?: string;
+  /**
+   * Time the techs actually logged, per labor line id.
+   *
+   * Office-only: it is passed in, never stored on a line and never saved, so
+   * it cannot reach the PDF or the emailed invoice. The client is billed the
+   * Hours on the line; this only helps decide what that number should be.
+   */
+  loggedTime?: Record<string, { totalMinutes: number; byTech: { name: string; minutes: number }[] }>;
   /** Extra chips beside the QUOTE / INVOICE label (status, linked project…). */
   headerExtra?: ReactNode;
   /** Invoices: a draft that isn't approved can't be marked Sent / Paid here (lib/approvals). */
@@ -296,20 +318,67 @@ export function PriceDocEditor({
           <div className="space-y-1.5">
             <div className="hidden sm:grid grid-cols-[1fr,64px,96px,112px,80px,28px] gap-2 px-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
               <span>{isLabor ? 'Description' : 'Item'}</span>
-              <span className="text-center">{isLabor ? 'Hrs' : 'Qty'}</span>
+              <span className="text-center">{isLabor ? 'Hours / unit' : 'Qty'}</span>
               <span className="text-center">{isLabor ? 'Rate' : 'Unit price'}</span>
               <span className="text-center">{isLabor ? 'Multiplier' : kind === 'quote' ? '' : 'Taxable'}</span>
               <span className="text-right">Amount</span>
               <span />
             </div>
             {rows.map(l => (
-              <div key={l.id} className="grid grid-cols-[1fr,28px] sm:grid-cols-[1fr,64px,96px,112px,80px,28px] gap-2 items-center p-2 rounded-lg border border-border-sub bg-bg-secondary">
-                <Input className="h-8 text-[12px] bg-bg-primary border-border-sub col-span-1" value={l.name}
-                  onChange={e => setLine(l.id, { name: e.target.value })} placeholder={isLabor ? 'Installation labor' : 'CAT6 plenum cable'} />
+              <div key={l.id} className="grid grid-cols-[1fr,28px] sm:grid-cols-[1fr,124px,96px,112px,80px,28px] gap-2 items-center p-2 rounded-lg border border-border-sub bg-bg-secondary">
+                <div className="col-span-1 min-w-0 space-y-1">
+                  <Input className="h-8 text-[12px] bg-bg-primary border-border-sub" value={l.name}
+                    onChange={e => setLine(l.id, { name: e.target.value })} placeholder={isLabor ? 'Installation labor' : 'CAT6 plenum cable'} />
+                  {/* Office only — see the loggedTime prop. Never saved, so it
+                      cannot reach the PDF or the emailed invoice. */}
+                  {isLabor && loggedTime?.[l.id] && (
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button type="button" className="text-[10px] font-medium text-text-muted underline decoration-dotted underline-offset-2 hover:text-text-primary">
+                          Logged {formatMinutes(loggedTime[l.id].totalMinutes)}
+                          {loggedTime[l.id].byTech.length > 1 ? ` · ${loggedTime[l.id].byTech.length} techs` : ''}
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-64 bg-bg-elevated border-border-main p-3">
+                        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                          Time logged on this job
+                        </p>
+                        <ul className="space-y-1">
+                          {loggedTime[l.id].byTech.map(t => (
+                            <li key={t.name} className="flex items-baseline justify-between gap-3 text-[12px]">
+                              <span className="truncate text-text-primary">{t.name}</span>
+                              <span className="shrink-0 font-mono text-text-secondary">{formatMinutes(t.minutes)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-2 border-t border-border-sub pt-1.5 text-[10px] text-text-muted">
+                          Not shown on the invoice. The client is billed the Hours on the line.
+                        </p>
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
                 <button type="button" onClick={() => removeLine(l.id)} aria-label="Remove line" className="sm:hidden text-text-muted hover:text-brand-red justify-self-center"><Trash2 size={13} /></button>
-                <div className="col-span-2 sm:col-span-1 grid grid-cols-[64px,1fr,auto] sm:contents gap-2 items-center">
-                  <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center" value={l.quantity}
-                    onChange={e => setLine(l.id, { quantity: parseFloat(e.target.value) || 0 })} />
+                <div className="col-span-2 sm:col-span-1 grid grid-cols-[124px,1fr,auto] sm:contents gap-2 items-center">
+                  {/* One editable number for the quantity, always. The unit
+                      beside it says what that number is — hours, or a flat
+                      price — so hours can still be trimmed for a lunch break
+                      without a second figure appearing on the line. */}
+                  <div className="flex items-center gap-1">
+                    <Input type="number" className="h-8 flex-1 min-w-0 text-[12px] bg-bg-primary border-border-sub text-center" value={l.quantity}
+                      onChange={e => setLine(l.id, { quantity: parseFloat(e.target.value) || 0 })} />
+                    {isLabor && (
+                      <Select value={l.unit === 'fixed' ? 'fixed' : 'hr'} onValueChange={u => setLine(l.id, { unit: u })}>
+                        <SelectTrigger className="h-8 w-[58px] shrink-0 px-1.5 text-[10px] bg-bg-primary border-border-sub" title="Billed by the hour, or at a flat price">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-bg-elevated border-border-main">
+                          <SelectItem value="hr" className="text-[12px]">hr</SelectItem>
+                          <SelectItem value="fixed" className="text-[12px]">fixed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
                   <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center font-mono" value={l.unitPrice}
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
                   {isLabor ? (
@@ -446,7 +515,28 @@ export function PriceDocEditor({
                     <Input type="date" className={inputCls} value={v.dueDate} onChange={e => set('dueDate', e.target.value)} /></div>
                 </div>
                 {!externalOnly && (
-                  <div className="space-y-1.5"><Label className={labelCls}>Related project or job</Label>
+                  <div className="space-y-1.5"><Label className={labelCls}>
+                    {(v.relatedIds?.length || 0) > 1 ? 'Jobs on this invoice' : 'Related project or job'}
+                  </Label>
+                  {(v.relatedIds?.length || 0) > 1 ? (
+                    // The jobs were already chosen before this editor opened;
+                    // a single-select could only have shown one of them.
+                    <div className="rounded-md border border-border-sub bg-bg-secondary p-2">
+                      <p className="text-[11px] font-semibold text-text-primary">
+                        {v.relatedIds!.length} jobs selected
+                      </p>
+                      <ul className="mt-1 space-y-0.5">
+                        {v.relatedIds!.map(rid => {
+                          const j = jobs.find(x => x.id === rid);
+                          return (
+                            <li key={rid} className="truncate text-[11px] text-text-muted">
+                              {rid.toUpperCase()}{j ? ` — ${j.title || j.description || ''}` : ''}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : (
                     <Select value={v.relatedId || 'none'} onValueChange={id => set('relatedId', id === 'none' ? '' : id)}>
                       <SelectTrigger className={inputCls}><SelectValue placeholder="Link a project or job…" /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main max-h-[320px]">
@@ -463,6 +553,7 @@ export function PriceDocEditor({
                         </SelectGroup>
                       </SelectContent>
                     </Select>
+                  )}
                   </div>
                 )}
               </>

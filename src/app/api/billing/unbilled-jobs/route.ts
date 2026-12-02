@@ -3,7 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { adminApp } from '@/lib/firebase-admin';
 import { hasPermission, isAdmin, isClient, type RoleLike } from '@/lib/permissions';
-import { invoicedJobIds, isBillableJob, minutesOnSiteByJob } from '@/lib/job-invoicing';
+import { invoicedJobIds, isBillableJob, loggedTimeByJob, minutesOnSiteByJob } from '@/lib/job-invoicing';
 import type { Invoice, Technician, TripLog, WorkOrder } from '@/lib/types';
 
 /**
@@ -19,6 +19,11 @@ import type { Invoice, Technician, TripLog, WorkOrder } from '@/lib/types';
 export type UnbilledJob = {
   id: string; title: string; description: string; scheduleDate: string; location: string;
   clientName: string; clientId: string | null; minutes: number;
+  /**
+   * Who logged the time, so the office can check an hours figure against the
+   * people who were there. Names only — no pay, and never shown to a client.
+   */
+  loggedBy: { name: string; minutes: number }[];
   /** The job's client is a staff member (tech/admin) — fix it before billing. */
   staffClient: string | null;
 };
@@ -60,6 +65,7 @@ export async function GET(req: NextRequest) {
   }
   const trips = [...tripsById.values()];
   const minutes = minutesOnSiteByJob(trips);
+  const logged = loggedTimeByJob(trips);
 
   const users = usersSnap.docs.map(d => ({ ...d.data(), id: d.id } as Technician & { accountStatus?: string }));
   const clientUsers = users.filter(u => isClient(u) && u.accountStatus !== 'inactive');
@@ -76,6 +82,10 @@ export async function GET(req: NextRequest) {
     id: j.id, title: j.title || '', description: j.description || '', scheduleDate: j.scheduleDate || '',
     location: j.location || '', clientName: j.clientName, clientId: (j as { clientId?: string | null }).clientId || null,
     minutes: minutes.get(j.id) || 0, staffClient: staffAsClient(j),
+    loggedBy: (logged.get(j.id)?.byTech || []).map(t => ({
+      name: users.find(u => u.id === t.techId)?.name || 'Unknown tech',
+      minutes: t.minutes,
+    })),
   }));
   const clients: BillingClient[] = clientUsers
     .map(u => ({ id: u.id, name: u.name || '', clientCompany: u.clientCompany || '', email: u.email || '', phone: u.phone || '' }))

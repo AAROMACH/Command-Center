@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billableHours, jobLaborLine, jobPrice } from '../job-invoicing';
+import {
+  billableHours, formatLoggedTime, jobLaborLine, jobLineId, jobPrice, loggedTimeByJob,
+} from '../job-invoicing';
 import type { LaborRate } from '../billing';
 import type { WorkOrder } from '../types';
 
@@ -22,10 +24,11 @@ test('a fixed job bills its own price, not hours times the price book', () => {
   assert.equal(line.itemRef, undefined);
 });
 
-test('a fixed job shows Fixed instead of an hour count', () => {
+test('a fixed job is marked fixed by its unit, not by its description', () => {
   const line = jobLaborLine(job(), 180, BOOK);
   assert.equal(line.unit, 'fixed');
-  assert.match(line.name, /fixed price/);
+  // The description is the job, nothing else — the unit box carries the rest.
+  assert.equal(line.name, 'Thin client refresh (2026-12-01)');
 });
 
 test('the price holds even with no time recorded at all', () => {
@@ -73,4 +76,62 @@ test('billable hours round up to the quarter hour, with a one hour minimum', () 
   assert.equal(billableHours(10), 1);
   assert.equal(billableHours(100), 1.75);
   assert.equal(billableHours(0), 0);
+});
+
+// ── Hours live in one place ───────────────────────────────────────────────
+
+test('the description carries no hour count', () => {
+  // Two numbers on one line disagree the moment someone edits the Hours
+  // field, which is what made the invoice look wrong.
+  for (const j of [job(), job({ payType: 'hourly', pay: 110 }), job({ pay: 0, payType: 'hourly' })]) {
+    const line = jobLaborLine(j, 185, BOOK);
+    assert.doesNotMatch(line.name, /\d+(\.\d+)?\s*h\b/i, line.name);
+    assert.doesNotMatch(line.name, /hour/i, line.name);
+    assert.doesNotMatch(line.name, /no time recorded/i, line.name);
+  }
+});
+
+test('the quantity stays editable, the unit says what it is', () => {
+  // Fixed work is one unit at a flat price, but the number is still a normal
+  // quantity — nothing is locked, so hours can be trimmed for a break.
+  const fixed = jobLaborLine(job(), 180, BOOK);
+  assert.equal(fixed.unit, 'fixed');
+  assert.equal(typeof fixed.quantity, 'number');
+
+  const hourly = jobLaborLine(job({ payType: 'hourly', pay: 110 }), 180, BOOK);
+  assert.equal(hourly.unit, 'hr');
+});
+
+test('logged time is grouped per job and per tech', () => {
+  const trips = [
+    { id: 't1', assignmentId: 'asmt-1', technicianId: 'lead', date: '2026-12-01', arrivedAt: '9:00 AM', endTime: '12:00 PM' },
+    { id: 't2', assignmentId: 'asmt-1', technicianId: 'helper', date: '2026-12-01', arrivedAt: '9:30 AM', endTime: '12:00 PM' },
+    { id: 't3', assignmentId: 'asmt-2', technicianId: 'lead', date: '2026-12-01', arrivedAt: '1:00 PM', endTime: '2:30 PM' },
+  ] as never;
+  const logged = loggedTimeByJob(trips);
+
+  const one = logged.get('asmt-1')!;
+  assert.equal(one.totalMinutes, 180 + 150);      // both techs added up
+  assert.equal(one.byTech.length, 2);
+  assert.equal(one.byTech[0].minutes, 180);        // longest first
+  assert.equal(logged.get('asmt-2')!.totalMinutes, 90);
+});
+
+test('logged time never reaches the invoice line', () => {
+  // It is office-only: not in the name, not in a saved field. If it ever
+  // lands on the line it lands on the PDF and the emailed invoice too.
+  const line = jobLaborLine(job(), 267, BOOK);
+  assert.doesNotMatch(line.name, /logged/i);
+  assert.doesNotMatch(JSON.stringify(line), /logged/i);
+  assert.equal('loggedBy' in line, false);
+});
+
+test('logged time is readable', () => {
+  assert.equal(formatLoggedTime(267), '4h 27m');
+  assert.equal(formatLoggedTime(45), '45m');
+  assert.equal(formatLoggedTime(120), '2h 0m');
+});
+
+test('a line id matches the job it came from', () => {
+  assert.equal(jobLineId('asmt-647'), jobLaborLine(job({ id: 'asmt-647' }), 0, BOOK).id);
 });

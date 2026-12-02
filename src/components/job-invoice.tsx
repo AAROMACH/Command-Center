@@ -17,7 +17,7 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { usePricingSettings } from '@/hooks/use-billing';
 import { useToast } from '@/hooks/use-toast';
 import { saveInvoiceFromEditor } from '@/lib/invoice-actions';
-import { billableHours, isBillableJob, jobsInvoiceDraft, minutesOnSiteByJob, standardHourlyRate } from '@/lib/job-invoicing';
+import { billableHours, isBillableJob, jobLineId, jobsInvoiceDraft, minutesOnSiteByJob, standardHourlyRate } from '@/lib/job-invoicing';
 import type { Invoice, Technician, TripLog, WorkOrder } from '@/lib/types';
 import { PriceDocEditor, type PriceDocResult, type PriceDocValues } from '@/components/price-doc-editor';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
@@ -263,7 +263,15 @@ export function BillJobsDialog({ open, onClose, salesMode = false }: {
         </DialogContent>
       </Dialog>
       <PriceDocEditor open={!!draft} onClose={() => setDraft(null)} kind="invoice" initial={draft || undefined} draftOnly={!canApproveInvoices(user)}
-        title={`Invoice — ${client} · ${draftIds.length} job${draftIds.length === 1 ? '' : 's'}`} saveLabel="Save invoice" saving={saving} onSave={save} />
+        title={`Invoice — ${client} · ${draftIds.length} job${draftIds.length === 1 ? '' : 's'}`} saveLabel="Save invoice" saving={saving} onSave={save}
+        loggedTime={Object.fromEntries(
+          (data?.jobs || [])
+            .filter(j => draftIds.includes(j.id) && j.loggedBy.length > 0)
+            .map(j => [jobLineId(j.id), {
+              totalMinutes: j.loggedBy.reduce((n, t) => n + t.minutes, 0),
+              byTech: j.loggedBy,
+            }]),
+        )} />
     </>
   );
 }

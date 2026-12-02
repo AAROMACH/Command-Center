@@ -100,7 +100,10 @@ export function jobLaborLine(j: WorkOrder, minutes: number, rate: LaborRate | nu
       : 0;
     return {
       id,
-      name: `${jobName(j)}${when} — ${price.basis}${hrs ? `, ${hrs} h on site` : ''}`,
+      // No hour count in the description: it does not follow the Hours
+      // field when someone edits it, and two numbers that disagree on one
+      // line is worse than one number.
+      name: `${jobName(j)}${when}`,
       quantity: 1,
       unitPrice: price.amount + extra,
       section: 'labor', taxable: false, required: true,
@@ -114,7 +117,7 @@ export function jobLaborLine(j: WorkOrder, minutes: number, rate: LaborRate | nu
   const usingJobRate = !!price;
   return {
     id,
-    name: `${jobName(j)}${when} — ${hrs ? `${hrs} h on site` : 'no time recorded, enter hours'}`,
+    name: `${jobName(j)}${when}`,
     quantity: hrs, unitPrice, section: 'labor', taxable: false, required: true, unit: 'hr',
     ...(!usingJobRate && rate ? { itemRef: `rate:${rate.id}` } : {}),
   };
@@ -142,3 +145,54 @@ export function jobsInvoiceDraft(jobs: WorkOrder[], minutes: Map<string, number>
     lines: jobs.map(j => jobLaborLine(j, minutes.get(j.id) || 0, rate)),
   };
 }
+
+
+// ── Time logged on a job, for the office only ─────────────────────────────
+
+export type LoggedTime = {
+  /** Everyone's time on the job added up. */
+  totalMinutes: number;
+  /** Per tech, so a total that looks wrong can be traced to a person. */
+  byTech: { techId: string; minutes: number }[];
+};
+
+/**
+ * What the trip logs say each tech spent on a job.
+ *
+ * Shown beside a labor line in the editor so the office can sanity-check the
+ * Hours they are billing, and deliberately NOT part of the line: it is not in
+ * the description, not in a saved field, and so never reaches the PDF or the
+ * emailed invoice. The client is billed the Hours on the line; this is only
+ * how the office decides what that number should be.
+ */
+export function loggedTimeByJob(trips: TripLog[]): Map<string, LoggedTime> {
+  const perJob = new Map<string, Map<string, number>>();
+  for (const s of onSiteSessions(trips)) {
+    if (!s.workOrderId || !s.minutesWorked) continue;
+    const techs = perJob.get(s.workOrderId) || new Map<string, number>();
+    techs.set(s.techId, (techs.get(s.techId) || 0) + s.minutesWorked);
+    perJob.set(s.workOrderId, techs);
+  }
+
+  const out = new Map<string, LoggedTime>();
+  for (const [jobId, techs] of perJob) {
+    const byTech = [...techs.entries()]
+      .map(([techId, minutes]) => ({ techId, minutes }))
+      .sort((a, b) => b.minutes - a.minutes);
+    out.set(jobId, {
+      totalMinutes: byTech.reduce((n, t) => n + t.minutes, 0),
+      byTech,
+    });
+  }
+  return out;
+}
+
+/** "4h 27m", or "27m" under an hour. */
+export function formatLoggedTime(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/** The labor line id this job's time belongs to (see jobLaborLine). */
+export const jobLineId = (jobId: string) => `job-${jobId}`.replace(/[^a-z0-9-]/gi, '');

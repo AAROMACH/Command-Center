@@ -54,6 +54,8 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
     permit: 'Permit', other: 'Other',
 };
 
+import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
+
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
     decision_maker: 'Decision Maker', accounts_payable: 'Accounts Payable',
@@ -91,6 +93,8 @@ export default function ClientWorkspacePage() {
     const [contactForm, setContactForm] = useState({ name: '', title: '', phone: '', email: '', contactType: 'main', siteId: '', notes: '', ownerId: '', ownerName: '' });
     const [contactSaving, setContactSaving] = useState(false);
     const [contactFilter, setContactFilter] = useState<string>('all');
+    const [contactSiteFilter, setContactSiteFilter] = useState<string>('all');
+    const [contactSort, setContactSort] = useState<'name' | 'type' | 'site'>('name');
 
     // Document upload
     const [cdocOpen, setCdocOpen] = useState(false);
@@ -176,11 +180,40 @@ export default function ClientWorkspacePage() {
     const clientInvoices = useMemo(() => invoices.filter(inv => inv.clientName === clientName || inv.clientId === id), [invoices, clientName, id]);
     const clientQuotes = useMemo(() => quotes.filter(q => q.customerName === clientName || q.clientId === id), [quotes, clientName, id]);
 
+    /**
+     * Every contact on the account, whatever site they belong to — the site is
+     * a column and a filter, never a reason to leave someone out. The account
+     * holder is included for clients created before a contact row was seeded
+     * at creation, so this is not empty for the person whose name and email
+     * were typed in when the client was made.
+     */
+    const allContacts = useMemo(() => withAccountContact(client, contacts), [client, contacts]);
+
     const filteredContacts = useMemo(() => {
-        if (contactFilter === 'all') return contacts;
-        if (contactFilter === 'mine') return contacts.filter(c => c.ownerId && c.ownerId === meId);
-        return contacts.filter(c => c.contactType === contactFilter);
-    }, [contacts, contactFilter, meId]);
+        const bySite = contactSiteFilter === 'all'
+            ? allContacts
+            : contactSiteFilter === 'none'
+                ? allContacts.filter((c: ClientContact) => !c.siteId)
+                : allContacts.filter((c: ClientContact) => c.siteId === contactSiteFilter);
+
+        const byType = contactFilter === 'all' ? bySite
+            : contactFilter === 'mine' ? bySite.filter((c: ClientContact) => c.ownerId && c.ownerId === meId)
+            : bySite.filter((c: ClientContact) => c.contactType === contactFilter);
+
+        const siteName = (c: ClientContact) =>
+            c.siteId ? (clientSites.find((s: Site) => s.id === c.siteId)?.name || c.siteId) : '';
+
+        return [...byType].sort((a: ClientContact, b: ClientContact) => {
+            switch (contactSort) {
+                case 'type': return (CONTACT_TYPE_LABELS[a.contactType] || a.contactType)
+                    .localeCompare(CONTACT_TYPE_LABELS[b.contactType] || b.contactType)
+                    || a.name.localeCompare(b.name);
+                case 'site': return siteName(a).localeCompare(siteName(b)) || a.name.localeCompare(b.name);
+                // Primary first, then by name — the default a person expects.
+                default: return Number(!!b.isPrimary) - Number(!!a.isPrimary) || a.name.localeCompare(b.name);
+            }
+        });
+    }, [allContacts, contactFilter, contactSiteFilter, contactSort, clientSites, meId]);
 
     const filteredJobs = useMemo(() => {
         if (jobsStatusFilter === 'all') return clientWOs;
@@ -383,7 +416,7 @@ export default function ClientWorkspacePage() {
                         {[
                             { value: 'overview', label: 'Overview' },
                             { value: 'sites', label: `Sites (${clientSites.length})` },
-                            { value: 'contacts', label: `Contacts (${contacts.length})` },
+                            { value: 'contacts', label: `Contacts (${allContacts.length})` },
                             { value: 'jobs', label: `Jobs (${clientWOs.length})` },
                             { value: 'quotes', label: `Quotes (${clientQuotes.length})` },
                             { value: 'invoices', label: `Invoices (${clientInvoices.length})` },
@@ -521,12 +554,41 @@ export default function ClientWorkspacePage() {
                                 </button>
                             ))}
                         </div>
-                        <Button size="sm" className="h-8 text-[10px] font-bold bg-brand-red hover:bg-brand-red/90 text-white shrink-0" onClick={() => setContactOpen(true)}>
-                            <Plus size={11} className="mr-1.5" /> Add Contact
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-2">
+                            {/* Site narrows the list; it never decides who is in it. */}
+                            {clientSites.length > 0 && (
+                                <select
+                                    value={contactSiteFilter}
+                                    onChange={e => setContactSiteFilter(e.target.value)}
+                                    className="h-8 rounded-md border border-border-sub bg-bg-primary px-2 text-[11px] text-text-secondary"
+                                >
+                                    <option value="all">All sites</option>
+                                    <option value="none">No site</option>
+                                    {clientSites.map((st: Site) => (
+                                        <option key={st.id} value={st.id}>{st.name || st.location}</option>
+                                    ))}
+                                </select>
+                            )}
+                            <select
+                                value={contactSort}
+                                onChange={e => setContactSort(e.target.value as 'name' | 'type' | 'site')}
+                                className="h-8 rounded-md border border-border-sub bg-bg-primary px-2 text-[11px] text-text-secondary"
+                            >
+                                <option value="name">Sort: Name</option>
+                                <option value="type">Sort: Type</option>
+                                <option value="site">Sort: Site</option>
+                            </select>
+                            <Button size="sm" className="h-8 text-[10px] font-bold bg-brand-red hover:bg-brand-red/90 text-white shrink-0" onClick={() => setContactOpen(true)}>
+                                <Plus size={11} className="mr-1.5" /> Add Contact
+                            </Button>
+                        </div>
                     </div>
                     {filteredContacts.length === 0
-                        ? <p className="text-[12px] text-text-muted py-8 text-center">No contacts found</p>
+                        ? <p className="text-[12px] text-text-muted py-8 text-center">
+                            {allContacts.length === 0
+                                ? 'No contacts yet. Add one, or set the client\u2019s own name and email on their profile.'
+                                : 'No contacts match that filter.'}
+                          </p>
                         : <div className="rounded-xl border border-border-sub overflow-hidden">
                             <Table>
                                 <TableHeader>
@@ -543,8 +605,15 @@ export default function ClientWorkspacePage() {
                                     {filteredContacts.map(c => (
                                         <TableRow key={c.id} className="border-border-sub">
                                             <TableCell>
-                                                <p className="text-[12px] font-bold text-text-primary">{c.name}</p>
-                                                {c.title && <p className="text-[11px] text-text-muted">{c.title}</p>}
+                                                <p className="text-[12px] font-bold text-text-primary">
+                                                    {c.name}
+                                                    {c.isPrimary && <span className="ml-1.5 text-[10px] font-normal text-accent-gold">primary</span>}
+                                                </p>
+                                                {/* Says where this row comes from: it is the
+                                                    account itself, edited in the profile. */}
+                                                {isAccountContact(c)
+                                                    ? <p className="text-[11px] text-text-muted">From the account — edit in the profile</p>
+                                                    : c.title && <p className="text-[11px] text-text-muted">{c.title}</p>}
                                             </TableCell>
                                             <TableCell className="text-[12px] text-text-secondary">{c.phone || '—'}</TableCell>
                                             <TableCell className="text-[12px] text-text-secondary">{c.email || '—'}</TableCell>

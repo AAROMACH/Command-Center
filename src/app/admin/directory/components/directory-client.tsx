@@ -3,6 +3,7 @@ import { useSessionState } from '@/hooks/use-session-state';
 import dynamic from 'next/dynamic';
 import type { Technician, TimeOffRequest, WorkOrder, SiteRequest } from '@/lib/types';
 import { isAdmin, isSales, isTech, isClient } from '@/lib/permissions';
+import { seedContactFor } from '@/lib/client-contacts';
 import { useAuth } from '@/contexts/auth-context';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -238,6 +239,18 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
     const handleAddPersonnel = async (newPerson: Technician) => {
         try {
             await setDoc(doc(db, 'users', newPerson.id), newPerson);
+            // A client's contact details were stored on the account and nowhere
+            // else, so their Contacts tab opened empty on the person who had
+            // just been entered. Seed them as the primary contact.
+            if (isClient(newPerson)) {
+                const seed = seedContactFor(newPerson);
+                if (seed) {
+                    await addDoc(collection(db, 'users', newPerson.id, 'contacts'), seed)
+                        // The account is created either way; the list falls back
+                        // to showing the account holder when this did not land.
+                        .catch(e => console.error('seed contact failed', e));
+                }
+            }
             toast({
                 title: "Person added",
                 description: `${newPerson.name} has been successfully registered.`

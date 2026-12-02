@@ -63,6 +63,12 @@ export type PriceDocValues = {
   issueDate: string;
   dueDate: string;
   relatedId: string;
+  /**
+   * Every job this invoice covers. A batch cannot be expressed by relatedId,
+   * which holds one id, so the editor lists these instead of offering a
+   * single-select that would show nothing useful.
+   */
+  relatedIds?: string[];
   status: InvoiceStatus;
   lines: PriceLine[];
 };
@@ -308,8 +314,19 @@ export function PriceDocEditor({
                   onChange={e => setLine(l.id, { name: e.target.value })} placeholder={isLabor ? 'Installation labor' : 'CAT6 plenum cable'} />
                 <button type="button" onClick={() => removeLine(l.id)} aria-label="Remove line" className="sm:hidden text-text-muted hover:text-brand-red justify-self-center"><Trash2 size={13} /></button>
                 <div className="col-span-2 sm:col-span-1 grid grid-cols-[64px,1fr,auto] sm:contents gap-2 items-center">
-                  <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center" value={l.quantity}
-                    onChange={e => setLine(l.id, { quantity: parseFloat(e.target.value) || 0 })} />
+                  {l.unit === 'fixed' ? (
+                    // A flat price has no hours to multiply by. Showing "1"
+                    // invited someone to treat the figure as a rate.
+                    <div
+                      className="flex h-8 items-center justify-center rounded-md border border-border-sub bg-bg-primary text-[11px] font-semibold uppercase tracking-wide text-text-muted"
+                      title="Billed at a flat price agreed on the job, not by the hour"
+                    >
+                      Fixed
+                    </div>
+                  ) : (
+                    <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center" value={l.quantity}
+                      onChange={e => setLine(l.id, { quantity: parseFloat(e.target.value) || 0 })} />
+                  )}
                   <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center font-mono" value={l.unitPrice}
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
                   {isLabor ? (
@@ -446,7 +463,28 @@ export function PriceDocEditor({
                     <Input type="date" className={inputCls} value={v.dueDate} onChange={e => set('dueDate', e.target.value)} /></div>
                 </div>
                 {!externalOnly && (
-                  <div className="space-y-1.5"><Label className={labelCls}>Related project or job</Label>
+                  <div className="space-y-1.5"><Label className={labelCls}>
+                    {(v.relatedIds?.length || 0) > 1 ? 'Jobs on this invoice' : 'Related project or job'}
+                  </Label>
+                  {(v.relatedIds?.length || 0) > 1 ? (
+                    // The jobs were already chosen before this editor opened;
+                    // a single-select could only have shown one of them.
+                    <div className="rounded-md border border-border-sub bg-bg-secondary p-2">
+                      <p className="text-[11px] font-semibold text-text-primary">
+                        {v.relatedIds!.length} jobs selected
+                      </p>
+                      <ul className="mt-1 space-y-0.5">
+                        {v.relatedIds!.map(rid => {
+                          const j = jobs.find(x => x.id === rid);
+                          return (
+                            <li key={rid} className="truncate text-[11px] text-text-muted">
+                              {rid.toUpperCase()}{j ? ` — ${j.title || j.description || ''}` : ''}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : (
                     <Select value={v.relatedId || 'none'} onValueChange={id => set('relatedId', id === 'none' ? '' : id)}>
                       <SelectTrigger className={inputCls}><SelectValue placeholder="Link a project or job…" /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main max-h-[320px]">
@@ -463,6 +501,7 @@ export function PriceDocEditor({
                         </SelectGroup>
                       </SelectContent>
                     </Select>
+                  )}
                   </div>
                 )}
               </>

@@ -50,15 +50,73 @@ export function invoicedJobIds(invoices: Invoice[]): Set<string> {
 
 const jobName = (j: WorkOrder) => j.title || j.description || j.id.toUpperCase();
 
-/** One labor line for a job. Hours 0 = no recorded time: the office fills it in. */
+/**
+ * The price agreed for a job, from the job itself.
+ *
+ * A fixed job is billed at its own figure, not at hours × the price book's
+ * standard rate: a job set up at $175 should invoice $175, whatever the clock
+ * said. Hourly jobs keep their own rate and bill the hours actually logged.
+ *
+ * Note this is the job's `pay` field, which is also what the tech is paid on
+ * that job. On fixed-price work the two are the same number by design; if that
+ * ever stops being true, a separate client price belongs on the job.
+ *
+ * Returns null when the job carries no usable figure, so the caller can fall
+ * back to the price book rather than invoice zero.
+ */
+export function jobPrice(j: WorkOrder): { amount: number; hours: number | null; basis: string } | null {
+  if (j.payType === 'fixed' && (j.pay || 0) > 0) {
+    // hours null = a flat price; there is no rate per hour to show.
+    return { amount: j.pay, hours: null, basis: 'fixed price' };
+  }
+  if (j.payType === 'blended' && (j.blendedFixedPay || 0) > 0) {
+    return { amount: j.blendedFixedPay!, hours: null, basis: 'blended base' };
+  }
+  if (j.payType === 'hourly' && (j.pay || 0) > 0) {
+    return { amount: j.pay, hours: 0, basis: 'hourly rate' };
+  }
+  return null;
+}
+
+/**
+ * One labor line for a job, priced from the job.
+ *
+ * Fixed work bills one unit at the job's price, and the Hours column shows
+ * "Fixed" rather than a 1 that invites someone to multiply by it. Hourly work
+ * bills the time on site at the job's own rate. A job with no price at all
+ * falls back to the price book's standard rate, as before, so nothing that
+ * relied on that stops working.
+ */
 export function jobLaborLine(j: WorkOrder, minutes: number, rate: LaborRate | null): PriceLine {
-  const hrs = billableHours(minutes);
   const when = j.scheduleDate ? ` (${j.scheduleDate})` : '';
+  const price = jobPrice(j);
+  const id = `job-${j.id}`.replace(/[^a-z0-9-]/gi, '');
+  const hrs = billableHours(minutes);
+
+  // Flat-priced work: one unit at the agreed figure.
+  if (price && price.hours === null) {
+    const extra = j.payType === 'blended' && j.blendedHourlyRate && j.blendedIncludedHours !== undefined
+      ? Math.max(0, hrs - j.blendedIncludedHours) * j.blendedHourlyRate
+      : 0;
+    return {
+      id,
+      name: `${jobName(j)}${when} — ${price.basis}${hrs ? `, ${hrs} h on site` : ''}`,
+      quantity: 1,
+      unitPrice: price.amount + extra,
+      section: 'labor', taxable: false, required: true,
+      // The editor shows "Fixed" for this unit instead of a quantity box.
+      unit: 'fixed',
+    };
+  }
+
+  // Hourly work: the job's own rate when it has one, else the price book.
+  const unitPrice = price?.amount || rate?.rate || 0;
+  const usingJobRate = !!price;
   return {
-    id: `job-${j.id}`.replace(/[^a-z0-9-]/gi, ''),
+    id,
     name: `${jobName(j)}${when} — ${hrs ? `${hrs} h on site` : 'no time recorded, enter hours'}`,
-    quantity: hrs, unitPrice: rate?.rate || 0, section: 'labor', taxable: false, required: true, unit: 'hr',
-    ...(rate ? { itemRef: `rate:${rate.id}` } : {}),
+    quantity: hrs, unitPrice, section: 'labor', taxable: false, required: true, unit: 'hr',
+    ...(!usingJobRate && rate ? { itemRef: `rate:${rate.id}` } : {}),
   };
 }
 
@@ -74,6 +132,9 @@ export function jobsInvoiceDraft(jobs: WorkOrder[], minutes: Map<string, number>
     customerName: clientId ? '' : first.clientName || '',
     customerCompany: clientId ? '' : first.clientName || '',
     relatedId: jobs.length === 1 ? first.id : '',
+    // The jobs this invoice covers. With more than one, the editor lists them
+    // instead of offering a single-select that cannot express a batch.
+    relatedIds: jobs.map(j => j.id),
     status: 'draft',
     terms: jobs.length === 1
       ? `Service: ${jobName(first)}${first.location ? ` at ${first.location}` : ''}.`

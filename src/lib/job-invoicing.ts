@@ -138,6 +138,8 @@ export function jobsInvoiceDraft(jobs: WorkOrder[], minutes: Map<string, number>
     // The jobs this invoice covers. With more than one, the editor lists them
     // instead of offering a single-select that cannot express a batch.
     relatedIds: jobs.map(j => j.id),
+    // Titles and dates for the PDF: the customer cannot read an assignment id.
+    jobRefs: jobs.map(j => ({ id: j.id, title: jobName(j), date: j.scheduleDate || '' })),
     status: 'draft',
     terms: jobs.length === 1
       ? `Service: ${jobName(first)}${first.location ? ` at ${first.location}` : ''}.`

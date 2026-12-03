@@ -1105,6 +1105,13 @@ export type Invoice = {
   quoteId?: string | null;
   /** Weekly/monthly roll-up: every job this invoice bills (lib/job-invoicing). */
   workOrderIds?: string[];
+  /**
+   * The jobs this invoice bills, in words the customer can check: they never
+   * see our assignment numbers, so the PDF needs a title and the date the
+   * work was done. Snapshotted at save, because a job retitled later must not
+   * change what an invoice already sent says.
+   */
+  jobRefs?: { id: string; title: string; date?: string }[];
   sentAt?: string | null;
   paidAt?: string | null;
   /** Outside customer (no client account). */

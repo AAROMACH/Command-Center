@@ -50,6 +50,8 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     // move the due date on an invoice already sent. QuickBooks reads this
     // first and only falls back to issue → due arithmetic.
     paymentTerms: r.paymentTerms || existing?.paymentTerms || null,
+    // Snapshot: a job retitled later must not change an invoice already sent.
+    ...(r.jobRefs?.length ? { jobRefs: r.jobRefs } : {}),
     status: r.status,
     lineItems: toInvoiceLines(r.lines as PriceLine[]),
     notes: r.terms,

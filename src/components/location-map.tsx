@@ -3,7 +3,7 @@ import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef } from 'react';
 
 /**
- * Small map of one address (OpenStreetMap / CARTO tiles via Leaflet — no API
+ * Small map of one address (OpenStreetMap tiles via Leaflet — no API
  * key). Used on assignments, the tech check-in dialog, client site pages and
  * the Directory map. Import it with next/dynamic and ssr:false (Leaflet
  * needs the browser).
@@ -72,7 +72,6 @@ export default function LocationMap({ location, lat, lng, zoom = 13, interactive
         center: coords,
         zoom: found ? zoom : 9,
         zoomControl: interactive,
-        attributionControl: false,
         // Previews shouldn't trap a finger scrolling the page on phones.
         dragging: interactive,
         touchZoom: interactive,
@@ -80,7 +79,10 @@ export default function LocationMap({ location, lat, lng, zoom = 13, interactive
         doubleClickZoom: interactive,
       });
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        maxZoom: 19,
+      }).addTo(map);
 
       if (found) {
         const pin = markerColor || cssColor('--brand-red', '#CC2200');

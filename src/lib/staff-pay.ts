@@ -1,7 +1,7 @@
 import { addWeeks, format, isValid, parse, startOfWeek } from 'date-fns';
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
-import { reportingWeekOf } from './weekly-log-core';
+import { payrollWeekKey, reportingWeekOf } from './weekly-log-core';
 
 /**
  * Staff pay plans — money the company pays a person on top of (or outside)
@@ -95,9 +95,8 @@ export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], curr
   const byWeek = new Map<string, StaffPayEntry>();
   for (const entry of mine) {
     if (entry.kind === 'bank_payout') continue;
-    const date = toDate(entry.weekOf);
-    if (!isValid(date)) continue;
-    const week = format(date, 'MM-dd-yyyy');
+    const week = payrollWeekKey(entry.weekOf);
+    if (!week) continue;
     const previous = byWeek.get(week);
     const canonicalId = entryId(plan.id, week);
     if (!previous || entry.id === canonicalId ||
@@ -219,7 +218,8 @@ async function writeBalancePayment(planId: string, id: string, change: (current:
 
 /** Record a week: Paid (with the amount actually paid — more than scheduled catches up the bank) or Skipped. */
 export async function recordStaffPayWeek(plan: StaffPayPlan, weekOf: string, scheduled: number, status: 'paid' | 'skipped', paid: number, by: string, note?: string): Promise<void> {
-  const week = format(toDate(weekOf), 'MM-dd-yyyy');
+  const week = payrollWeekKey(weekOf);
+  if (!week) throw new Error('Invalid payroll week.');
   const e: StaffPayEntry = {
     id: entryId(plan.id, week), planId: plan.id, personId: plan.personId, weekOf: week,
     scheduled: plan.kind === 'balance' ? 0 : r2(scheduled), paid: status === 'skipped' ? 0 : r2(Math.max(0, paid)), status,
@@ -319,9 +319,9 @@ export function staffPayDueForWeek(
   weekOf: string,
 ): WeekDue[] {
   if (!personId || !weekOf) return [];
-  const date = toDate(weekOf);
-  if (!isValid(date)) return [];
-  const normalizedWeek = format(date, 'MM-dd-yyyy');
+  const normalizedWeek = payrollWeekKey(weekOf);
+  if (!normalizedWeek) return [];
+  const date = toDate(normalizedWeek);
   return plans
     .filter(p => p.personId === personId)
     .flatMap<WeekDue>(plan => {
@@ -331,7 +331,7 @@ export function staffPayDueForWeek(
       if (plan.kind === 'balance') {
         const remainingBalance = summary.remaining ?? 0;
         const paidFromBank = r2(summary.bankPayouts.reduce((total, payment) =>
-          total + (toDate(payment.weekOf).getTime() === date.getTime() ? paidForEntry(payment) : 0), 0));
+          total + (payrollWeekKey(payment.weekOf) === normalizedWeek ? paidForEntry(payment) : 0), 0));
         const canPay = remainingBalance > 0 && plan.active && date >= toDate(plan.startWeek) && !isPausedWeek(plan, normalizedWeek);
         if (!canPay && paidForEntry(entry) + paidFromBank === 0) return [];
         return [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank }];

@@ -1,4 +1,4 @@
-import { startOfWeek, format, isValid } from 'date-fns';
+import { startOfWeek, format, isValid, parse } from 'date-fns';
 import type { WeeklyLog, WorkOrder } from './types';
 import { externalWorkOrderId, normalizeExternalId } from './work-order-identity';
 
@@ -54,6 +54,14 @@ export function weekKeyValue(weekOf: string): number {
   return Date.UTC(y, m - 1, d);
 }
 
+/** Normalize older log dates to the Monday of their payroll week. */
+export function payrollWeekKey(weekOf: string): string | null {
+  if (!weekOf) return null;
+  const key = weekOf.replaceAll('/', '-');
+  const date = parse(key, /^\d{4}-/.test(key) ? 'yyyy-MM-dd' : 'MM-dd-yyyy', new Date());
+  return isValid(date) ? format(startOfWeek(date, { weekStartsOn: 1 }), 'MM-dd-yyyy') : null;
+}
+
 /**
  * Submit window: past weeks any time; the current week only on Saturday or
  * Sunday (business time); future weeks never.
@@ -100,6 +108,15 @@ export function pickPrimaryLog(group: WeeklyLog[]): WeeklyLog {
 export function pickStaffBankLog(group: WeeklyLog[]): WeeklyLog {
   const paid = group.filter(log => log.paid || logDisplayStatus(log) === 'Paid');
   return pickPrimaryLog(paid.length ? paid : group);
+}
+
+/** Find the one log that carries Staff bank for the reviewed person and week. */
+export function staffBankLogForWeek(logs: WeeklyLog[], reviewed: WeeklyLog): WeeklyLog | null {
+  const week = payrollWeekKey(reviewed.weekOf);
+  if (!week) return null;
+  const group = logs.filter(log => log.techId === reviewed.techId && payrollWeekKey(log.weekOf) === week);
+  if (!group.some(log => log.id === reviewed.id)) group.push(reviewed);
+  return pickStaffBankLog(group);
 }
 
 /** Work-order ids a set of logs already accounts for: filed items, plus

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2, PiggyBank, Plus, SkipForward } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -454,19 +454,53 @@ export function MyStaffPay({ userId }: { userId: string }) {
                   </p>
                 ))}
               </div>
-            ) : <div className="divide-y divide-border-sub rounded-lg border border-border-sub">
-              {s.weeks.slice(0, 12).map(w => (
-                <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
-                  <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
-                  <span className="font-mono font-semibold text-text-primary">{w.entry ? money(w.entry.status === 'paid' ? w.entry.paid : 0) : '—'}</span>
-                  <WeekChip w={w} current={w.weekOf === current} />
-                </div>
-              ))}
-            </div>}
+            ) : <EarningsWeekHistory weeks={s.weeks} current={current} planLabel={plan.label} />}
           </div>
         );
       })}
     </div>
+  );
+}
+
+const RECENT_EARNINGS_WEEKS = 4;
+
+function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[]; current: string; planLabel: string }) {
+  const [open, setOpen] = useState(true);
+  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  if (!weeks.length) return null;
+
+  const visibleWeeks = showAll ? weeks : weeks.slice(0, RECENT_EARNINGS_WEEKS);
+  return (
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className="group rounded-lg border border-border-sub">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-text-primary [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} aria-hidden="true" className="shrink-0 group-open:rotate-90" />
+        Payment history
+      </summary>
+      <div
+        id={listId}
+        role={showAll ? 'region' : undefined}
+        aria-label={showAll ? `${planLabel} payment history` : undefined}
+        tabIndex={showAll ? 0 : undefined}
+        className={cn('divide-y divide-border-sub border-t border-border-sub', showAll && 'max-h-64 overflow-y-auto')}
+      >
+        {visibleWeeks.map(w => (
+          <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
+            <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
+            <span className="font-mono font-semibold text-text-primary">{w.entry ? money(w.entry.status === 'paid' ? w.entry.paid : 0) : '—'}</span>
+            <WeekChip w={w} current={w.weekOf === current} />
+          </div>
+        ))}
+      </div>
+      {weeks.length > RECENT_EARNINGS_WEEKS && (
+        <div className="flex justify-end border-t border-border-sub px-3 py-1">
+          <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-[12px]"
+            aria-controls={listId} aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
+            {showAll ? 'Show fewer' : 'Show all'}
+          </Button>
+        </div>
+      )}
+    </details>
   );
 }
 

@@ -34,9 +34,33 @@ test('an installment is capped at what is left to pay', () => {
   assert.equal(staffPayDueForWeek([app], [], 'me', WEEK)[0].scheduled, 200);
 });
 
-test('a paused week owes nothing', () => {
-  const paused = plan({ pauses: [{ from: '11-23-2026', to: '12-07-2026' }] });
+test('paused weeks remain in history, are not due, and resume on the selected week', () => {
+  const resumed = '12-07-2026';
+  const paused = plan({ active: false, pauses: [{ from: '11-23-2026', to: null }] });
   assert.deepEqual(staffPayDueForWeek([paused], [], 'me', WEEK), []);
+  assert.equal(staffPayDueForWeek([paused], [], 'me', '11-16-2026')[0].scheduled, 1500);
+  assert.deepEqual(summarizePlan(paused, [], WEEK).thisWeek, { weekOf: WEEK, paused: true, scheduled: 0, entry: null });
+  assert.ok(!summarizePlan(paused, [], WEEK).unrecorded.some(w => w.paused));
+
+  const active = plan({ pauses: [{ from: '11-23-2026', to: resumed }] });
+  assert.deepEqual(staffPayDueForWeek([active], [], 'me', WEEK), []);
+  assert.equal(staffPayDueForWeek([active], [], 'me', resumed)[0].scheduled, 1500);
+});
+
+test('a paused week can be backfilled without accruing scheduled pay', () => {
+  const resumed = '12-07-2026';
+  const staffPlan = plan({ pauses: [{ from: '11-23-2026', to: resumed }] });
+  const backfill = entry({ scheduled: 300, paid: 300 });
+  const history = summarizePlan(staffPlan, [backfill], resumed);
+  assert.equal(history.weeks.find(w => w.weekOf === WEEK)?.paused, true);
+  assert.equal(history.banked, 0);
+  assert.equal(staffPayWeekTotals(staffPayDueForWeek([staffPlan], [backfill], 'me', WEEK)).paid, 300);
+  assert.deepEqual(staffPayDueForWeek([staffPlan], [backfill], 'me', '11-23-2026'), []);
+  assert.equal(staffPayDueForWeek([staffPlan], [backfill], 'me', resumed)[0].scheduled, 1500);
+
+  const cleared = { ...backfill, status: 'skipped' as const, paid: 0 };
+  assert.equal(summarizePlan(staffPlan, [cleared], resumed).banked, 0);
+  assert.deepEqual(staffPayDueForWeek([staffPlan], [cleared], 'me', WEEK), []);
 });
 
 test('an inactive plan drops off, but a week already recorded still shows', () => {
@@ -46,9 +70,51 @@ test('an inactive plan drops off, but a week already recorded still shows', () =
   assert.equal(recorded[0].entry?.paid, 1500);
 });
 
-test('a balance plan is not due in any particular week', () => {
-  // It is paid from the panel against the balance, not ticked off a log.
-  assert.deepEqual(staffPayDueForWeek([plan({ kind: 'balance', total: 2000 })], [], 'me', WEEK), []);
+test('a recurring plan and an open balance each appear once, and a balance has no weekly amount', () => {
+  const app = plan({ id: 'app', kind: 'balance', label: 'App build', total: 2000, weeklyAmount: 0 });
+  const plans = [plan({}), app];
+  const due = staffPayDueForWeek(plans, [], 'me', WEEK);
+  assert.deepEqual(due.map(d => d.plan.label), ['COO weekly pay', 'App build']);
+  assert.equal(due[1].remainingBalance, 2000);
+  assert.equal(due[1].scheduled, 0);
+  assert.equal(staffPayWeekTotals(due).openCount, 1);
+});
+
+test('balance payments from the log and Staff bank share a row and stop appearing in later weeks once settled', () => {
+  const app = plan({ id: 'app', kind: 'balance', label: 'App build', total: 2000, weeklyAmount: 0 });
+  const plans = [plan({}), app];
+  const panelPayment = entry({ id: 'bank-1', planId: 'app', kind: 'bank_payout', scheduled: 0, paid: 450 });
+  const logPayment = entry({ id: 'log-1', planId: 'app', scheduled: 0, paid: 350 });
+  const due = staffPayDueForWeek(plans, [panelPayment, logPayment], 'me', WEEK);
+  assert.equal(due.length, 2);
+  assert.equal(due[1].paidFromBank, 450);
+  assert.equal(due[1].remainingBalance, 1200);
+  assert.equal(staffPayWeekTotals(due).paid, 800);
+  assert.equal(staffPayWeekTotals(due).outstanding, 1500);
+
+  const final = { ...logPayment, paid: 1550 };
+  const settled = staffPayDueForWeek(plans, [panelPayment, final], 'me', WEEK);
+  assert.equal(settled[1].remainingBalance, 0);
+  assert.equal(staffPayWeekTotals(settled).paid, 2000);
+  assert.deepEqual(staffPayDueForWeek(plans, [panelPayment, final], 'me', '12-07-2026').map(d => d.plan.id), ['p1']);
+  assert.equal(summarizePlan(app, [panelPayment, final], WEEK).done, true);
+});
+
+test('skipping an unscheduled balance does not bank a weekly amount or increase total pay', () => {
+  const app = plan({ id: 'app', kind: 'balance', total: 2000, weeklyAmount: 0 });
+  const skipped = entry({ planId: 'app', scheduled: 0, paid: 0, status: 'skipped' });
+  const [due] = staffPayDueForWeek([app], [skipped], 'me', WEEK);
+  assert.equal(due.entry?.status, 'skipped');
+  assert.equal(due.remainingBalance, 2000);
+  assert.deepEqual(staffPayWeekTotals([due]), { scheduled: 0, paid: 0, outstanding: 0, openCount: 0 });
+  assert.equal(summarizePlan(app, [skipped], WEEK).banked, 0);
+});
+
+test('a repayment received is not included in the staff member’s Total pay', () => {
+  const balance = plan({ kind: 'balance', total: 2000, weeklyAmount: 0, direction: 'they_owe' });
+  const due = staffPayDueForWeek([balance], [entry({ scheduled: 0, paid: 500 })], 'me', WEEK);
+  assert.equal(due[0].remainingBalance, 1500);
+  assert.equal(staffPayWeekTotals(due).paid, 0);
 });
 
 test('totals say what payroll still has to act on', () => {

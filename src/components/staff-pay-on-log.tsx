@@ -66,15 +66,15 @@ export function StaffPayOnLog({
     setBusyId(plan.id);
     try {
       if (entry) {
-        await updateStaffPayEntry(entry, { paid: status === 'skipped' ? 0 : paid, note: entry.note }, by);
+        await updateStaffPayEntry(plan, entry, { paid: status === 'skipped' ? 0 : paid, note: entry.note }, by);
       } else {
         await recordStaffPayWeek(plan, weekOf, scheduled, status, paid, by);
       }
       setEditingId(null);
       toast({
-        title: status === 'skipped' ? 'Marked skipped' : 'Recorded as paid',
+        title: status === 'skipped' ? 'Marked skipped' : plan.direction === 'they_owe' ? 'Payment received' : 'Recorded as paid',
         description: status === 'skipped'
-          ? `${plan.label} — the week goes to the plan's bank, still owed.`
+          ? plan.kind === 'balance' ? `${plan.label} — the balance stays open.` : `${plan.label} — the week goes to the plan's bank, still owed.`
           : `${plan.label} — $${paid.toFixed(2)}.`,
       });
     } catch (e) {
@@ -91,21 +91,35 @@ export function StaffPayOnLog({
           <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
-          ${totals.paid.toFixed(2)} of ${totals.scheduled.toFixed(2)}
+          ${totals.paid.toFixed(2)} paid
           {totals.openCount > 0 && <span className="ml-1.5 font-semibold text-accent-gold">{totals.openCount} not recorded</span>}
         </p>
       </div>
 
-      {due.map(({ plan, scheduled, entry }) => {
+      {due.map(({ plan, scheduled, entry, remainingBalance, paidFromBank }) => {
         const busy = busyId === plan.id;
         const editing = editingId === plan.id;
         const key = plan.id;
+        const isBalance = remainingBalance !== null;
+        const receivesPayment = isBalance && plan.direction === 'they_owe';
+        const recorded = entry?.status === 'paid' ? entry.paid : 0;
+        const paidThisWeek = recorded + paidFromBank;
+        const maxPayment = (remainingBalance ?? 0) + recorded;
+        const typed = partial[key]?.trim();
+        const amount = typed ? Number(typed) : isBalance ? 0 : scheduled;
+        const canRecord = canEdit && (!isBalance || !!entry || maxPayment > 0);
         return (
           <div key={key} className="flex flex-wrap items-center justify-between gap-2 border-t border-border-sub pt-1.5 first:border-0 first:pt-0">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-text-primary">{plan.label}</p>
               <p className="text-[11px] text-text-muted">
-                {entry
+                {isBalance ? (
+                  <>
+                    {paidThisWeek > 0 && <>{receivesPayment ? 'Received' : 'Paid'} ${paidThisWeek.toFixed(2)} this week · </>}
+                    {entry?.status === 'skipped' && 'Skipped · '}
+                    {remainingBalance === 0 ? 'Balance settled' : `$${remainingBalance.toFixed(2)} remaining`}
+                  </>
+                ) : entry
                   ? entry.status === 'skipped'
                     ? `Skipped — $${scheduled.toFixed(2)} still owed, in the plan's bank`
                     : `Paid $${(entry.paid || 0).toFixed(2)}${entry.paid < scheduled ? ` of $${scheduled.toFixed(2)} — the rest is banked` : ''}`
@@ -114,10 +128,11 @@ export function StaffPayOnLog({
               </p>
             </div>
 
-            {!canEdit ? null : entry && !editing ? (
+            {!canRecord ? null : entry && !editing ? (
               <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
                 onClick={() => {
-                  setPartial(p => ({ ...p, [key]: (entry.status === 'paid' ? entry.paid : scheduled).toFixed(2) }));
+                  const initial = entry.status === 'paid' ? entry.paid.toFixed(2) : isBalance ? '' : scheduled.toFixed(2);
+                  setPartial(p => ({ ...p, [key]: initial }));
                   setEditingId(key);
                 }}
                 title="Edit this week's Staff bank decision">
@@ -131,24 +146,21 @@ export function StaffPayOnLog({
                 <Input
                   value={partial[key] ?? ''}
                   onChange={e => setPartial(p => ({ ...p, [key]: e.target.value }))}
-                  placeholder={scheduled.toFixed(2)}
+                  placeholder={isBalance ? '0.00' : scheduled.toFixed(2)}
                   inputMode="decimal"
                   className="h-7 w-20 text-[11px]"
-                  aria-label={`Amount paid for ${plan.label}`}
+                  aria-label={`Amount ${receivesPayment ? 'received' : 'paid'} for ${plan.label}`}
                   disabled={!!busyId}
                 />
-                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90" disabled={!!busyId}
-                  onClick={() => {
-                    const typed = parseFloat(partial[key] ?? '');
-                    const paid = Number.isFinite(typed) ? Math.max(0, typed) : scheduled;
-                    record(plan, scheduled, paid > 0 ? 'paid' : 'skipped', paid, entry);
-                  }}>
+                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90"
+                  disabled={!!busyId || !Number.isFinite(amount) || amount <= 0 || (isBalance && amount > maxPayment + 0.004)}
+                  onClick={() => record(plan, scheduled, 'paid', amount, entry)}>
                   {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Check size={12} className="mr-1" />}
-                  Paid
+                  {receivesPayment ? 'Received' : 'Paid'}
                 </Button>
                 <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
                   onClick={() => record(plan, scheduled, 'skipped', 0, entry)}
-                  title="Not paid this week — it stays owed in the plan's bank">
+                  title={isBalance ? 'No payment toward this balance this week' : "Not paid this week — it stays owed in the plan's bank"}>
                   Skip
                 </Button>
                 {editing && (

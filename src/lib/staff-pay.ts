@@ -1,5 +1,5 @@
 import { addWeeks, format, isValid, parse, startOfWeek } from 'date-fns';
-import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import { reportingWeekOf } from './weekly-log-core';
 
@@ -68,7 +68,7 @@ export const weekKey = (w: string) => format(toDate(w), 'yyyyMMdd');
 export const mondayOf = (d: Date) => format(startOfWeek(d, { weekStartsOn: 1 }), 'MM-dd-yyyy');
 export const entryId = (planId: string, weekOf: string) => `${planId}_${weekKey(weekOf)}`;
 
-export type PlanWeek = { weekOf: string; scheduled: number; entry: StaffPayEntry | null };
+export type PlanWeek = { weekOf: string; scheduled: number; entry: StaffPayEntry | null; paused: boolean };
 export type PlanSummary = {
   weeks: PlanWeek[];            // newest first, start → this week
   thisWeek: PlanWeek | null;
@@ -77,7 +77,7 @@ export type PlanSummary = {
   banked: number;
   /** Past weeks with nothing recorded — payroll still needs to mark them. */
   unrecorded: PlanWeek[];
-  /** Installment only. */
+  /** Installment or balance only. */
   remaining: number | null;
   /** One-off payouts from the bank, newest first. */
   bankPayouts: StaffPayEntry[];
@@ -91,7 +91,7 @@ export type PlanSummary = {
 export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], currentWeek = reportingWeekOf()): PlanSummary {
   const mine = entries.filter(e => e.planId === plan.id && e.personId === plan.personId);
   const bankPayouts = mine.filter(e => e.kind === 'bank_payout').sort((a, b) => b.at.localeCompare(a.at));
-  const bankPaid = r2(bankPayouts.reduce((t, e) => t + (e.paid || 0), 0));
+  const bankPaid = r2(bankPayouts.reduce((t, e) => t + paidForEntry(e), 0));
   const byWeek = new Map<string, StaffPayEntry>();
   for (const entry of mine) {
     if (entry.kind === 'bank_payout') continue;
@@ -111,23 +111,34 @@ export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], curr
   // A balance has no weekly schedule: only the payments recorded against it.
   for (let d = toDate(plan.startWeek), i = 0; plan.kind !== 'balance' && d <= end && i < 520; d = addWeeks(d, 1), i++) {
     const weekOf = format(d, 'MM-dd-yyyy');
-    // Paused weeks owe nothing (an installment just continues after the pause).
-    if (isPausedWeek(plan, weekOf) && !byWeek.has(weekOf)) continue;
+    const paused = isPausedWeek(plan, weekOf);
+    const entry = byWeek.get(weekOf) || null;
+    // Keep a paused week in history without scheduling a payment.
+    if (paused && !entry) {
+      weeks.push({ weekOf, scheduled: 0, entry, paused });
+      continue;
+    }
     let scheduled = plan.weeklyAmount;
     if (plan.kind === 'installment' && plan.total != null) {
       scheduled = r2(Math.max(0, Math.min(plan.weeklyAmount, plan.total - scheduledSoFar)));
-      if (scheduled <= 0 && !byWeek.has(weekOf)) break;
+      if (scheduled <= 0 && !entry) break;
     }
+    scheduled = entry?.scheduled ?? scheduled;
     scheduledSoFar = r2(scheduledSoFar + scheduled);
-    weeks.push({ weekOf, scheduled, entry: byWeek.get(weekOf) || null });
+    weeks.push({ weekOf, scheduled, entry, paused });
   }
   // Entries recorded for weeks outside the schedule still count.
-  byWeek.forEach((e, w) => { if (!weeks.some(x => x.weekOf === w)) weeks.push({ weekOf: w, scheduled: e.scheduled, entry: e }); });
+  byWeek.forEach((e, w) => {
+    if (!weeks.some(x => x.weekOf === w)) {
+      weeks.push({ weekOf: w, scheduled: e.scheduled, entry: e, paused: isPausedWeek(plan, w) });
+    }
+  });
   weeks.sort((a, b) => weekKey(b.weekOf).localeCompare(weekKey(a.weekOf)));
 
   const recorded = weeks.filter(w => w.entry);
   const paidTotal = r2(recorded.reduce((s, w) => s + paidForEntry(w.entry), 0) + bankPaid);
-  const banked = r2(Math.max(0, recorded.reduce((s, w) => s + (w.entry!.scheduled - paidForEntry(w.entry)), 0) - bankPaid));
+  const banked = r2(Math.max(0, recorded.reduce((s, w) =>
+    w.paused ? s : s + (w.entry!.scheduled - paidForEntry(w.entry)), 0) - bankPaid));
   const remaining = plan.kind !== 'recurring' && plan.total != null ? r2(Math.max(0, plan.total - paidTotal)) : null;
   return {
     weeks,
@@ -163,14 +174,18 @@ export function isPausedWeek(plan: StaffPayPlan, weekOf: string): boolean {
 /** Pause from this week on, or resume from this week (paused weeks stay owed-nothing). */
 export async function setStaffPayPaused(plan: StaffPayPlan, paused: boolean): Promise<void> {
   const week = reportingWeekOf();
-  const pauses = [...(plan.pauses || [])];
-  if (paused) pauses.push({ from: week, to: null });
-  else {
-    const open = pauses.findIndex(p => !p.to);
-    if (open >= 0) pauses[open] = { ...pauses[open], to: week };
-    else if (!plan.active) pauses.push({ from: week, to: week }); // old pause with no record: nothing to backfill
-  }
-  await updateDoc(doc(db, 'staffPayPlans', plan.id), { active: !paused, pauses: JSON.parse(JSON.stringify(pauses)) });
+  const ref = doc(db, 'staffPayPlans', plan.id);
+  await runTransaction(db, async tx => {
+    const snapshot = await tx.get(ref);
+    if (!snapshot.exists()) throw new Error('This pay plan no longer exists.');
+    const current = snapshot.data() as StaffPayPlan;
+    if (current.active === !paused) return;
+    const pauses = current.pauses || [];
+    tx.update(ref, {
+      active: !paused,
+      pauses: paused ? [...pauses, { from: week, to: null }] : pauses.map(p => p.to ? p : { ...p, to: week }),
+    });
+  });
 }
 
 /** Edit a plan. Weeks already recorded keep what was scheduled/paid then; new amounts apply to weeks not yet recorded. */
@@ -182,15 +197,46 @@ export const updateStaffPayPlan = (id: string, patch: Partial<Pick<StaffPayPlan,
     ...(patch.total != null ? { total: r2(patch.total) } : {}),
   })));
 
+/** Serialize balance payments on the plan so simultaneous edits cannot exceed what is owed. */
+async function writeBalancePayment(planId: string, id: string, change: (current: StaffPayEntry | null) => StaffPayEntry) {
+  const planRef = doc(db, 'staffPayPlans', planId);
+  const ref = doc(db, 'staffPayEntries', id);
+  await runTransaction(db, async tx => {
+    const planDoc = await tx.get(planRef);
+    if (!planDoc.exists() || planDoc.data().kind !== 'balance') throw new Error('This balance plan no longer exists.');
+    const plan = { ...planDoc.data(), id: planId } as StaffPayPlan;
+    const entryDoc = await tx.get(ref);
+    const next = change(entryDoc.exists() ? { ...entryDoc.data(), id } as StaffPayEntry : null);
+    const snapshot = await getDocsFromServer(query(collection(db, 'staffPayEntries'), where('planId', '==', planId)));
+    const entries = snapshot.docs.map(e => ({ ...e.data(), id: e.id }) as StaffPayEntry);
+    const previous = summarizePlan(plan, entries).paidTotal;
+    const paid = summarizePlan(plan, [...entries.filter(e => e.id !== id), next]).paidTotal;
+    if (paid > Math.max(plan.total ?? 0, previous)) throw new Error('That payment exceeds the remaining balance.');
+    tx.set(ref, next);
+    tx.update(planRef, { balanceUpdatedAt: serverTimestamp() });
+  });
+}
+
 /** Record a week: Paid (with the amount actually paid — more than scheduled catches up the bank) or Skipped. */
 export async function recordStaffPayWeek(plan: StaffPayPlan, weekOf: string, scheduled: number, status: 'paid' | 'skipped', paid: number, by: string, note?: string): Promise<void> {
   const week = format(toDate(weekOf), 'MM-dd-yyyy');
   const e: StaffPayEntry = {
     id: entryId(plan.id, week), planId: plan.id, personId: plan.personId, weekOf: week,
-    scheduled: r2(scheduled), paid: status === 'skipped' ? 0 : r2(Math.max(0, paid)), status,
+    scheduled: plan.kind === 'balance' ? 0 : r2(scheduled), paid: status === 'skipped' ? 0 : r2(Math.max(0, paid)), status,
     note: note?.trim() || null, by, at: new Date().toISOString(),
   };
-  await setDoc(doc(db, 'staffPayEntries', e.id), JSON.parse(JSON.stringify(e)));
+  if (plan.kind === 'balance') {
+    await writeBalancePayment(plan.id, e.id, current => {
+      if (current) throw new Error('This week has already been recorded. Use Redo to edit it.');
+      return e;
+    });
+  } else {
+    const ref = doc(db, 'staffPayEntries', e.id);
+    await runTransaction(db, async tx => {
+      if ((await tx.get(ref)).exists()) throw new Error('This week has already been recorded. Edit the existing entry to change it.');
+      tx.set(ref, e);
+    });
+  }
 }
 
 /** Pay any amount out of what's banked (recurring) or still owed (installment), with a note. */
@@ -199,22 +245,31 @@ export async function payFromBank(plan: StaffPayPlan, amount: number, by: string
   if (paid <= 0) throw new Error('Enter an amount above $0.');
   const at = new Date().toISOString();
   const e: StaffPayEntry = {
-    id: `${plan.id}_bank_${Date.now().toString(36)}`, planId: plan.id, personId: plan.personId, weekOf: reportingWeekOf(),
+    id: doc(collection(db, 'staffPayEntries')).id, planId: plan.id, personId: plan.personId, weekOf: reportingWeekOf(),
     scheduled: 0, paid, status: 'paid', kind: 'bank_payout', note: note?.trim() || null, by, at,
   };
-  await setDoc(doc(db, 'staffPayEntries', e.id), JSON.parse(JSON.stringify(e)));
+  if (plan.kind === 'balance') await writeBalancePayment(plan.id, e.id, () => e);
+  else await setDoc(doc(db, 'staffPayEntries', e.id), e);
 }
 
 /** Change a recorded payment / week: the amount actually paid and the note. */
-export async function updateStaffPayEntry(entry: StaffPayEntry, patch: { paid: number; note?: string | null }, by: string): Promise<void> {
+export async function updateStaffPayEntry(plan: StaffPayPlan, entry: StaffPayEntry, patch: { paid: number; note?: string | null }, by: string): Promise<void> {
   const paid = r2(Math.max(0, Number(patch.paid) || 0));
-  await updateDoc(doc(db, 'staffPayEntries', entry.id), JSON.parse(JSON.stringify({
+  const changes = {
     paid,
     // A week edited to $0 reads as skipped (banked); above $0 as paid.
-    ...(entry.kind === 'bank_payout' ? {} : { status: paid > 0 ? 'paid' : 'skipped' }),
+    ...(entry.kind === 'bank_payout' ? {} : { status: paid > 0 ? 'paid' as const : 'skipped' as const }),
     note: patch.note?.trim() || null,
     editedBy: by, editedAt: new Date().toISOString(),
-  })));
+  };
+  if (plan.kind === 'balance') {
+    await writeBalancePayment(plan.id, entry.id, current => {
+      if (!current) throw new Error('This payment was already cleared.');
+      return { ...current, ...changes };
+    });
+  } else {
+    await updateDoc(doc(db, 'staffPayEntries', entry.id), changes);
+  }
 }
 
 /** Remove a recorded payment / week. A deleted week goes back to "not recorded". */
@@ -240,6 +295,10 @@ export type WeekDue = {
   scheduled: number;
   /** What payroll recorded, if they have. */
   entry: StaffPayEntry | null;
+  /** Balance plans have no weekly amount. */
+  remainingBalance: number | null;
+  /** Other balance payments recorded for this week in the Staff bank tab. */
+  paidFromBank: number;
 };
 
 /**
@@ -250,8 +309,8 @@ export type WeekDue = {
  * remembering which week. Surfacing it on the log lets payroll tick it off
  * where they already are.
  *
- * Balance plans have no weekly schedule, so they are not due in any given
- * week and are left out; they are paid from the panel, against the balance.
+ * Open balances can take a payment of any amount. Once settled, they only
+ * appear on weeks where a payment was recorded.
  */
 export function staffPayDueForWeek(
   plans: StaffPayPlan[],
@@ -264,27 +323,39 @@ export function staffPayDueForWeek(
   if (!isValid(date)) return [];
   const normalizedWeek = format(date, 'MM-dd-yyyy');
   return plans
-    .filter(p => p.personId === personId && p.kind !== 'balance')
-    // An inactive plan with nothing recorded owes nothing; one already paid
-    // that week still shows, so the log says what happened.
-    .map(plan => {
-      const week = summarizePlan(plan, entries, normalizedWeek).thisWeek;
-      return week ? { plan, scheduled: week.entry?.scheduled ?? week.scheduled, entry: week.entry } : null;
-    })
-    .filter((x): x is WeekDue => !!x)
-    .filter(d => d.entry || (d.plan.active && d.scheduled > 0));
+    .filter(p => p.personId === personId)
+    .flatMap<WeekDue>(plan => {
+      const summary = summarizePlan(plan, entries, normalizedWeek);
+      const week = summary.thisWeek;
+      const entry = week?.entry || null;
+      if (plan.kind === 'balance') {
+        const remainingBalance = summary.remaining ?? 0;
+        const paidFromBank = r2(summary.bankPayouts.reduce((total, payment) =>
+          total + (toDate(payment.weekOf).getTime() === date.getTime() ? paidForEntry(payment) : 0), 0));
+        const canPay = remainingBalance > 0 && plan.active && date >= toDate(plan.startWeek) && !isPausedWeek(plan, normalizedWeek);
+        if (!canPay && paidForEntry(entry) + paidFromBank === 0) return [];
+        return [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank }];
+      }
+      if (!week || (week.paused && paidForEntry(entry) === 0)) return [];
+      if (!entry && (week.scheduled <= 0 || (!plan.active && !plan.pauses?.length))) return [];
+      const scheduled = week.paused ? paidForEntry(entry) : week.scheduled;
+      return [{ plan, entry, scheduled, remainingBalance: null, paidFromBank: 0 }];
+    });
 }
 
 export type WeekDueTotals = { scheduled: number; paid: number; outstanding: number; openCount: number };
 
 export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
-  const scheduled = r2(due.reduce((t, d) => t + d.scheduled, 0));
-  const paid = r2(due.reduce((t, d) => t + paidForEntry(d.entry), 0));
+  const scheduledPlans = due.filter(d => d.remainingBalance === null);
+  const scheduled = r2(scheduledPlans.reduce((t, d) => t + d.scheduled, 0));
+  const scheduledPaid = scheduledPlans.reduce((t, d) => t + paidForEntry(d.entry), 0);
+  const paid = r2(due.reduce((t, d) =>
+    d.remainingBalance !== null && d.plan.direction === 'they_owe' ? t : t + paidForEntry(d.entry) + d.paidFromBank, 0));
   return {
     scheduled,
     paid,
-    outstanding: r2(Math.max(0, scheduled - paid)),
+    outstanding: r2(Math.max(0, scheduled - scheduledPaid)),
     // A skipped week is settled for the log's purposes: payroll decided.
-    openCount: due.filter(d => !d.entry).length,
+    openCount: scheduledPlans.filter(d => !d.entry).length,
   };
 }

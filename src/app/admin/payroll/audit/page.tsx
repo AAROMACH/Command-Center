@@ -3,8 +3,8 @@ import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
-import { emptyBreakdown, PAY_KIND_DOT, PAY_KIND_LABEL, presentKinds } from '@/lib/pay-kinds';
-import { PayKindLegend } from '@/components/pay-kind-legend';
+import { emptyBreakdown, PAY_KIND_TEXT, presentKinds } from '@/lib/pay-kinds';
+import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
@@ -170,7 +170,7 @@ export default function PayrollAuditPage() {
     // Work pay + reimbursements, split for display.
     const payOf = (log: WeeklyLog) => payByLogId.get(log.id) ?? computeWeeklyLogPay(log, jobsById);
     const settlementOf = (log: WeeklyLog) => payOf(log).total;
-    /** What kinds of money are in a log, for the colour dots on its row. */
+    /** Pay categories used in the legend for the visible logs. */
     const breakdownOf = (log: WeeklyLog) => {
         const p = payOf(log);
         return { ...emptyBreakdown(), job: p.jobPay, reimbursement: p.reimbursementPay, adjustment: p.adjustmentPay };
@@ -569,18 +569,11 @@ export default function PayrollAuditPage() {
                                                 <Badge variant={statusVariant(logDisplayStatus(log))} className="sm:hidden text-[10px] h-5 shrink-0">{logDisplayStatus(log)}</Badge>
                                             </div>
                                             <p className="hidden sm:block text-[11px] text-text-muted font-mono whitespace-nowrap">Week of {log.weekOf} · {log.id.toUpperCase()}</p>
-                                            {/* What is in this week's money, without opening it. */}
-                                            {presentKinds(breakdownOf(log)).length > 1 && (
-                                                <span className="mt-1 hidden sm:flex items-center gap-1">
-                                                    {presentKinds(breakdownOf(log)).map(k => (
-                                                        <span key={k} title={PAY_KIND_LABEL[k]} className={cn('h-1.5 w-1.5 rounded-full', PAY_KIND_DOT[k])} />
-                                                    ))}
-                                                </span>
-                                            )}
                                         </div>
-                                        <p className={cn('sm:hidden shrink-0 text-[13px] font-semibold font-mono', log.paid ? 'text-text-green' : log.status === 'Approved' ? 'text-brand-blue' : 'text-text-primary')}>
-                                            ${settlementOf(log).toFixed(2)}
-                                        </p>
+                                        <div className="sm:hidden shrink-0 text-right">
+                                            <p className="text-[13px] font-semibold font-mono text-text-green">${settlementOf(log).toFixed(2)}</p>
+                                            <WeeklyPayBreakdown pay={payOf(log)} stacked />
+                                        </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start sm:gap-1">
                                         <Badge variant={statusVariant(logDisplayStatus(log))} className="hidden sm:inline-flex text-[10px] h-5 w-fit">{logDisplayStatus(log)}</Badge>
@@ -591,13 +584,10 @@ export default function PayrollAuditPage() {
                                         {log.mergeReviewRequired && <span className="text-[11px] font-semibold text-accent-gold flex items-center gap-1"><AlertTriangle size={11} /> Needs reapproval</span>}
                                     </div>
                                     <div className="hidden sm:block text-right">
-                                        <p className={cn('text-[12px] font-bold font-mono', log.paid ? 'text-text-green' : log.status === 'Approved' ? 'text-brand-blue' : 'text-text-primary')}>
+                                        <p className="text-[12px] font-bold font-mono text-text-green">
                                             ${settlementOf(log).toFixed(2)}
                                         </p>
-                                        <p className="text-[10px] text-text-muted font-mono whitespace-nowrap leading-tight" title="Work pay + reimbursements (net of the Field Nation fee)">
-                                            Work ${payOf(log).jobPay.toFixed(2)}<br />Reimb. ${payOf(log).reimbursementPay.toFixed(2)}
-                                            {payOf(log).adjustmentPay !== 0 && <><br />Adj. {payOf(log).adjustmentPay > 0 ? '+' : '−'}${Math.abs(payOf(log).adjustmentPay).toFixed(2)}</>}
-                                        </p>
+                                        <WeeklyPayBreakdown pay={payOf(log)} stacked />
                                         <p className="text-[10px] text-text-muted">{log.items?.length || 0} {log.items?.length === 1 ? 'job' : 'jobs'}</p>
                                     </div>
                                     <div
@@ -659,7 +649,7 @@ export default function PayrollAuditPage() {
                                                 )}
                                                 <p className={cn(
                                                     'text-[11px] font-bold font-mono',
-                                                    disputed ? 'text-text-muted line-through' : 'text-text-primary'
+                                                    disputed ? 'text-text-muted line-through' : PAY_KIND_TEXT.job
                                                 )}>
                                                     ${effectiveJobPay(item, jobsById.get(item.workOrderId)).toFixed(2)}
                                                 </p>
@@ -673,7 +663,7 @@ export default function PayrollAuditPage() {
                                             {log.reimbursements.map(r => (
                                                 <div key={r.id} className="flex justify-between text-[11px] text-text-muted py-0.5">
                                                     <span>{r.description}</span>
-                                                    <span className="font-mono">${r.amount.toFixed(2)}</span>
+                                                    <span className={cn("font-mono", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -1103,7 +1093,7 @@ export default function PayrollAuditPage() {
                 <TabsContent value="corrections" className="m-0 space-y-6">
                     <section className="space-y-4">
                     <div className="flex items-center gap-2 border-b border-border-sub pb-2">
-                        <Plus size={13} className="text-accent-gold" />
+                        <Plus size={13} className={PAY_KIND_TEXT.adjustment} />
                         <h3 className="text-[13px] font-semibold text-text-primary">Adjustments</h3>
                         <span className="text-[11px] text-text-muted">Corrections paid on a later week</span>
                     </div>
@@ -1143,7 +1133,7 @@ export default function PayrollAuditPage() {
                                         <TableRow key={adj.id} className="border-border-sub hover:bg-bg-secondary cursor-pointer" onClick={() => setEditingAdj(adj)} title="Edit adjustment">
                                             <TableCell className="font-bold text-[12px] text-text-primary">{tech?.name || adj.techId}</TableCell>
                                             <TableCell className="text-[12px] text-text-muted">{adjTime(adj) ? new Date(adjTime(adj)).toLocaleDateString() : '—'}</TableCell>
-                                            <TableCell className={cn('text-[11px] font-bold font-mono whitespace-nowrap', amount >= 0 ? 'text-text-green' : 'text-text-red')}>
+                                            <TableCell className={cn('text-[11px] font-bold font-mono whitespace-nowrap', PAY_KIND_TEXT.adjustment)}>
                                                 {amount >= 0 ? '+' : ''}${amount.toFixed(2)}
                                                 {adj.paidAmount != null && adj.correctAmount != null && (
                                                     <span className="block text-[10px] font-normal text-text-muted">${Number(adj.paidAmount).toFixed(2)} → ${Number(adj.correctAmount).toFixed(2)}</span>
@@ -1180,7 +1170,7 @@ export default function PayrollAuditPage() {
 
                     <section className="space-y-4">
                         <div className="flex items-center gap-2 border-b border-border-sub pb-2">
-                            <Clock size={13} className="text-accent-gold" />
+                            <Clock size={13} className={PAY_KIND_TEXT.adjustment} />
                             <h3 className="text-[13px] font-semibold text-text-primary">Pay on hold</h3>
                             <span className="text-[11px] text-text-muted">Kept back until the customer pays</span>
                             {heldCount > 0 && (

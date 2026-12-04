@@ -30,30 +30,30 @@ export const PAY_KIND_HINT: Record<PayKind, string> = {
 
 export const PAY_KIND_TEXT: Record<PayKind, string> = {
   job: 'text-text-green',
-  reimbursement: 'text-brand-blue',
-  adjustment: 'text-accent-gold',
+  reimbursement: 'text-accent-gold',
+  adjustment: 'text-brand-blue',
   staff: 'text-brand-purple',
 };
 
 export const PAY_KIND_BORDER: Record<PayKind, string> = {
   job: 'border-l-[color:var(--text-green)]',
-  reimbursement: 'border-l-[color:var(--brand-blue)]',
-  adjustment: 'border-l-[color:var(--accent-gold)]',
+  reimbursement: 'border-l-[color:var(--accent-gold)]',
+  adjustment: 'border-l-[color:var(--brand-blue)]',
   staff: 'border-l-[color:var(--brand-purple)]',
 };
 
 export const PAY_KIND_DOT: Record<PayKind, string> = {
   job: 'bg-text-green',
-  reimbursement: 'bg-brand-blue',
-  adjustment: 'bg-accent-gold',
+  reimbursement: 'bg-accent-gold',
+  adjustment: 'bg-brand-blue',
   staff: 'bg-brand-purple',
 };
 
 /** Soft background for a block of one kind. */
 export const PAY_KIND_SOFT: Record<PayKind, string> = {
   job: 'bg-text-green/5 border-text-green/20',
-  reimbursement: 'bg-brand-blue/5 border-brand-blue/20',
-  adjustment: 'bg-accent-gold/5 border-accent-gold/20',
+  reimbursement: 'bg-accent-gold/5 border-accent-gold/20',
+  adjustment: 'bg-brand-blue/5 border-brand-blue/20',
   staff: 'bg-brand-purple/5 border-brand-purple/20',
 };
 

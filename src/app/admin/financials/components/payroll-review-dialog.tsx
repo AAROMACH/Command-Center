@@ -77,7 +77,7 @@ import { PayrollTicketDecision } from '@/components/payroll-ticket-decision';
 import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
 import { toggleVerified, unverifiedItems } from '@/lib/payroll-verify';
 import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
-import { PayKindLegend } from '@/components/pay-kind-legend';
+import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 import { StaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
 
@@ -412,7 +412,7 @@ function ImportedJobAudit({
                             className="h-7 w-full sm:w-20 text-xs pl-5 bg-bg-secondary font-mono border border-border-sub shadow-none focus-visible:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
                         />
                         {localReimb > 0 && (
-                            <span className="block sm:absolute sm:left-0 sm:top-full mt-0.5 text-[11px] font-medium text-text-green whitespace-nowrap" title="Reimbursement paid to tech, net of the Field Nation fee">
+                            <span className={cn("block sm:absolute sm:left-0 sm:top-full mt-0.5 text-[11px] font-medium whitespace-nowrap", PAY_KIND_TEXT.reimbursement)} title="Reimbursement paid to tech, net of the Field Nation fee">
                                 → ${reimbPayout.toFixed(2)} to tech
                             </span>
                         )}
@@ -503,7 +503,7 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
                     <p className="text-[11px] text-text-muted">Done the week of {adj.sourceWeekOf || '—'} · paid on this week’s log</p>
                 </div>
                 <Badge variant="outline" className="shrink-0 text-[10px] uppercase tracking-wide">Earlier week</Badge>
-                <span className="shrink-0 font-mono text-[13px] font-semibold text-text-green">${adj.amount.toFixed(2)}</span>
+                <span className={cn("shrink-0 font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${adj.amount.toFixed(2)}</span>
             </div>
             {!locked && !adj.paidOutAt && (editing ? (
                 isImported && wo ? (
@@ -1494,7 +1494,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     <div className="min-w-0 flex items-center gap-2">
                         <Receipt size={11} className="shrink-0 text-text-muted" />
                         <p className="text-[12px] font-medium text-text-primary truncate">{r.description}</p>
-                        <span className="text-[12px] font-mono font-semibold text-accent-gold shrink-0">${r.amount.toFixed(2)}</span>
+                        <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
                     </div>
                     {r.status === 'pending' ? (
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1825,9 +1825,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             <div className="rounded-xl border border-green-border/40 bg-green-dim/40 px-3 py-2.5">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-green">Total pay</p>
                                 <p className="text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${calculatedTotalPayout.toFixed(2)}</p>
-                                <p className="text-[10px] text-text-muted font-mono tabular-nums leading-tight mt-0.5" title="Work pay + reimbursements (net of the Field Nation fee)">
-                                    Work ${logPay.jobPay.toFixed(2)} · Reimb. ${logPay.reimbursementPay.toFixed(2)}{logPay.adjustmentPay !== 0 ? ` · Adj. ${logPay.adjustmentPay > 0 ? '+' : '−'}$${Math.abs(logPay.adjustmentPay).toFixed(2)}` : ''}
-                                </p>
+                                <WeeklyPayBreakdown pay={logPay} />
                             </div>
                         </div>
                         {(localLog.payAdjustments || []).some(a => a.kind !== 'held_job') && (
@@ -1848,7 +1846,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                         </div>
                                         {/* Gold says what this money is — a correction —
                                             and the sign says which way it goes. */}
-                                        <span className={cn('font-mono font-bold shrink-0', a.amount >= 0 ? PAY_KIND_TEXT.adjustment : 'text-text-red')}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
+                                        <span className={cn('font-mono font-bold shrink-0', PAY_KIND_TEXT.adjustment)}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -1998,12 +1996,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                         )}
 
                                         {canApproveLog && carriedHolds.length > 0 && (
-                                            <div className="rounded-xl border border-accent-gold/40 bg-accent-gold/5">
+                                            <div className="rounded-xl border border-brand-blue/40 bg-brand-blue/5">
                                                 <button type="button" onClick={() => setHoldsOpen(o => !o)} aria-expanded={holdsOpen}
                                                     className="w-full flex items-center gap-2 px-3 py-2.5 text-left">
                                                     <ChevronRight size={14} className={cn('shrink-0 text-text-muted transition-transform', holdsOpen && 'rotate-90')} />
                                                     <span className="flex-1 min-w-0 text-[13px] font-semibold text-text-primary">Jobs on hold from earlier weeks ({carriedHolds.length})</span>
-                                                    <span className="shrink-0 font-mono text-[12px] font-semibold text-accent-gold">${carriedHolds.reduce((t, h) => t + h.hold.amount, 0).toFixed(2)} owed</span>
+                                                    <span className={cn("shrink-0 font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>${carriedHolds.reduce((t, h) => t + h.hold.amount, 0).toFixed(2)} owed</span>
                                                 </button>
                                                 {holdsOpen && (
                                                 <div className="px-3 pb-3 space-y-2">
@@ -2016,7 +2014,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                 <p className="text-[13px] font-semibold text-text-primary truncate">{wo?.title || wo?.description || (h.item.workOrderId || '').toUpperCase()}</p>
                                                                 <p className="text-[11px] text-text-muted">Week of {h.log.weekOf} · {h.hold.reason}</p>
                                                             </div>
-                                                            <span className="font-mono text-[13px] font-semibold">${h.hold.amount.toFixed(2)}</span>
+                                                            <span className={cn("font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${h.hold.amount.toFixed(2)}</span>
                                                             {canPayHoldsHere ? (
                                                                 <Button size="sm" className="h-8" onClick={() => payHoldHere(h.log.id, h.item.id)}>Pay on this week</Button>
                                                             ) : (
@@ -2065,7 +2063,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                         {/* Pay hold sits under Verify so it doesn't take a row of its own (lib/pay-holds). */}
                                                         {canApproveLog && (item.payHold?.status === 'held' ? (
                                                             <div className="flex items-center gap-1">
-                                                                <Badge variant="outline" className="border-accent-gold/50 bg-accent-gold/10 text-accent-gold text-[10px] uppercase tracking-wide whitespace-nowrap"
+                                                                <Badge variant="outline" className="border-brand-blue/50 bg-brand-blue/10 text-brand-blue text-[10px] uppercase tracking-wide whitespace-nowrap"
                                                                     title={`${item.payHold.reason} · not in this week's total. Release it from Payroll Audit → Holds.`}>
                                                                     On hold · ${item.payHold.amount.toFixed(2)}
                                                                 </Badge>
@@ -2171,7 +2169,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                     <Receipt size={11} className="shrink-0 text-text-muted mt-0.5" />
                                                                     {/* Wraps instead of one long line — long descriptions used to push the card off screen on phones. */}
                                                                     <p className="min-w-0 text-[12px] font-medium text-text-primary break-words [overflow-wrap:anywhere]">{r.description}</p>
-                                                                    <span className="text-[12px] font-mono font-semibold text-accent-gold shrink-0">${r.amount.toFixed(2)}</span>
+                                                                    <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
                                                                 </div>
                                                                 {r.status === 'pending' ? (
                                                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -2195,7 +2193,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             <div className="space-y-2 pt-2">
                                                 <div className="flex items-baseline justify-between gap-2 border-t border-border-sub pt-3">
                                                     <p className="text-[13px] font-semibold text-text-primary">Paid on this log — work from earlier weeks ({paidHeldHere.length})</p>
-                                                    <span className="font-mono text-[12px] font-semibold text-text-green">+${paidHeldHere.reduce((t, a) => t + a.amount, 0).toFixed(2)}</span>
+                                                    <span className={cn("font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>+${paidHeldHere.reduce((t, a) => t + a.amount, 0).toFixed(2)}</span>
                                                 </div>
                                                 <p className="text-[12px] text-text-muted">Not done this week. Each was held from an earlier week and is paid out on this week’s log.</p>
                                                 {paidHeldHere.map(a => (

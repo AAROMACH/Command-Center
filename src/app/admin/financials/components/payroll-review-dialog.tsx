@@ -78,7 +78,7 @@ import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
 import { toggleVerified, unverifiedItems } from '@/lib/payroll-verify';
 import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
 import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
-import { StaffPayOnLog } from '@/components/staff-pay-on-log';
+import { StaffPayOnLog, useStaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
 
 type PayrollReviewDialogProps = {
@@ -730,6 +730,8 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         [localLog, jobsById],
     );
     const calculatedTotalPayout = logPay.total;
+    const staffPay = useStaffPayOnLog(isOpen ? localLog?.techId || '' : '', localLog?.weekOf || '');
+    const totalPayForReview = calculatedTotalPayout + staffPay.totals.paid;
     
     const reviewReimbursement = async (reimbId: string, decision: 'approved' | 'rejected') => {
         if (!localLog) return;
@@ -1824,8 +1826,8 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             </div>
                             <div className="rounded-xl border border-green-border/40 bg-green-dim/40 px-3 py-2.5">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-green">Total pay</p>
-                                <p className="text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${calculatedTotalPayout.toFixed(2)}</p>
-                                <WeeklyPayBreakdown pay={logPay} />
+                                <p className="text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${totalPayForReview.toFixed(2)}</p>
+                                <WeeklyPayBreakdown pay={logPay} staffPaid={staffPay.totals.paid} />
                             </div>
                         </div>
                         {(localLog.payAdjustments || []).some(a => a.kind !== 'held_job') && (
@@ -1854,7 +1856,8 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                         {/* Staff pay for this week, so payroll ticks it off on
                             the log they are already approving. */}
                         <StaffPayOnLog
-                            personId={localLog.techId}
+                            key={localLog.id}
+                            staffPay={staffPay}
                             personName={allTechnicians.find(t => t.id === localLog.techId)?.name || 'this person'}
                             weekOf={localLog.weekOf}
                             by={auth.currentUser?.displayName || 'Payroll'}
@@ -2371,7 +2374,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 <span className="font-semibold text-text-primary">{auditCompleteCount} of {totalJobsCount}</span>
                             </div>
                             <div className="flex justify-between gap-3 border-t border-border-sub pt-1.5">
-                                <span className="text-text-muted">Total payout</span>
+                                <span className="text-text-muted">Weekly log payout</span>
                                 <span className="font-mono text-sm font-bold text-text-green">${calculatedTotalPayout.toFixed(2)}</span>
                             </div>
                         </div>

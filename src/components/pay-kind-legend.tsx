@@ -7,7 +7,9 @@ import {
   presentKinds, type PayBreakdown, type PayKind,
 } from '@/lib/pay-kinds';
 
-export function WeeklyPayBreakdown({ pay, stacked = false }: { pay: WeeklyLogPay; stacked?: boolean }) {
+export function WeeklyPayBreakdown({
+  pay, stacked = false, staffPaid = 0,
+}: { pay: WeeklyLogPay; stacked?: boolean; staffPaid?: number }) {
   return (
     <p className={cn('flex text-[10px] font-mono tabular-nums leading-tight', stacked ? 'flex-col' : 'flex-wrap gap-x-2')}
       title="Work pay, reimbursements (net of the Field Nation fee), and adjustments">
@@ -16,6 +18,7 @@ export function WeeklyPayBreakdown({ pay, stacked = false }: { pay: WeeklyLogPay
       {pay.adjustmentPay !== 0 && (
         <span className={PAY_KIND_TEXT.adjustment}>Adj. {pay.adjustmentPay > 0 ? '+' : '−'}${Math.abs(pay.adjustmentPay).toFixed(2)}</span>
       )}
+      {staffPaid !== 0 && <span className={PAY_KIND_TEXT.staff}>Staff bank paid ${staffPaid.toFixed(2)}</span>}
     </p>
   );
 }

@@ -26,7 +26,7 @@ import {
   RotateCcw, UserPlus,
   Wrench, Flag, Database,
   ClipboardList, ExternalLink, Building2,
-  CheckCircle2, Loader2, Tag, Pencil,
+  CheckCircle2, Loader2, Tag, Pencil, Receipt,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { db, auth } from '@/lib/firebase';
@@ -39,7 +39,7 @@ import { useDirectory } from '@/hooks/use-directory';
 import { useAuth } from '@/contexts/auth-context';
 import { useTechJobActions } from '@/hooks/use-tech-job-actions';
 import { canConfirm } from '@/lib/trip-flow';
-import type { WorkOrder, WeeklyLog, WeeklyLogItem, AssignmentTimeLog, Technician, TripLog } from '@/lib/types';
+import type { WorkOrder, WeeklyLog, WeeklyLogItem, AssignmentTimeLog, Technician, TripLog, Invoice } from '@/lib/types';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
 import { fileCompletedJob, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
 import { PAY_TYPE_LABELS } from '@/lib/constants';
@@ -48,6 +48,10 @@ import { flagRemovedHelperEntries } from '@/lib/helper-progress';
 import { onSiteSessions, formatClock } from '@/lib/time-on-site';
 import { effectiveJobPay } from '@/lib/payroll';
 import { parseLocalDate } from '@/lib/jobs';
+import { invoiceTitle } from '@/lib/invoice-title';
+import { invoiceBalance, isOpenInvoice } from '@/lib/invoice-balance';
+import { hasPermission } from '@/lib/permissions';
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import { statusLabel as statusLabelText, statusTone, TONE_TEXT } from '@/lib/status-styles';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 
@@ -151,6 +155,86 @@ type JobDetailDialogProps = {
   hidePay?: boolean;
 };
 
+const invoiceCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function AssignmentInvoices({ jobId, workOrderId, owner }: {
+  jobId: string;
+  workOrderId?: string | null;
+  owner?: string;
+}) {
+  const [single, setSingle] = useState<Invoice[] | null>(null);
+  const [batch, setBatch] = useState<Invoice[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const ids = workOrderId && workOrderId !== jobId ? [jobId, workOrderId] : [jobId];
+    const invoices = collection(db, 'invoices');
+    const onError = () => setFailed(true);
+    if (owner) {
+      // Match the Sales invoice list query, then narrow its authorized
+      // results to this assignment without requiring compound indexes.
+      return onSnapshot(query(invoices, where('createdBy', '==', owner)), snap => {
+        setSingle(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)).filter(invoice =>
+          (invoice.workOrderId && ids.includes(invoice.workOrderId)) ||
+          invoice.workOrderIds?.some(id => ids.includes(id))));
+        setBatch([]);
+      }, onError);
+    }
+    const unsubscribeSingle = onSnapshot(query(invoices, where('workOrderId', 'in', ids)),
+      snap => setSingle(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), onError);
+    const unsubscribeBatch = onSnapshot(query(invoices, where('workOrderIds', 'array-contains-any', ids)),
+      snap => setBatch(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), onError);
+    return () => {
+      unsubscribeSingle();
+      unsubscribeBatch();
+    };
+  }, [jobId, workOrderId, owner]);
+
+  const invoices = [...new Map([...(single ?? []), ...(batch ?? [])].map(invoice => [invoice.id, invoice])).values()]
+    .sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || '') || a.id.localeCompare(b.id));
+
+  return (
+    <section className="rounded-xl border border-border-main bg-bg-secondary">
+      <h3 className="flex items-center gap-2 border-b border-border-sub px-4 py-2.5 text-[13px] font-semibold text-text-primary">
+        <Receipt size={13} /> Client invoices
+      </h3>
+      {failed ? (
+        <p className="px-4 py-3 text-[12px] text-text-muted">Invoice information is unavailable.</p>
+      ) : !single || !batch ? (
+        <p className="px-4 py-3 text-[12px] text-text-muted">Loading invoices…</p>
+      ) : invoices.length === 0 ? (
+        <p className="px-4 py-3 text-[12px] text-text-muted">No linked invoices.</p>
+      ) : (
+        <ul className="divide-y divide-border-sub">
+          {invoices.map(invoice => {
+            const title = invoiceTitle(invoice);
+            const batchInvoice = invoice.batch || (invoice.workOrderIds?.length ?? 0) > 1;
+            const due = parseLocalDate(invoice.dueDate);
+            return (
+              <li key={invoice.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-mono text-[13px] font-semibold text-text-primary">{invoice.invoiceNumber || 'Invoice'}</p>
+                    <StatusBadge kind="invoice" value={invoice.status} />
+                  </div>
+                  {title && <p className="break-words text-[12px] text-text-secondary">{title}</p>}
+                  {batchInvoice && <p className="text-[11px] text-text-muted">Billed with other jobs</p>}
+                </div>
+                <div className="space-y-1 text-[12px]">
+                  <p className="text-text-secondary">{batchInvoice ? 'Batch invoice total' : 'Invoice total'} <span className="font-mono font-semibold text-text-primary">{invoiceCurrency.format(invoice.total)}</span></p>
+                  {isOpenInvoice(invoice) && (
+                    <p className="text-text-secondary">Balance due <span className="font-mono font-semibold text-text-primary">{invoiceCurrency.format(invoiceBalance(invoice))}</span>{due && ` · Due ${format(due, 'MMM d, yyyy')}`}</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = false }: JobDetailDialogProps) {
   const [activeTab, setActiveTab] = useState<Tab>('Overview');
   const [adminData, setAdminData] = useState<{ weeklyLog: WeeklyLog | null; jobItem: WeeklyLogItem | null; sessionLogs: AssignmentTimeLog[] }>({ weeklyLog: null, jobItem: null, sessionLogs: [] });
@@ -159,6 +243,10 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   // read `users`, so names here used to be blank on the tech side).
   const technicians = useDirectory();
   const { user: authUser, isAdmin: isAdminUser } = useAuth();
+  const salesScopedInvoices = salesOwnDocumentsOnly(authUser);
+  const canReadInvoices = !!authUser?.id && (salesScopedInvoices
+    ? hasPermission(authUser, 'admin.crm.send_invoice') || hasPermission(authUser, 'admin.crm.create_invoice')
+    : isAdminUser);
   const { run: runTechAction } = useTechJobActions(authUser?.id || null, techDisplayName(authUser));
   const [auditEvents, setAuditEvents] = useState<any[]>([]);
   const [swapOpen, setSwapOpen] = useState(false);
@@ -576,6 +664,14 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
 
             {/* OVERVIEW */}
             <TabsContent value="Overview" className="m-0 p-6 space-y-4 animate-in fade-in duration-200">
+              {isOpen && activeTab === 'Overview' && canReadInvoices && (
+                <AssignmentInvoices
+                  key={JSON.stringify([authUser?.id, salesScopedInvoices, mission.id, mission.workOrderId])}
+                  jobId={mission.id}
+                  workOrderId={mission.workOrderId}
+                  owner={salesScopedInvoices ? authUser?.id : undefined}
+                />
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 

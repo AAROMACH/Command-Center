@@ -539,7 +539,7 @@ export default function AssignmentDetailPage() {
         {([
           ['overview', 'Overview'],
           ['pay', `Pay history${lineCount ? ` (${lineCount})` : ''}`],
-          ['history', 'Event history'],
+          ['history', 'Timeline'],
         ] as const).map(([v, label]) => (
           <button key={v} onClick={() => setDetailView(v)} className={cn('detail-tab', detailView === v && 'active')}>
             {label}

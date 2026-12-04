@@ -3,6 +3,7 @@ import type { Expense, Invoice, WeeklyLog, WorkOrder } from './types';
 import { computeWeeklyLogSettlement, effectiveJobPay, jobFeeRate } from './payroll';
 import { parseLocalDate, isArchivedJob } from './jobs';
 import { invoiceNet } from './price-lines';
+import { invoiceBalance, isOpenInvoice } from './invoice-balance';
 
 /**
  * The Financials summary cards, computed in one place so the card values,
@@ -28,7 +29,8 @@ import { invoiceNet } from './price-lines';
  * Other cards:
  *  - Pending payouts: weekly logs in 'Submitted', at live settlement — the
  *    same number Payroll Audit shows.
- *  - Outstanding A/R: invoices 'sent' or 'overdue' (drafts listed, not counted).
+ *  - Outstanding A/R: invoices 'sent', 'partial' or 'overdue', each counted at
+ *    its remaining balance, not its total (drafts listed, not counted).
  */
 
 export const money = (n: unknown) => Number(n) || 0;
@@ -196,9 +198,11 @@ export function computeFinancialSummary(
         if (late <= 90) return '61–90 days late';
         return '90+ days late';
     };
+    // Outstanding is what's still owed, not the invoice total: a part-paid
+    // invoice belongs in A/R for its remaining balance only (lib/invoice-balance).
     const receivables = data.invoices
-        .filter(inv => inv.status === 'sent' || inv.status === 'overdue')
-        .map(invoice => ({ invoice, bucket: bucketFor(invoice) }));
+        .filter(isOpenInvoice)
+        .map(invoice => ({ invoice, bucket: bucketFor(invoice), balance: invoiceBalance(invoice) }));
     const drafts = data.invoices.filter(inv => inv.status === 'draft');
 
     return {
@@ -207,7 +211,7 @@ export function computeFinancialSummary(
         pending,
         pendingTotal: pending.reduce((s, p) => s + p.amount, 0),
         receivables,
-        receivableTotal: receivables.reduce((s, r) => s + money(r.invoice.total), 0),
+        receivableTotal: receivables.reduce((s, r) => s + r.balance, 0),
         drafts,
         draftTotal: drafts.reduce((s, d) => s + money(d.total), 0),
     };

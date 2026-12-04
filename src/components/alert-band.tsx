@@ -35,6 +35,7 @@ import { collection, onSnapshot, query, where, doc } from 'firebase/firestore';
 import type { WorkOrder, Project, ServiceRequest, WeeklyLog, TimeOffRequest, SiteRequest, Invoice, PayrollDispute, Technician } from '@/lib/types';
 import { isAssignedTo } from '@/lib/jobs';
 import { useClientData } from '@/hooks/use-client-data';
+import { isOpenInvoice } from '@/lib/invoice-balance';
 
 type AlertType = 'critical' | 'warning' | 'info' | 'success';
 const PRIORITY_LABEL: Record<AlertType, string> = { critical: 'Needs attention now', warning: 'Needs attention soon', info: 'For your information', success: 'In progress' };
@@ -237,7 +238,7 @@ export function AlertBand() {
         });
       }
 
-      const pendingInvoicesCount = invoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').length;
+      const pendingInvoicesCount = invoices.filter(isOpenInvoice).length;
       if (pendingInvoicesCount > 0) {
         currentAlerts.push({
           id: 'client-invoices',

@@ -34,6 +34,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { money } from '@/lib/financial-summary';
+import { invoicePaid, outstandingTotal } from '@/lib/invoice-balance';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
 import { FiltersPopover, FilterSection, CheckboxFilter } from '@/components/list-toolbar';
@@ -86,8 +87,10 @@ export default function ClientFinancialsPage() {
 
     // Totals cover every invoice on the account, not just the filtered rows.
     const metrics = useMemo(() => {
-        const outstanding = myInvoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').reduce((acc, inv) => acc + money(inv.total), 0);
-        const paid = myInvoices.filter(inv => inv.status === 'paid').reduce((acc, inv) => acc + money(inv.total), 0);
+        // Owed and received, at what's actually been collected: a part-paid
+        // invoice owes its balance and has paid the rest (lib/invoice-balance).
+        const outstanding = outstandingTotal(myInvoices);
+        const paid = myInvoices.reduce((acc, inv) => acc + invoicePaid(inv), 0);
         
         return { outstanding, paid };
     }, [myInvoices]);

@@ -27,6 +27,7 @@ import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { statusLabel } from '@/lib/status-styles';
+import { invoiceBalance } from '@/lib/invoice-balance';
 
 const INVOICE_SORTS = [
     { value: 'date', label: 'Due date' },
@@ -178,7 +179,15 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     <TableCell className="font-mono font-bold text-text-green text-xs pl-6 border-l-4 border-l-text-green">{invoice.invoiceNumber}</TableCell>
                                     <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
                                     <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
-                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${(Number(invoice.total) || 0).toFixed(2)}</TableCell>
+                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
+                                        ${(Number(invoice.total) || 0).toFixed(2)}
+                                        {/* Part paid: the total alone would read as what's owed. */}
+                                        {invoice.status === 'partial' && (
+                                            <span className="block text-[11px] font-semibold text-accent-gold">
+                                                ${invoiceBalance(invoice).toFixed(2)} left
+                                            </span>
+                                        )}
+                                    </TableCell>
                                     <TableCell>
                                         <div className="flex items-center gap-2">
                                             <StatusBadge kind="invoice" value={invoice.status} />

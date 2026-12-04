@@ -56,6 +56,7 @@ import { money, computeFinancialSummary } from '@/lib/financial-summary';
 import { computeSla, slaStatusColor, SLA_DEFAULTS } from '@/lib/sla';
 import { Timer, AlertTriangle as SlaAlertIcon } from 'lucide-react';
 import { format, parseISO, isSameDay, startOfMonth } from 'date-fns';
+import { isOpenInvoice } from '@/lib/invoice-balance';
 
 export default function DashboardPage() {
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -836,7 +837,7 @@ export default function DashboardPage() {
                                 { label: 'Jobs completed this week', value: completedThisWeek },
                                 { label: 'Active projects', value: projects.filter(p => p.status === 'active').length },
                                 { label: 'Projects on hold', value: projects.filter(p => p.status === 'on-hold').length },
-                                { label: 'Invoices sent, not paid', value: invoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').length },
+                                { label: 'Invoices sent, not paid', value: invoices.filter(isOpenInvoice).length },
                             ].map(({ label, value }) => (
                                 <div key={label} className="flex items-center justify-between py-2.5 border-b border-border-sub last:border-0">
                                     <span className="text-[13px] text-text-secondary">{label}</span>

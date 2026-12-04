@@ -26,17 +26,14 @@ export function useStaffPayOnLog(personId: string, weekOf: string) {
     const unsubEntries = onSnapshot(
       query(collection(db, 'staffPayEntries'), where('personId', '==', personId)),
       s => setEntries({ personId, rows: s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry)) }),
-      () => setEntries({ personId, rows: [] }));
+      () => setEntries(undefined));
     return () => { unsubPlans(); unsubEntries(); };
   }, [personId]);
 
   return useMemo(() => {
-    const due = staffPayDueForWeek(
-      plans?.personId === personId ? plans.rows : [],
-      entries?.personId === personId ? entries.rows : [],
-      personId,
-      weekOf,
-    );
+    const due = plans?.personId === personId && entries?.personId === personId
+      ? staffPayDueForWeek(plans.rows, entries.rows, personId, weekOf)
+      : [];
     return { due, totals: staffPayWeekTotals(due) };
   }, [plans, entries, personId, weekOf]);
 }

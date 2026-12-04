@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { PAY_KIND_TEXT } from '@/lib/pay-kinds';
 import {
   recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals, updateStaffPayEntry,
   type StaffPayEntry, type StaffPayPlan,
@@ -85,9 +86,9 @@ export function StaffPayOnLog({
   };
 
   return (
-    <div className={cn('space-y-2 text-left', className)}>
+    <div className={cn('space-y-2 rounded-xl border border-brand-purple/40 bg-brand-purple/5 p-3 text-left', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-blue">
+        <p className={cn('flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider', PAY_KIND_TEXT.staff)}>
           <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
@@ -111,7 +112,7 @@ export function StaffPayOnLog({
         const amount = typed ? Number(typed) : defaultAmount;
         const canRecord = canEdit && (!isBalance || !!entry || maxPayment > 0);
         return (
-          <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2">
+          <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-purple/40 bg-brand-purple/10 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-text-primary">{plan.label}</p>
               <p className="text-[11px] text-text-muted">

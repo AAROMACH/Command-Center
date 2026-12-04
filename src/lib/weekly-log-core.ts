@@ -47,7 +47,7 @@ export function weekOfForScheduleDate(scheduleDate: string | undefined | null): 
 export const reportingWeekOf = () => weekOfForScheduleDate(businessToday());
 
 /** 'MM-dd-yyyy' (or 'yyyy-MM-dd') → comparable day number, NaN when invalid. */
-function weekKeyValue(weekOf: string): number {
+export function weekKeyValue(weekOf: string): number {
   const p = (weekOf || '').split(/[-/]/).map(Number);
   if (p.length !== 3 || p.some(n => !n)) return NaN;
   const [y, m, d] = String(p[0]).length === 4 ? [p[0], p[1], p[2]] : [p[2], p[0], p[1]];

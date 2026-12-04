@@ -1,6 +1,7 @@
 'use client';
 import { pdfAttachmentFor } from '@/components/invoice-pdf-button';
 import { QuotePdfButton } from '@/components/invoice-pdf-button';
+import { QuotePreviewButton } from '@/components/doc-preview-button';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
@@ -557,6 +558,8 @@ function QuoteDetailDialog({
                 onApprove={approvalAct(() => approveQuote(quote, me), 'Quote approved')}
                 onReturn={note => approvalAct(() => returnQuote(quote, me, note), 'Quote sent back')()} />
             )}
+            {/* See it before it goes, without downloading a file each time. */}
+            <QuotePreviewButton quote={quote} className="h-8 w-full" />
             {(mayRelease || quote.status !== 'draft') && <QuotePdfButton quote={quote} />}
             <div className="grid grid-cols-2 gap-2">
               {quote.status === 'draft' && (
@@ -595,6 +598,16 @@ function QuoteDetailDialog({
                     <Clock size={14} className="mr-1.5" />Mark expired
                   </Button>
                 </>
+              )}
+              {/* A rejected or expired quote is still the work that was
+                  priced. Reopening it beats retyping the whole thing, and
+                  keeps the quote's own history rather than starting a
+                  stranger beside it. */}
+              {(quote.status === 'rejected' || quote.status === 'expired' || quote.status === 'archived') && mayRelease && (
+                <Button size="sm" variant="outline" className="h-8 col-span-2 border-text-green/30 text-text-green hover:bg-text-green/5"
+                  onClick={() => act({ status: 'draft' })} disabled={acting}>
+                  <RotateCcw size={14} className="mr-1.5" />Reopen as draft
+                </Button>
               )}
               {approving && (
                 <div className="col-span-2 rounded-lg border border-text-green/40 bg-text-green/5 p-3 space-y-2">

@@ -241,8 +241,8 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                                     <RotateCcw size={13} className="mr-1.5" />Reopen
                                                 </Button>
                                             )}
-                                            <InvoicePreviewButton invoice={invoice} className="h-7 px-2 text-[12px]" />
-                                            <RequestInvoiceReview invoice={invoice} className="h-7 px-2 text-[12px]" />
+                                            <InvoicePreviewButton invoice={invoice} className="h-7 w-7" />
+                                            <RequestInvoiceReview invoice={invoice} className="h-7 w-7" />
                                             {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} className="h-7 px-2 text-[12px]" />}
                                             <InvoicePdfButton invoice={invoice} className="h-7 px-2 text-[12px]" />
                                         </div>

@@ -19,13 +19,14 @@ import type { Invoice, Quote } from '@/lib/types';
  * not three.
  */
 export function DocPreviewButton({
-  invoice, quote, data: suppliedData, className = '', label = 'Preview',
+  invoice, quote, data: suppliedData, className = '', label = 'Preview', iconOnly = false,
 }: {
   invoice?: Invoice;
   quote?: Quote;
   data?: InvoicePdfData;
   className?: string;
   label?: string;
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
@@ -68,11 +69,13 @@ export function DocPreviewButton({
   return (
     <>
       <Button
-        type="button" size="sm" variant="outline" className={className}
+        type="button" size={iconOnly ? 'icon-sm' : 'sm'} variant="outline" className={className}
         onClick={e => { e.stopPropagation(); setOpen(true); }}
-        title={`See the ${isQuote ? 'quote' : 'invoice'} as the customer gets it`}
+        aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? label : `See the ${isQuote ? 'quote' : 'invoice'} as the customer gets it`}
       >
-        <Eye size={13} className="mr-1.5" />{label}
+        <Eye size={13} aria-hidden="true" className={iconOnly ? undefined : 'mr-1.5'} />
+        {!iconOnly && label}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -118,7 +121,7 @@ export function DocPreviewButton({
 
 /** Preview for an invoice row. */
 export const InvoicePreviewButton = ({ invoice, className }: { invoice: Invoice; className?: string }) =>
-  <DocPreviewButton invoice={invoice} className={className} />;
+  <DocPreviewButton invoice={invoice} className={className} label="Preview invoice PDF" iconOnly />;
 
 /** Preview for a quote row. */
 export const QuotePreviewButton = ({ quote, className }: { quote: Quote; className?: string }) =>

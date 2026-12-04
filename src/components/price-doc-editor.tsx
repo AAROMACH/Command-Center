@@ -567,6 +567,11 @@ export function PriceDocEditor({
                   <Input className={inputCls} value={v.title} onChange={e => set('title', e.target.value)}
                     placeholder={invoiceTitle({ jobRefs: v.jobRefs, lineItems: [] }) || 'Warehouse network upgrade'} />
                 </label>
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Notes</span>
+                  <textarea rows={3} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Scope notes or payment instructions…" />
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5"><Label className={labelCls}>Invoice #</Label>
                     {isNewInvoice && !numberUnlocked ? (
@@ -648,11 +653,14 @@ export function PriceDocEditor({
               <>
                 {batchJobIds.map(id => {
                   const job = invoiceJobRef(id);
+                  const headingDetails = [job.location?.trim(), job.date].filter(Boolean).join(' · ');
                   return (
-                    <section key={id} className="space-y-4 rounded-lg border border-border-sub p-3">
-                      <div>
-                        <h3 className="text-sm font-semibold text-text-primary">{job.title}</h3>
-                        <p className="text-xs text-text-muted">{[job.location, job.date].filter(Boolean).join(' · ')}</p>
+                    <section key={id} className="space-y-4 rounded-lg border-2 border-border-main p-4">
+                      <div className="flex items-baseline gap-3 border-b border-border-sub pb-3">
+                        <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{job.title}</h3>
+                        {headingDetails && (
+                          <p className="min-w-0 max-w-[45%] break-words text-right text-xs text-text-muted">{headingDetails}</p>
+                        )}
                       </div>
                       <label className="block space-y-1">
                         <span className={labelCls}>Customer notes</span>
@@ -716,7 +724,7 @@ export function PriceDocEditor({
             </div>
           )}
 
-          {/* Notes + totals */}
+          {/* Terms + totals */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-sub pt-4">
             <div className="space-y-1.5">
               {kind === 'quote' && (
@@ -760,9 +768,13 @@ export function PriceDocEditor({
                   </p>
                 </div>
               )}
-              <Label className={labelCls}>{kind === 'quote' ? 'Terms' : 'Notes'}</Label>
-              <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
-                placeholder={kind === 'quote' ? 'Terms…' : 'Terms, scope notes or payment instructions…'} />
+              {kind === 'quote' && (
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Terms</span>
+                  <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Terms…" />
+                </label>
+              )}
             </div>
             <div className="rounded-lg bg-bg-secondary border border-border-sub p-4 space-y-2 text-[12px]">
               <div className="flex justify-between"><span className="text-text-muted">Labor</span><span className="font-mono">{formatMoney(totals.laborSubtotal)}</span></div>

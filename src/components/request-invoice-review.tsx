@@ -21,8 +21,9 @@ export function RequestInvoiceReview({ invoice, className }: { invoice: Invoice;
       (!isAdmin(user) && !hasPermission('admin.crm.create_invoice') && !hasPermission('admin.crm.send_invoice'))) return null;
   return (
     <span onClick={event => event.stopPropagation()} className="inline-flex">
-      <Button type="button" size="sm" variant="outline" className={className} onClick={() => setOpen(true)}>
-        <MessageSquare size={13} className="mr-1.5 shrink-0" /> Request review
+      <Button type="button" size="icon-sm" variant="outline" className={className}
+        aria-label="Request review" title="Request review" onClick={() => setOpen(true)}>
+        <MessageSquare size={13} aria-hidden="true" />
       </Button>
       {open && <ReviewDialog invoice={invoice} onClose={() => setOpen(false)} />}
     </span>

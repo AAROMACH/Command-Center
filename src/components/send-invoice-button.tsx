@@ -139,7 +139,7 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
   return (
     <span onClick={e => e.stopPropagation()} className="inline-flex">
       <Button size={size} variant={invoice.status === 'draft' ? 'default' : 'outline'} className={className} onClick={e => { e.stopPropagation(); start(); }}>
-        <Send size={13} className="mr-1.5" /> {invoice.status === 'draft' ? 'Send invoice' : 'Resend'}
+        {invoice.status === 'draft' ? 'Send' : 'Resend'}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md" onClick={e => e.stopPropagation()}>

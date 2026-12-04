@@ -10,6 +10,7 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { db } from '@/lib/firebase';
 import { collection, deleteDoc, doc, onSnapshot, writeBatch } from 'firebase/firestore';
 import type { CrmCompany, CrmContact, Lead, Quote } from '@/lib/types';
@@ -66,6 +67,12 @@ export default function AccountsPage() {
   const [backfilling, setBackfilling] = useState(false);
 
   useEffect(() => {
+    const companyId = new URLSearchParams(window.location.search).get('company');
+    if (companyId) {
+      setSelectedId(companyId);
+      setSearch('');
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     const subs = [
       onSharedSnapshot('crmCompanies', s => { setCompanies(s.docs.map(d => ({ ...d.data(), id: d.id } as CrmCompany))); setLoading(false); }, () => setLoading(false)),
       onSharedSnapshot('crmContacts', s => setContacts(s.docs.map(d => ({ ...d.data(), id: d.id } as CrmContact)))),
@@ -194,6 +201,11 @@ export default function AccountsPage() {
         title="Accounts"
         subtitle="Companies, their people, and every deal you've worked with them."
         actions={<>
+          {paths.inSalesPortal && (
+            <Button asChild variant="outline" size="sm" className="h-9 border-border-main">
+              <Link href="/sales/client-finder"><MapPin size={14} /> Client Finder</Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="h-9 border-border-main" onClick={() => router.push(paths.pipeline)}>
             <ArrowLeft size={14} className="mr-1.5" /> Pipeline
           </Button>

@@ -1239,7 +1239,7 @@ export type Lead = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
-  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'other';
+  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'client_finder' | 'other';
   stage: 'new' | 'contacted' | 'qualified' | 'proposal_sent' | 'negotiating' | 'won' | 'lost';
   estimatedValue: number;
   assignedTo: string;

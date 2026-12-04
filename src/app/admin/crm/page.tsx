@@ -8,6 +8,7 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { useState, useEffect, useMemo } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { db } from '@/lib/firebase';
 import { collection, updateDoc, doc, addDoc } from 'firebase/firestore';
 import type { CrmCompany, CrmContact, Lead, LeadActivity, Quote, SiteSurvey } from '@/lib/types';
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
 import {
   Target, Plus, DollarSign, Phone, Mail, User, TrendingUp, CheckCircle2, XCircle,
   ChevronRight, LayoutGrid, List, ArrowUpDown, UserCheck, Building2, Upload, Download,
-  AlertTriangle, Calendar, ListTodo, Trophy, Percent, Clock, Users,
+  AlertTriangle, Calendar, ListTodo, Trophy, Percent, Clock, Users, MapPinned,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -220,7 +221,6 @@ export default function CRMPage() {
   const pathname = usePathname();
   // /sales/my-day is the same screen opened on the My Day tab.
   const [crmTab, setCrmTab] = useState(() => (pathname?.endsWith('/my-day') ? 'myday' : 'pipeline'));
-  useEffect(() => { setCrmTab(pathname?.endsWith('/my-day') ? 'myday' : 'pipeline'); }, [pathname]);
   const [isNewLeadOpen, setIsNewLeadOpen] = useState(false);
   const [editLead, setEditLead] = useState<Lead | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -232,6 +232,10 @@ export default function CRMPage() {
   const salesOwner = salesOwnDocumentsOnly(currentUser) ? currentUser?.id : undefined;
   const canImportLeads = hasPermission(currentUser, 'admin.crm.import_leads');
   const canReviewResearch = hasPermission(currentUser, 'admin.crm.review_research');
+  useEffect(() => {
+    const research = new URLSearchParams(window.location.search).get('tab') === 'research';
+    setCrmTab(research && canReviewResearch ? 'research' : pathname?.endsWith('/my-day') ? 'myday' : 'pipeline');
+  }, [pathname, canReviewResearch]);
   const researchCount = useResearchQueueCount();
   const [viewMode, _setViewModeRaw] = useState<'kanban' | 'list'>(() => { try { return (localStorage.getItem('cc:crm:view') as 'kanban' | 'list') || 'kanban'; } catch { return 'kanban'; } });
   const setViewMode = (v: 'kanban' | 'list') => { _setViewModeRaw(v); try { localStorage.setItem('cc:crm:view', v); } catch {} };
@@ -266,7 +270,7 @@ export default function CRMPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('lead')) setPendingLeadId(params.get('lead'));
     if (params.get('newDealFor')) setPendingLeadId(`company:${params.get('newDealFor')}`);
-    if (params.toString()) window.history.replaceState(null, '', window.location.pathname);
+    if (params.has('lead') || params.has('newDealFor')) window.history.replaceState(null, '', window.location.pathname);
 
     return () => { unsubLeads(); unsubActivities(); unsubCompanies(); unsubContacts(); };
   }, []);
@@ -525,6 +529,11 @@ export default function CRMPage() {
           <Button size="sm" className="h-9" onClick={() => setIsNewLeadOpen(true)}>
             <Plus size={14} className="mr-1.5" /> New lead
           </Button>
+          {paths.inSalesPortal && (
+            <Button asChild variant="outline" size="sm" className="h-9 border-border-main">
+              <Link href="/sales/client-finder"><MapPinned size={14} /> Client Finder</Link>
+            </Button>
+          )}
           <Button variant="outline" size="sm" className="h-9 border-border-main" onClick={exportCsv}>
             <Download size={14} className="mr-1.5" /> Export CSV
           </Button>

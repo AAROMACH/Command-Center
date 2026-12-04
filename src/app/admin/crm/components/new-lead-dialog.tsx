@@ -37,6 +37,7 @@ type Props = {
   contacts?: CrmContact[];
   /** Prefill company for "New deal" from an account. */
   presetCompany?: CrmCompany | null;
+  prefill?: Pick<Form, 'companyName' | 'industry' | 'website' | 'address' | 'contactPhone' | 'source' | 'notes'>;
 };
 
 type Form = {
@@ -68,7 +69,7 @@ function fromLead(l: Lead): Form {
 const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
 const inputCls = 'h-9 text-xs bg-bg-tertiary border-border-main';
 
-export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, lead, leads = [], companies = [], contacts = [], presetCompany, onDeleted }: Props) {
+export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, lead, leads = [], companies = [], contacts = [], presetCompany, prefill, onDeleted }: Props) {
   const { toast } = useToast();
   const editing = !!lead;
   const [form, setForm] = useState<Form>(EMPTY);
@@ -86,8 +87,8 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
         address: presetCompany.address || '', contactName: primary?.name || '', contactTitle: primary?.title || '',
         contactEmail: primary?.email || '', contactPhone: primary?.phone || '', source: 'existing_client',
       });
-    } else setForm(EMPTY);
-  }, [open, lead?.id, presetCompany?.id]);
+    } else setForm(prefill ? { ...EMPTY, ...prefill } : EMPTY);
+  }, [open, lead?.id, presetCompany?.id, prefill]);
 
   const matchedCompany = useMemo(() => findCompany(companies, form.companyName), [companies, form.companyName]);
   const companyContacts = useMemo(

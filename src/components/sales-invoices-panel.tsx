@@ -67,7 +67,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   const toolbar = canCreate && (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" className="h-9" onClick={() => setEditing('new')}><Plus size={14} className="mr-1.5" /> New invoice</Button>
-      <Button size="sm" variant="outline" className="h-9" onClick={() => setBillOpen(true)}><Receipt size={14} className="mr-1.5" /> Bill completed jobs</Button>
+      <Button size="sm" variant="outline" className="h-9" onClick={() => setBillOpen(true)}><Receipt size={14} className="mr-1.5" /> Batch invoice</Button>
     </div>
   );
   const dialogs = canCreate && (
@@ -86,7 +86,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   if (!rows.length) return (
     <div className="space-y-3">
       {toolbar}
-      <EmptyState icon={FileText} title="No open invoices" description={canCreate ? 'Create one, or bill completed jobs.' : 'Invoices the office approves show up here to send.'} />
+      <EmptyState icon={FileText} title="No open invoices" description={canCreate ? 'Create a single invoice or a batch invoice.' : 'Invoices the office approves show up here to send.'} />
       {dialogs}
     </div>
   );

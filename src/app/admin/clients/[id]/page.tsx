@@ -692,7 +692,7 @@ export default function ClientWorkspacePage() {
                             <Button size="sm" className="order-last ml-auto h-8 bg-brand-red text-[10px] font-bold text-white hover:bg-brand-red/90"
                                 onClick={() => setBillOpen(true)}>
                                 <FileText size={11} className="mr-1.5" />
-                                Invoice {awaitingInvoice.length} job{awaitingInvoice.length === 1 ? '' : 's'}
+                                Batch invoice ({awaitingInvoice.length})
                             </Button>
                         )}
                         {[

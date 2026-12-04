@@ -158,7 +158,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         <CardDescription>Create and track every client invoice.</CardDescription>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" className="h-9 px-4" onClick={() => setBillJobsOpen(true)} title="One invoice for a client's completed jobs in a week or month">Bill completed jobs</Button>
+                        <Button variant="outline" className="h-9 px-4" onClick={() => setBillJobsOpen(true)} title="One invoice for a client's completed jobs in a week or month">Batch invoice</Button>
                         {!hideNewButton && <Button onClick={() => { setSelectedInvoice(null); setIsEditorOpen(true); }} className="h-9 px-4"><Plus size={14} className="mr-2"/>New invoice</Button>}
                     </div>
                 </CardHeader>

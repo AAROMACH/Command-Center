@@ -4,10 +4,10 @@ import { createDocId } from './generateId';
 import { docNumber, newInvoiceNumber } from './doc-number';
 import { ID_PREFIXES } from './constants';
 import type { Invoice } from './types';
-import { toInvoiceLines, type PriceLine } from './price-lines';
+import { toInvoiceLines } from './price-lines';
 import type { PriceDocResult, PriceDocValues } from '@/components/price-doc-editor';
 import { fromInvoiceLines } from './price-lines';
-import { jobIdsFromLines, orderLinesByJob } from './job-invoicing';
+import { invoiceLineJobId, jobIdsFromLines, orderLinesByJob } from './job-invoicing';
 
 /** Editor values for an existing invoice. */
 export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
@@ -23,6 +23,7 @@ export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
     relatedId: inv.projectId || inv.workOrderId || '',
     // Carried so editing a batch keeps its jobs and the titles the PDF needs.
     ...(inv.workOrderIds?.length ? { relatedIds: inv.workOrderIds } : {}),
+    ...(inv.batch ? { batch: true } : {}),
     ...(inv.jobRefs?.length ? { jobRefs: inv.jobRefs } : {}),
     status: inv.status,
     terms: inv.notes || '',
@@ -56,10 +57,12 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     paymentTerms: r.paymentTerms || existing?.paymentTerms || null,
     // Snapshot: a job retitled later must not change an invoice already sent.
     ...(r.jobRefs?.length ? { jobRefs: r.jobRefs } : {}),
+    ...(r.batch || (r.relatedIds?.length || 0) > 1 ? { batch: true } : {}),
     status: r.status,
-    // Saved in reading order: each job's labor, then the materials used on
-    // it. The PDF and the client portal both render lineItems as given.
-    lineItems: toInvoiceLines(orderLinesByJob(r.lines as PriceLine[], r.relatedIds || [])),
+    // Save job links and keep each job's labor ahead of its materials.
+    lineItems: toInvoiceLines(orderLinesByJob(
+      r.lines.map(line => ({ ...line, jobId: invoiceLineJobId(line) })), r.relatedIds || [],
+    )),
     notes: r.terms,
     subtotal: r.totals.subtotal,
     discountAmount: r.totals.discountAmount,
@@ -76,9 +79,9 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
   // The lines are the truth about which jobs this invoice bills. Removing a
   // job's line detaches that job: it reappears as uninvoiced and can be
   // billed again, which previously required editing the database by hand.
-  const billed = jobIdsFromLines(r.lines as { id: string }[]);
+  const billed = jobIdsFromLines(r.lines);
   const hadJobLinks = !!(invoice.workOrderIds?.length || invoice.workOrderId || extra.workOrderIds?.length);
-  if (hadJobLinks) {
+  if (hadJobLinks && (existing?.workOrderIds?.length || extra.workOrderIds?.length || billed.length)) {
     invoice.workOrderIds = billed;
     invoice.workOrderId = billed.length === 1 ? billed[0] : undefined;
     invoice.jobRefs = (invoice.jobRefs || []).filter(ref => billed.includes(ref.id));

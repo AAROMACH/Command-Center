@@ -68,9 +68,11 @@ test('invoices saved before titles existed still read sensibly', () => {
 
 test('the PDF puts each job’s notes, labor and materials together', async () => {
   const pdf = await buildInvoicePdf(invoicePdfData(inv({
+    title: 'December service',
+    notes: 'Shared invoice notes.',
     workOrderIds: ['a', 'b'],
     jobRefs: [
-      { id: 'a', title: 'North site refresh', location: 'North location', notes: 'Replaced wiring at the north site.' },
+      { id: 'a', title: 'North site refresh', location: 'North location', date: '2026-11-19', notes: 'Replaced wiring at the north site.' },
       { id: 'b', title: 'South site refresh', location: 'South location', notes: 'Tested devices at the south site.' },
     ],
     lineItems: [
@@ -83,8 +85,9 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
   })));
   const content = pdf.output();
   const readingOrder = [
-    'North site refresh', 'Replaced wiring at the north site.', 'North location', 'LABOR', 'North work', 'MATERIALS', 'North cable',
-    'South site refresh', 'Tested devices at the south site.', 'South location', 'South work', 'South devices',
+    'December service', 'Shared invoice notes.',
+    'North site refresh', 'North location · November 19, 2026', 'Replaced wiring at the north site.', 'LABOR', 'North work', 'MATERIALS', 'North cable',
+    'South site refresh', 'South location', 'Tested devices at the south site.', 'South work', 'South devices',
     'Invoice-wide charges', 'Shared travel',
   ];
   let position = 0;
@@ -110,12 +113,27 @@ test('a single-job invoice follows the quote layout with payment terms and no si
   const notes = content.indexOf('(Ran and tested new cabling.)');
   const labor = content.indexOf('(Installation labor)');
   const terms = content.indexOf('(PAYMENT TERMS)');
-  assert.ok(invoiceHeading >= 0 && invoiceHeading < title && title < notes && notes < labor && labor < terms);
+  assert.ok(invoiceHeading >= 0 && invoiceHeading < notes && notes < title && title < labor && labor < terms);
   assert.match(content, /Net 30/);
   assert.match(content, /invoice email for the online payment link/);
   assert.doesNotMatch(content, /Signature|ACCEPTANCE|Invoice-wide charges/);
   const settled = (await buildInvoicePdf(invoicePdfData({ ...input, status: 'paid' }))).output();
   assert.doesNotMatch(settled, /online payment link/);
+});
+
+test('a shared invoice and job title appears once, with both notes underneath', async () => {
+  const content = (await buildInvoicePdf(invoicePdfData(inv({
+    workOrderId: 'a',
+    jobRefs: [{ id: 'a', title: 'Cabling', notes: 'Job detail.' }],
+    notes: 'Invoice detail.',
+    lineItems: [{ id: 'labor', category: 'labor', description: 'Installation labor', quantity: 1, unitPrice: 100 }],
+  })))).output();
+  const title = content.indexOf('(Cabling)');
+  const invoiceNotes = content.indexOf('(Invoice detail.)');
+  const jobNotes = content.indexOf('(Job detail.)');
+  assert.ok(title >= 0 && title < invoiceNotes && invoiceNotes < jobNotes && jobNotes < content.indexOf('(Installation labor)'));
+  assert.equal(content.lastIndexOf('(Cabling)'), title);
+  assert.equal(content.lastIndexOf('(Invoice detail.)'), invoiceNotes);
 });
 
 test('a project invoice still says project', () => {

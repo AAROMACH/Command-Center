@@ -47,7 +47,7 @@ export function weekOfForScheduleDate(scheduleDate: string | undefined | null): 
 export const reportingWeekOf = () => weekOfForScheduleDate(businessToday());
 
 /** 'MM-dd-yyyy' (or 'yyyy-MM-dd') → comparable day number, NaN when invalid. */
-function weekKeyValue(weekOf: string): number {
+export function weekKeyValue(weekOf: string): number {
   const p = (weekOf || '').split(/[-/]/).map(Number);
   if (p.length !== 3 || p.some(n => !n)) return NaN;
   const [y, m, d] = String(p[0]).length === 4 ? [p[0], p[1], p[2]] : [p[2], p[0], p[1]];
@@ -87,6 +87,20 @@ export const isLockedLog = (log: Pick<WeeklyLog, 'status'> & { paid?: boolean; a
   const status = log.status as string;
   return status === 'Approved' || status === 'Paid' || log.paid === true || log.archived === true;
 };
+
+/** The log kept when more than one exists for the same person and week. */
+export function pickPrimaryLog(group: WeeklyLog[]): WeeklyLog {
+  const statusRank: Record<string, number> = { Approved: 3, Rejected: 3, Submitted: 2, Draft: 1 };
+  return [...group].sort((a, b) =>
+    (statusRank[b.status] || 0) - (statusRank[a.status] || 0) || (b.items?.length || 0) - (a.items?.length || 0),
+  )[0];
+}
+
+/** A paid log keeps the Staff bank amount if the week has follow-up logs. */
+export function pickStaffBankLog(group: WeeklyLog[]): WeeklyLog {
+  const paid = group.filter(log => log.paid || logDisplayStatus(log) === 'Paid');
+  return pickPrimaryLog(paid.length ? paid : group);
+}
 
 /** Work-order ids a set of logs already accounts for: filed items, plus
  *  missing-job reports (pending or settled through payroll, so they must not

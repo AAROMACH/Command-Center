@@ -2,9 +2,11 @@
 import { NotificationService } from '@/lib/notification-service';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
+import { ConversationSortSelect, ConversationUnread, InactiveContactIcon, MessageContactIcon } from '@/components/conversation-list-controls';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
+import { conversationActivity, isInactiveContact, messageContactKind, orderConversations, type ConversationSort } from '@/lib/conversation-list';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { conversationFromLink } from '@/lib/message-link';
 import { db, auth } from '@/lib/firebase';
@@ -18,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { MessageSquare, Send, User, Briefcase, Paperclip, X, Radio, ArrowLeft } from 'lucide-react';
+import { MessageSquare, Send, Briefcase, Paperclip, X, Radio, ArrowLeft } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -45,7 +47,7 @@ export default function TechMessagingPage() {
   const [activeTab, setActiveTab] = useState<Tab>('Messages');
   const [currentUser, setCurrentUser] = useState<Technician | null>(null);
   // Contacts and sender names from the public directory.
-  const technicians = useDirectory();
+  const technicians = useDirectory(true);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [selectedContactId, setSelectedContactId] = useState<string>('admin');
   // On phones the DM list and thread are shown one at a time; this tracks
@@ -67,6 +69,7 @@ export default function TechMessagingPage() {
   const [projectBody, setProjectBody] = useState('');
 
   const [contactFilter, setContactFilter] = useState<'all' | 'admins' | 'techs' | 'clients'>('all');
+  const [conversationSort, setConversationSort] = useState<ConversationSort>('latest');
   const [broadcasts, setBroadcasts] = useState<AdminMessage[]>([]);
   const [dmImageUrl, setDmImageUrl] = useState<string | null>(null);
   const [projectImageUrl, setProjectImageUrl] = useState<string | null>(null);
@@ -130,6 +133,8 @@ export default function TechMessagingPage() {
   }, [messages, selectedProjectId, activeTab]);
 
   const myId = currentUser?.id || '';
+  const activity = useMemo(() => conversationActivity(messages, myId), [messages, myId]);
+  const contactsById = useMemo(() => new Map(technicians.map(contact => [contact.id, contact])), [technicians]);
 
   const markDMsRead = async (contactId: string) => {
     if (!myId) return;
@@ -153,16 +158,18 @@ export default function TechMessagingPage() {
   };
 
   // Projects this tech is assigned to, grouped by status
-  const myActiveProjects = allProjects.filter(p => p.status === 'active' && myId && p.assignedTechnicianIds?.includes(myId));
-  const myOnHoldProjects = allProjects.filter(p => p.status === 'on-hold' && myId && p.assignedTechnicianIds?.includes(myId));
-  const myCompletedProjects = allProjects.filter(p => p.status === 'completed' && myId && p.assignedTechnicianIds?.includes(myId));
+  const myProjects = orderConversations(allProjects.filter(p => myId && p.assignedTechnicianIds?.includes(myId)),
+    activity.projects, conversationSort, project => project.id, project => project.name || '');
+  const myActiveProjects = myProjects.filter(p => p.status === 'active');
+  const myOnHoldProjects = myProjects.filter(p => p.status === 'on-hold');
+  const myCompletedProjects = myProjects.filter(p => p.status === 'completed');
 
   const selectedProject = allProjects.find(p => p.id === selectedProjectId);
 
   const blockedIds = new Set(currentUser?.messagingBlockedClientIds || []);
   const allowedRoles = currentUser?.messagingAllowedRoles || 'all';
 
-  const isActiveUser = (u: Technician) => (u as any).status !== 'inactive' && (u as any).approvalStatus !== 'pending' && (u as any).approvalStatus !== 'denied';
+  const isActiveUser = (u: Technician) => !isInactiveContact(u) && u.approvalStatus !== 'pending' && u.approvalStatus !== 'denied';
 
   // Whether the tech's messaging permission allows contacting this user/role.
   const permissionAllows = (u?: Technician, isAdminChannel = false): boolean => {
@@ -191,27 +198,23 @@ export default function TechMessagingPage() {
     });
     // Keep any existing conversation partners visible (e.g. legacy threads),
     // still subject to blocklist.
-    messages.forEach(m => {
-      if (m.projectId) return;
-      const partner = m.senderId === myId ? m.receiverId : m.receiverId === myId ? m.senderId : '';
-      if (partner && partner !== myId && !blockedIds.has(partner)) {
-        const u = technicians.find(t => t.id === partner);
-        if (partner === 'admin' ? permissionAllows(undefined, true) : (u && permissionAllows(u))) ids.add(partner);
-      }
-    });
+    for (const partner of activity.contacts.keys()) {
+      if (blockedIds.has(partner)) continue;
+      const u = contactsById.get(partner);
+      if (partner === 'admin' ? permissionAllows(undefined, true) : (u && permissionAllows(u))) ids.add(partner);
+    }
     return Array.from(ids);
   })();
 
-  // Apply the active tab (all/admins/techs/clients) on top of the allowed set.
-  const visiblePartners = recipientIds.filter(id => {
+  const getContactLabel = (id: string) => id === 'admin' ? 'Admin' : contactsById.get(id)?.name || id;
+  const visiblePartners = orderConversations(recipientIds.filter(id => {
     if (id === 'admin') return contactFilter === 'all' || contactFilter === 'admins';
-    const user = technicians.find(t => t.id === id);
-    if (!user) return contactFilter === 'all';
-    if (contactFilter === 'admins') return isAdminRole(user);
-    if (contactFilter === 'techs') return isTechRole(user);
-    if (contactFilter === 'clients') return isClientRole(user);
+    const kind = messageContactKind(contactsById.get(id));
+    if (contactFilter === 'admins') return kind === 'staff';
+    if (contactFilter === 'techs') return kind === 'technician';
+    if (contactFilter === 'clients') return kind === 'client';
     return true;
-  });
+  }), activity.contacts, conversationSort, id => id, getContactLabel);
 
   const thread = messages
     .filter(m => !m.projectId &&
@@ -223,18 +226,8 @@ export default function TechMessagingPage() {
     .filter(m => m.projectId === selectedProjectId)
     .sort((a, b) => (a.timestamp || a.createdAt || '').localeCompare(b.timestamp || b.createdAt || ''));
 
-  const getContactLabel = (id: string) => {
-    if (id === 'admin') return 'Admin';
-    return technicians.find(t => t.id === id)?.name || id;
-  };
-
-  const getLastProjectMessage = (projectId: string) =>
-    messages
-      .filter(m => m.projectId === projectId)
-      .sort((a, b) => (b.timestamp || b.createdAt || '').localeCompare(a.timestamp || a.createdAt || ''))[0];
-
-  const getProjectUnread = (projectId: string) =>
-    messages.filter(m => m.projectId === projectId && !m.read && m.senderId !== myId).length;
+  const getLastProjectMessage = (projectId: string) => activity.projects.get(projectId)?.latest;
+  const getProjectUnread = (projectId: string) => activity.projects.get(projectId)?.unread ?? 0;
 
   const handleImageUpload = async (
     file: File,
@@ -367,11 +360,12 @@ export default function TechMessagingPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All</SelectItem>
-                  <SelectItem value="admins">Admins</SelectItem>
-                  <SelectItem value="techs">Techs</SelectItem>
+                  <SelectItem value="admins">Staff</SelectItem>
+                  <SelectItem value="techs">Technicians</SelectItem>
                   <SelectItem value="clients">Clients</SelectItem>
                 </SelectContent>
               </Select>
+              <ConversationSortSelect value={conversationSort} onChange={setConversationSort} />
             </div>
             <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
             {visiblePartners.map(id => (
@@ -385,10 +379,17 @@ export default function TechMessagingPage() {
                     : 'text-text-muted hover:bg-bg-tertiary hover:text-text-primary'
                 )}
               >
-                <User size={12} className="shrink-0" />
-                <span className="text-[13px] font-medium truncate">{getContactLabel(id)}</span>
+                <MessageContactIcon contact={contactsById.get(id)} staffChannel={id === 'admin'} />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{getContactLabel(id)}</span>
+                <InactiveContactIcon contact={contactsById.get(id)} />
+                <ConversationUnread count={activity.contacts.get(id)?.unread ?? 0} />
               </button>
             ))}
+            {visiblePartners.length === 0 && (
+              <p className="px-2 py-6 text-center text-[12px] text-text-muted">
+                {conversationSort === 'unread' ? 'No unread conversations match.' : 'No contacts match.'}
+              </p>
+            )}
             </div>
           </div>
 
@@ -398,8 +399,9 @@ export default function TechMessagingPage() {
               <button onClick={() => setDmMobilePane('list')} aria-label="Back to conversations" className="md:hidden -ml-2 flex h-10 w-10 items-center justify-center text-text-muted hover:text-text-primary shrink-0">
                 <ArrowLeft size={16} />
               </button>
-              <MessageSquare size={12} className="text-brand-red" />
+              <MessageContactIcon contact={contactsById.get(selectedContactId)} staffChannel={selectedContactId === 'admin'} />
               <span className="text-[14px] font-semibold text-text-primary truncate">{getContactLabel(selectedContactId)}</span>
+              <InactiveContactIcon contact={contactsById.get(selectedContactId)} />
             </div>
 
             <ScrollArea className="flex-1 p-4">
@@ -471,15 +473,18 @@ export default function TechMessagingPage() {
         <div className="flex gap-4 h-[calc(100vh-220px)] min-h-[500px]">
           {/* Project list */}
           <div className={cn("w-full md:w-[220px] md:shrink-0 border border-border-main rounded-xl shadow-sm overflow-hidden bg-bg-secondary flex-col", selectedProjectId ? "hidden md:flex" : "flex")}>
-            <div className="px-3 py-2.5 border-b border-border-sub">
+            <div className="space-y-2 px-3 py-2.5 border-b border-border-sub">
               <p className="section-label flex items-center gap-2">
                 <Briefcase size={12} /> My projects
               </p>
+              <ConversationSortSelect value={conversationSort} onChange={setConversationSort} />
             </div>
             <ScrollArea className="flex-1">
               <div className="p-1.5">
                 {myActiveProjects.length === 0 && myOnHoldProjects.length === 0 && myCompletedProjects.length === 0 ? (
-                  <p className="text-[12px] text-text-muted text-center py-6">You're not on any projects yet</p>
+                  <p className="text-[12px] text-text-muted text-center py-6">
+                    {conversationSort === 'unread' ? 'No unread project conversations.' : 'You’re not on any projects yet.'}
+                  </p>
                 ) : (
                   <>
                     {myActiveProjects.length > 0 && (
@@ -522,10 +527,17 @@ export default function TechMessagingPage() {
                     ) : (
                       projectThread.map(msg => {
                         const isMe = msg.senderId === myId;
-                        const senderName = msg.senderName || technicians.find(t => t.id === msg.senderId)?.name || 'Admin';
+                        const sender = contactsById.get(msg.senderId);
+                        const senderName = msg.senderName || sender?.name || 'Admin';
                         return (
                           <div key={msg.id} className={cn('flex flex-col', isMe ? 'items-end' : 'items-start')}>
-                            {!isMe && <p className="text-[10px] font-bold text-text-muted mb-0.5 ml-1">{senderName}</p>}
+                            {!isMe && (
+                              <div className="mb-1 ml-1 flex items-center gap-1.5">
+                                <MessageContactIcon contact={sender} staffChannel={msg.senderId === 'admin'} className="size-5" />
+                                <span className="text-[11px] font-semibold text-text-muted">{senderName}</span>
+                                <InactiveContactIcon contact={sender} />
+                              </div>
+                            )}
                             <div className={cn(
                               'max-w-[70%] px-3 py-2 rounded-xl',
                               isMe ? 'bg-brand-red text-white rounded-tr-sm' : 'bg-bg-tertiary border border-border-sub text-text-primary rounded-tl-sm'

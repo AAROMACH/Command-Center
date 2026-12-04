@@ -3,9 +3,11 @@ import { NotificationService } from '@/lib/notification-service';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
 import { EmptyState } from '@/components/empty-state';
+import { ConversationSortSelect, ConversationUnread, InactiveContactIcon, MessageContactIcon } from '@/components/conversation-list-controls';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
+import { conversationActivity, messageContactKind, orderConversations, type ConversationSort } from '@/lib/conversation-list';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { conversationFromLink } from '@/lib/message-link';
 import { invoiceReviewHref } from '@/lib/invoice-review';
@@ -85,6 +87,7 @@ export default function AdminMessagingPage() {
   });
   const [contactFilter, setContactFilter] = useState<'all' | 'admins' | 'techs' | 'clients'>('all');
   const [contactSearch, setContactSearch] = useState('');
+  const [conversationSort, setConversationSort] = useState<ConversationSort>('latest');
   const [dmImageUrl, setDmImageUrl] = useState<string | null>(null);
   const [projectImageUrl, setProjectImageUrl] = useState<string | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
@@ -140,18 +143,16 @@ export default function AdminMessagingPage() {
     return () => { unsubTechs(); unsubDMs(); unsubProjects(); };
   }, []);
 
-  const activeProjects = allProjects.filter(p => p.status === 'active');
-  const onHoldProjects = allProjects.filter(p => p.status === 'on-hold');
-  const completedProjects = allProjects.filter(p => p.status === 'completed');
+  const myId = currentUser?.id || '';
+  const activity = useMemo(() => conversationActivity(directMessages, myId), [directMessages, myId]);
+  const visibleProjects = orderConversations(allProjects, activity.projects, conversationSort, p => p.id, p => p.name || '');
+  const activeProjects = visibleProjects.filter(p => p.status === 'active');
+  const onHoldProjects = visibleProjects.filter(p => p.status === 'on-hold');
+  const completedProjects = visibleProjects.filter(p => p.status === 'completed');
   const selectedProject = allProjects.find(p => p.id === selectedProjectId);
 
-  const getLastProjectMessage = (projectId: string) =>
-    directMessages
-      .filter(m => m.projectId === projectId)
-      .sort((a, b) => (b.timestamp || b.createdAt || '').localeCompare(a.timestamp || a.createdAt || ''))[0];
-
-  const getProjectUnread = (projectId: string) =>
-    directMessages.filter(m => m.projectId === projectId && !m.read && m.senderId !== currentUser?.id).length;
+  const getLastProjectMessage = (projectId: string) => activity.projects.get(projectId)?.latest;
+  const getProjectUnread = (projectId: string) => activity.projects.get(projectId)?.unread ?? 0;
 
   const markDMsRead = useCallback(async (contactId: string) => {
     const myId = auth.currentUser?.uid || currentUser?.id;
@@ -342,10 +343,16 @@ export default function AdminMessagingPage() {
     if (blockedClientIds.includes(t.id)) return false;
     return true;
   });
-  // Contact search (name, company, email) — narrows both groups.
   const contactQuery = contactSearch.trim().toLowerCase();
-  const matchesContact = (t: Technician) => !contactQuery ||
-    [t.name, t.clientCompany, t.email].some(v => (v || '').toLowerCase().includes(contactQuery));
+  const contacts = [...adminTechs, ...clientContacts];
+  const selectedContact = contacts.find(contact => contact.id === selectedUserId);
+  const visibleContacts = orderConversations(contacts.filter(contact => {
+    const kind = messageContactKind(contact);
+    const matchesRole = contactFilter === 'all' || (contactFilter === 'admins' && kind === 'staff') ||
+      (contactFilter === 'techs' && kind === 'technician') || (contactFilter === 'clients' && kind === 'client');
+    return matchesRole && (!contactQuery || [contact.name, contact.clientCompany, contact.email]
+      .some(value => (value || '').toLowerCase().includes(contactQuery)));
+  }), activity.contacts, conversationSort, contact => contact.id, contact => contact.name || '');
 
   return (
     <div className="space-y-5">
@@ -452,83 +459,35 @@ export default function AdminMessagingPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All contacts</SelectItem>
-                  <SelectItem value="admins">Admins</SelectItem>
-                  <SelectItem value="techs">Techs</SelectItem>
+                  <SelectItem value="admins">Staff</SelectItem>
+                  <SelectItem value="techs">Technicians</SelectItem>
                   <SelectItem value="clients">Clients</SelectItem>
                 </SelectContent>
               </Select>
               <SearchField className="mt-2" placeholder="Search contacts…" value={contactSearch} onChange={setContactSearch} />
+              <div className="mt-2"><ConversationSortSelect value={conversationSort} onChange={setConversationSort} /></div>
             </div>
             <ScrollArea className="flex-1">
-              <div className="p-1.5">
-                {/* Team group */}
-                {(contactFilter === 'all' || contactFilter === 'admins' || contactFilter === 'techs') && (
-                <div className="px-2 py-1.5">
-                  <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Team</p>
-                </div>
-                )}
-                <div className="space-y-0.5 mb-2">
-                  {adminTechs.filter(t => {
-                    if (contactFilter === 'admins') return t.roles?.includes('super_admin') || t.roles?.includes('dispatch_admin');
-                    if (contactFilter === 'techs') return t.roles?.includes('field_technician') || t.roles?.includes('project_lead') || t.roles?.includes('project_manager');
-                    if (contactFilter === 'clients') return false;
-                    return true;
-                  }).filter(matchesContact).map(t => {
-                    const hasUnread = directMessages.some(m => m.senderId === t.id && m.receiverId === currentUser?.id && !m.read);
-                    return (
-                      <button
-                        key={t.id}
-                        onClick={() => { setSelectedUserId(t.id); markDMsRead(t.id); }}
-                        className={cn(
-                          'w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center gap-2.5',
-                          selectedUserId === t.id
-                            ? 'bg-brand-red/10 text-brand-red'
-                            : 'hover:bg-bg-tertiary text-text-muted hover:text-text-primary'
-                        )}
-                      >
-                        <div className="w-6 h-6 rounded-full bg-bg-tertiary border border-border-sub flex items-center justify-center shrink-0">
-                          <span className="text-[10px] font-bold">{(t.name || 'T').charAt(0)}</span>
-                        </div>
-                        <span className="text-[13px] font-medium truncate flex-1">{t.name}</span>
-                        {hasUnread && <div className="w-2 h-2 rounded-full bg-brand-red shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-                {contactQuery && ![...adminTechs, ...clientContacts].some(matchesContact) && (
-                  <p className="px-3 py-6 text-center text-[12px] text-text-muted">No contacts match “{contactSearch}”.</p>
-                )}
-                {/* Clients group */}
-                {clientContacts.filter(matchesContact).length > 0 && (contactFilter === 'all' || contactFilter === 'clients') && (
-                  <>
-                    <div className="h-px bg-border-sub mx-2 mb-2" />
-                    <div className="px-2 py-1.5">
-                      <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Clients</p>
-                    </div>
-                    <div className="space-y-0.5">
-                      {clientContacts.filter(matchesContact).map(t => {
-                        const hasUnread = directMessages.some(m => m.senderId === t.id && m.receiverId === currentUser?.id && !m.read);
-                        return (
-                          <button
-                            key={t.id}
-                            onClick={() => { setSelectedUserId(t.id); markDMsRead(t.id); }}
-                            className={cn(
-                              'w-full text-left px-3 py-2.5 rounded-lg transition-colors flex items-center gap-2.5',
-                              selectedUserId === t.id
-                                ? 'bg-brand-red/10 text-brand-red'
-                                : 'hover:bg-bg-tertiary text-text-muted hover:text-text-primary'
-                            )}
-                          >
-                            <div className="w-6 h-6 rounded-full bg-bg-tertiary border border-border-sub flex items-center justify-center shrink-0">
-                              <span className="text-[10px] font-bold">{(t.name || 'C').charAt(0)}</span>
-                            </div>
-                            <span className="text-[13px] font-medium truncate flex-1">{t.name}</span>
-                            {hasUnread && <div className="w-2 h-2 rounded-full bg-brand-red shrink-0" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
+              <div className="space-y-0.5 p-1.5">
+                {visibleContacts.map(contact => (
+                  <button
+                    key={contact.id}
+                    type="button"
+                    onClick={() => { setSelectedUserId(contact.id); void markDMsRead(contact.id); }}
+                    aria-pressed={selectedUserId === contact.id}
+                    className={cn('flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors',
+                      selectedUserId === contact.id ? 'bg-brand-red/10 text-brand-red' : 'text-text-primary hover:bg-bg-tertiary')}
+                  >
+                    <MessageContactIcon contact={contact} />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{contact.name}</span>
+                    <InactiveContactIcon contact={contact} />
+                    <ConversationUnread count={activity.contacts.get(contact.id)?.unread ?? 0} />
+                  </button>
+                ))}
+                {visibleContacts.length === 0 && (
+                  <p className="px-3 py-6 text-center text-[12px] text-text-muted">
+                    {conversationSort === 'unread' ? 'No unread conversations match.' : 'No contacts match.'}
+                  </p>
                 )}
               </div>
             </ScrollArea>
@@ -549,9 +508,9 @@ export default function AdminMessagingPage() {
                   <button onClick={() => setSelectedUserId(null)} className="md:hidden text-text-muted hover:text-text-primary shrink-0">
                     <ArrowLeft size={16} />
                   </button>
-                  <p className="text-[12px] font-bold text-text-primary truncate">
-                    {[...adminTechs, ...clientContacts].find(t => t.id === selectedUserId)?.name || 'Unknown'}
-                  </p>
+                  <MessageContactIcon contact={selectedContact} />
+                  <p className="text-[12px] font-bold text-text-primary truncate">{selectedContact?.name || 'Unknown'}</p>
+                  <InactiveContactIcon contact={selectedContact} />
                 </div>
                 <ScrollArea className="flex-1 p-4">
                   <div className="space-y-3">
@@ -622,15 +581,16 @@ export default function AdminMessagingPage() {
         <div className="flex gap-4 h-[calc(100vh-280px)] min-h-[400px]">
           {/* Project List */}
           <div className={cn("w-full md:w-64 md:shrink-0 border border-border-sub rounded-xl overflow-hidden bg-bg-secondary flex-col", selectedProjectId ? "hidden md:flex" : "flex")}>
-            <div className="px-3 py-2.5 border-b border-border-sub">
+            <div className="space-y-2 px-3 py-2.5 border-b border-border-sub">
               <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider flex items-center gap-2">
                 <Briefcase size={10} /> Projects
               </p>
+              <ConversationSortSelect value={conversationSort} onChange={setConversationSort} />
             </div>
             <ScrollArea className="flex-1">
               <div className="p-1.5">
-                {allProjects.length === 0 ? (
-                  <p className="text-[10px] text-text-muted text-center py-6 uppercase tracking-wider">No projects yet</p>
+                {visibleProjects.length === 0 ? (
+                  <p className="text-[12px] text-text-muted text-center py-6">{conversationSort === 'unread' ? 'No unread project conversations.' : 'No projects yet.'}</p>
                 ) : (
                   <>
                     {activeProjects.length > 0 && (
@@ -727,10 +687,17 @@ export default function AdminMessagingPage() {
                     ) : (
                       projectMessages.map(m => {
                         const isMine = m.senderId === currentUser?.id;
-                        const senderName = m.senderName || technicians.find(t => t.id === m.senderId)?.name || 'Unknown';
+                        const sender = technicians.find(t => t.id === m.senderId);
+                        const senderName = m.senderName || sender?.name || 'Unknown';
                         return (
                           <div key={m.id} className={cn('flex flex-col', isMine ? 'items-end' : 'items-start')}>
-                            {!isMine && <p className="text-[10px] font-bold text-text-muted mb-0.5 ml-1">{senderName}</p>}
+                            {!isMine && (
+                              <div className="mb-1 ml-1 flex items-center gap-1.5">
+                                <MessageContactIcon contact={sender} staffChannel={m.senderId === 'admin'} className="size-5" />
+                                <span className="text-[11px] font-semibold text-text-muted">{senderName}</span>
+                                <InactiveContactIcon contact={sender} />
+                              </div>
+                            )}
                             <div className={cn('max-w-[70%] rounded-xl px-3 py-2.5 text-[11px] leading-relaxed',
                               isMine ? 'bg-brand-red/10 border border-brand-red/20 text-text-primary' : 'bg-bg-tertiary border border-border-sub text-text-secondary'
                             )}>

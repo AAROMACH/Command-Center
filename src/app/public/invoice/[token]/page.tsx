@@ -37,11 +37,12 @@ export default function PublicInvoicePage() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       <div className="rounded-2xl border border-border-main bg-bg-secondary p-5 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+          <div className="min-w-0 flex-1 basis-48">
             <p className="text-[12px] font-bold uppercase tracking-wider text-brand-red">Aaromach</p>
             <h1 className="text-2xl font-bold text-text-primary">{inv.title || `Invoice ${inv.invoiceNumber}`}</h1>
             {inv.title && <p className="text-[13px] text-text-muted">Invoice {inv.invoiceNumber}</p>}
             <p className="text-[13px] text-text-muted">{inv.clientName}</p>
+            {inv.notes.trim() && <p className="mt-2 whitespace-pre-wrap break-words text-[12px] text-text-muted">{inv.notes.trim()}</p>}
             <InvoicePdfButton className="mt-2" label="Download PDF" data={{
               invoiceNumber: inv.invoiceNumber, clientName: inv.clientName, issueDate: inv.issueDate, dueDate: inv.dueDate, status: inv.status,
               title: inv.title, reference: inv.reference, jobs: inv.jobs, paymentTerms: inv.paymentTerms,
@@ -85,7 +86,6 @@ export default function PublicInvoicePage() {
             </a>
           )}
         </div>
-        {inv.notes && <p className="whitespace-pre-wrap text-[12px] text-text-muted">{inv.notes}</p>}
       </div>
     </div>
   );

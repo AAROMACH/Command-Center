@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { CheckCircle2, ChevronDown, ChevronRight, Loader2, PiggyBank, Plus, SkipForward } from 'lucide-react';
 import { db } from '@/lib/firebase';
@@ -35,10 +35,16 @@ export function planKindLabel(plan: StaffPayPlan): string {
 export function WeekChip({ w, current }: { w: PlanWeek; current?: boolean }) {
   const e = w.entry;
   const label = e ? (e.status === 'skipped' ? 'Skipped — banked' : e.paid > e.scheduled ? 'Paid + catch-up' : e.paid < e.scheduled ? 'Paid short — rest banked' : 'Paid')
-    : current ? 'Not recorded yet' : 'Not recorded';
-  const cls = !e ? (current ? 'border-border-sub text-text-muted' : 'border-brand-red/40 text-brand-red')
+    : w.paused ? 'Paused' : current ? 'Not recorded yet' : 'Not recorded';
+  const cls = !e ? (w.paused || current ? 'border-border-sub text-text-muted' : 'border-brand-red/40 text-brand-red')
     : e.status === 'skipped' || e.paid < e.scheduled ? 'border-accent-gold/40 bg-accent-gold/10 text-accent-gold' : 'border-text-green/40 bg-text-green/10 text-text-green';
-  return <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap', cls)}>{label}</span>;
+  const text = w.paused && e ? (e.status === 'paid' ? 'Paid · paused week' : 'Skipped · paused week') : label;
+  return <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap', cls)}>{text}</span>;
+}
+
+function balancePayments(summary: PlanSummary): StaffPayEntry[] {
+  const weeklyPayments = summary.weeks.flatMap(week => week.entry?.status === 'paid' ? [week.entry] : []);
+  return [...summary.bankPayouts, ...weeklyPayments].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** Plan totals line shared by payroll and the person's own view. */
@@ -52,7 +58,7 @@ export function PlanTotals({ plan, s }: { plan: StaffPayPlan; s: PlanSummary }) 
       {plan.kind === 'balance' ? (
         <>
           <div><p className="text-text-muted">{plan.direction === 'they_owe' ? 'They still owe' : 'Still owed'}</p><p className={cn('font-mono font-semibold', (s.remaining || 0) > 0 ? 'text-accent-gold' : 'text-text-primary')}>{money(s.remaining || 0)}</p></div>
-          <div><p className="text-text-muted">Payments</p><p className="font-mono font-semibold text-text-primary">{s.bankPayouts.length}</p></div>
+          <div><p className="text-text-muted">Payments</p><p className="font-mono font-semibold text-text-primary">{balancePayments(s).length}</p></div>
         </>
       ) : plan.kind === 'installment' ? (
         <>
@@ -131,14 +137,16 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
   const rows = useMemo(() => plans
     .map(p => ({ plan: p, s: summarizePlan(p, entries, current) }))
     .sort((a, b) => Number(b.plan.active) - Number(a.plan.active) || a.plan.personName.localeCompare(b.plan.personName)), [plans, entries, current]);
-  const needs = rows.filter(r => r.plan.active && !r.s.done && ((r.s.thisWeek && !r.s.thisWeek.entry) || r.s.unrecorded.length));
+  const needs = rows.filter(r => r.plan.active && !r.s.done && (
+    (r.s.thisWeek && !r.s.thisWeek.entry && r.s.thisWeek.scheduled > 0) || r.s.unrecorded.length
+  ));
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[14px] font-semibold text-text-primary flex items-center gap-2"><PiggyBank size={15} className="text-brand-red" /> Staff bank</p>
-          <p className="text-[12px] text-text-muted">Recurring staff payments, installments and balances owed in either direction. Mark each weekly payment when it goes out. Skipped or short payments are banked as owed. Paused weeks owe nothing.</p>
+          <p className="text-[12px] text-text-muted">Recurring staff payments, installments and balances owed in either direction. Skipped or short weekly payments are banked as owed. To pay a paused week, open that plan’s history.</p>
         </div>
         {canEdit && <Button size="sm" className="h-9 bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setAdding(true)}><Plus size={14} className="mr-1.5" /> Add pay plan</Button>}
       </div>
@@ -155,6 +163,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
         {rows.map(({ plan, s }) => {
           const isOpen = open === plan.id;
           const toMark = [s.thisWeek, ...s.unrecorded].filter((w): w is PlanWeek => !!w && !w.entry && w.scheduled > 0);
+          const payments = plan.kind === 'balance' ? balancePayments(s) : s.bankPayouts;
           return (
             <div key={plan.id} className={cn('rounded-xl border bg-bg-secondary p-4 space-y-3', plan.active ? 'border-border-sub' : 'border-border-sub opacity-60')}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -185,11 +194,11 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                   <PiggyBank size={13} className="mr-1" /> {plan.kind === 'balance' ? (plan.direction === 'they_owe' ? 'Record payment received' : 'Record payment') : 'Pay from bank'}
                 </Button>
               )}
-              {s.bankPayouts.length > 0 && (
+              {payments.length > 0 && (
                 <div className="space-y-0.5 text-[12px]">
-                  {s.bankPayouts.map(e => (
+                  {payments.map(e => (
                     <p key={e.id} className="text-text-secondary flex flex-wrap items-center gap-x-2">
-                      <span><span className="font-mono font-semibold text-text-green">{money(e.paid)}</span> {plan.kind === 'balance' ? (plan.direction === 'they_owe' ? 'received' : 'paid') : 'paid from bank'} · {new Date(e.at).toLocaleDateString()} · {e.by}{e.note ? ` — ${e.note}` : ''}</span>
+                      <span><span className="font-mono font-semibold text-text-green">{money(e.paid)}</span> {plan.kind === 'balance' ? (plan.direction === 'they_owe' ? 'received' : 'paid') : 'paid from bank'} · {e.kind === 'bank_payout' ? new Date(e.at).toLocaleDateString() : `week of ${e.weekOf}`} · {e.by}{e.note ? ` — ${e.note}` : ''}</span>
                       {canEdit && <>
                         <button type="button" className="text-[11px] text-text-muted hover:text-text-primary underline" onClick={() => setEditEntry({ plan, entry: e })}>Edit</button>
                         <button type="button" className="text-[11px] text-text-muted hover:text-brand-red underline" onClick={async () => {
@@ -227,7 +236,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                 </div>
               )}
 
-              {plan.kind !== 'balance' && <button type="button" className="text-[12px] text-text-muted hover:text-text-primary flex items-center gap-1" onClick={() => setOpen(isOpen ? null : plan.id)}>
+              {plan.kind !== 'balance' && <button type="button" className="text-[12px] text-text-muted hover:text-text-primary flex items-center gap-1" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : plan.id)}>
                 {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Week-by-week history
               </button>}
               {isOpen && (
@@ -235,9 +244,14 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                   {s.weeks.map(w => (
                     <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
                       <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
-                      <span className="font-mono text-text-muted">due {money(w.scheduled)}</span>
-                      <span className="font-mono font-semibold text-text-primary">{w.entry ? `paid ${money(w.entry.paid)}` : '—'}</span>
+                      {!w.paused && <span className="font-mono text-text-muted">due {money(w.scheduled)}</span>}
+                      {w.entry && <span className="font-mono font-semibold text-text-primary">paid {money(w.entry.status === 'paid' ? w.entry.paid : 0)}</span>}
                       <WeekChip w={w} current={w.weekOf === current} />
+                      {w.paused && !w.entry && canEdit && plan.kind === 'recurring' && plan.weeklyAmount > 0 && (
+                        <Button size="sm" variant="outline" className="h-7" onClick={() =>
+                          setRecording({ plan, week: { ...w, scheduled: plan.weeklyAmount }, banked: 0 })
+                        }>Record payment</Button>
+                      )}
                       {w.entry && canEdit && <>
                         <button type="button" className="text-[11px] text-text-muted hover:text-text-primary underline" onClick={() => setEditEntry({ plan, entry: w.entry! })}>Edit</button>
                         <button type="button" className="text-[11px] text-text-muted hover:text-brand-red underline" onClick={async () => {
@@ -366,7 +380,8 @@ function RecordPaidDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; wee
   const save = async (status: 'paid' | 'skipped') => {
     setBusy(true);
     try {
-      await recordStaffPayWeek(rec.plan, rec.week.weekOf, rec.week.scheduled, status, Number(amount) || 0, by, note);
+      const paid = Number(amount) || 0;
+      await recordStaffPayWeek(rec.plan, rec.week.weekOf, rec.week.paused ? paid : rec.week.scheduled, status, paid, by, note);
       toast({ title: status === 'paid' ? 'Recorded as paid' : 'Skipped — banked as owed' });
       onClose();
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not record', description: e.message }); }
@@ -377,7 +392,10 @@ function RecordPaidDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; wee
       <DialogContent className="sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>{rec.plan.personName} · {rec.plan.label}</DialogTitle>
-          <DialogDescription>Week of {rec.week.weekOf} · {money(rec.week.scheduled)} due{rec.banked > 0 ? ` · ${money(rec.banked)} behind` : ''}</DialogDescription>
+          <DialogDescription>
+            Week of {rec.week.weekOf} · {rec.week.paused ? 'paused' : `${money(rec.week.scheduled)} due`}
+            {rec.banked > 0 ? ` · ${money(rec.banked)} behind` : ''}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5"><Label className="text-[12px]">Amount actually paid</Label>
@@ -387,12 +405,16 @@ function RecordPaidDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; wee
               Catch up all missed ({money(rec.week.scheduled + rec.banked)})
             </Button>
           )}
-          <p className="text-[11px] text-text-muted">Less than due banks the difference; more than due pays the bank down.</p>
+          <p className="text-[11px] text-text-muted">{rec.week.paused
+            ? 'Only the amount you record is applied to this paused week.'
+            : 'Less than due banks the difference; more than due pays the bank down.'}</p>
           <div className="space-y-1.5"><Label className="text-[12px]">Note (optional)</Label><Input className="h-10" value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. paid with the 11/7 check" /></div>
         </div>
         <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => save('skipped')}>Skip week</Button>
-          <Button className="bg-text-green hover:bg-text-green/90 text-white" disabled={busy || !(Number(amount) >= 0)} onClick={() => save('paid')}>
+          {rec.week.paused
+            ? <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            : <Button variant="outline" disabled={busy} onClick={() => save('skipped')}>Skip week</Button>}
+          <Button className="bg-text-green hover:bg-text-green/90 text-white" disabled={busy || !(Number(amount) > 0)} onClick={() => save('paid')}>
             {busy && <Loader2 size={13} className="mr-1.5 animate-spin" />} Record paid
           </Button>
         </DialogFooter>
@@ -424,19 +446,61 @@ export function MyStaffPay({ userId }: { userId: string }) {
               <p className="text-[12px] text-text-muted">{planKindLabel(plan)}{s.done ? ' · paid in full' : !plan.active ? ' · paused' : ''}</p>
             </div>
             <PlanTotals plan={plan} s={s} />
-            <div className="divide-y divide-border-sub rounded-lg border border-border-sub">
-              {s.weeks.slice(0, 12).map(w => (
-                <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
-                  <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
-                  <span className="font-mono font-semibold text-text-primary">{w.entry ? money(w.entry.paid) : '—'}</span>
-                  <WeekChip w={w} current={w.weekOf === current} />
-                </div>
-              ))}
-            </div>
+            {plan.kind === 'balance' ? (
+              <div className="space-y-1 text-[12px]">
+                {balancePayments(s).slice(0, 12).map(e => (
+                  <p key={e.id} className="text-text-secondary">
+                    {money(e.paid)} {plan.direction === 'they_owe' ? 'received' : 'paid'} · week of {e.weekOf}
+                  </p>
+                ))}
+              </div>
+            ) : <EarningsWeekHistory weeks={s.weeks} current={current} planLabel={plan.label} />}
           </div>
         );
       })}
     </div>
+  );
+}
+
+const RECENT_EARNINGS_WEEKS = 4;
+
+function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[]; current: string; planLabel: string }) {
+  const [open, setOpen] = useState(true);
+  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  if (!weeks.length) return null;
+
+  const visibleWeeks = showAll ? weeks : weeks.slice(0, RECENT_EARNINGS_WEEKS);
+  return (
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className="group rounded-lg border border-border-sub">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-text-primary [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} aria-hidden="true" className="shrink-0 group-open:rotate-90" />
+        Payment history
+      </summary>
+      <div
+        id={listId}
+        role={showAll ? 'region' : undefined}
+        aria-label={showAll ? `${planLabel} payment history` : undefined}
+        tabIndex={showAll ? 0 : undefined}
+        className={cn('divide-y divide-border-sub border-t border-border-sub', showAll && 'max-h-64 overflow-y-auto')}
+      >
+        {visibleWeeks.map(w => (
+          <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
+            <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
+            <span className="font-mono font-semibold text-text-primary">{w.entry ? money(w.entry.status === 'paid' ? w.entry.paid : 0) : '—'}</span>
+            <WeekChip w={w} current={w.weekOf === current} />
+          </div>
+        ))}
+      </div>
+      {weeks.length > RECENT_EARNINGS_WEEKS && (
+        <div className="flex justify-end border-t border-border-sub px-3 py-1">
+          <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-[12px]"
+            aria-controls={listId} aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
+            {showAll ? 'Show fewer' : 'Show all'}
+          </Button>
+        </div>
+      )}
+    </details>
   );
 }
 
@@ -497,7 +561,7 @@ function EditEntryDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; entr
   const save = async () => {
     setBusy(true);
     try {
-      await updateStaffPayEntry(rec.entry, { paid: n, note }, by);
+      await updateStaffPayEntry(rec.plan, rec.entry, { paid: n, note }, by);
       toast({ title: 'Payment updated' });
       onClose();
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not save', description: e?.code === 'permission-denied' ? 'Only payroll admins can change pay.' : e.message }); }
@@ -509,13 +573,17 @@ function EditEntryDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; entr
         <DialogHeader className="text-left">
           <DialogTitle>Edit payment</DialogTitle>
           <DialogDescription>
-            {rec.plan.personName} · {rec.plan.label} · {isWeek ? `week of ${rec.entry.weekOf} (${money(rec.entry.scheduled)} due)` : new Date(rec.entry.at).toLocaleDateString()}
+            {rec.plan.personName} · {rec.plan.label} · {isWeek
+              ? `week of ${rec.entry.weekOf}${rec.plan.kind === 'balance' ? '' : ` (${money(rec.entry.scheduled)} due)`}`
+              : new Date(rec.entry.at).toLocaleDateString()}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5"><Label className="text-[12px]">Amount paid ($)</Label>
             <Input type="number" inputMode="decimal" step="0.01" className="h-10 font-mono" value={amount} onChange={e => setAmount(e.target.value)} autoFocus />
-            {isWeek && <p className="text-[11px] text-text-muted">$0 marks the week skipped (banked as owed).</p>}
+            {isWeek && <p className="text-[11px] text-text-muted">{rec.plan.kind === 'balance'
+              ? '$0 marks the week skipped and restores the amount to the balance.'
+              : '$0 marks the week skipped (banked as owed).'}</p>}
           </div>
           <div className="space-y-1.5"><Label className="text-[12px]">Note (optional)</Label>
             <Input className="h-10" value={note} onChange={e => setNote(e.target.value)} /></div>

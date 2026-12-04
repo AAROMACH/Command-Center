@@ -3,7 +3,12 @@ import type jsPDF from 'jspdf';
 import { depositAmountFor, paymentTermsLabel, paymentTermsText } from './quote-deposit';
 import { DEFAULT_ASSUMPTIONS } from './estimating';
 import { discountLineLabel, formatQty, lineUnit } from './price-lines';
+import { invoiceLineJobId } from './job-invoicing';
+import { invoiceTitle } from './invoice-title';
 import type { Invoice, Quote } from './types';
+
+type InvoicePdfLine = { description: string; quantity: number; unitPrice: number; category?: string; multiplier?: number; isEmergencyProtocol?: boolean; unit?: string; itemRef?: string; optional?: boolean; jobId?: string };
+type InvoicePdfJob = NonNullable<Invoice['jobRefs']>[number];
 
 /**
  * Invoice as a branded PDF (Aaromach logo, bill-to, line items, subtotal,
@@ -24,7 +29,7 @@ export const COMPANY = {
 export type InvoicePdfData = {
   /** 'quote' = titled QUOTE, "Valid until" instead of "Due", signature lines. */
   kind?: 'invoice' | 'quote';
-  /** Quotes: the quote's title. */
+  /** Customer-facing document title. */
   title?: string;
   /** Quotes: scope summary shown above the lines. */
   scope?: string;
@@ -36,7 +41,8 @@ export type InvoicePdfData = {
   status?: string;
   /** e.g. "Project PRJ-0012" or "Job ASMT-0041". */
   reference?: string | null;
-  lineItems: { description: string; quantity: number; unitPrice: number; category?: string; multiplier?: number; isEmergencyProtocol?: boolean; unit?: string; itemRef?: string; optional?: boolean }[];
+  lineItems: InvoicePdfLine[];
+  jobs?: InvoicePdfJob[];
   /** Quotes: add-on choices the customer can pick on approval — not in the total. */
   addOns?: { group: string; description?: string; options: { label: string; price: number; selected: boolean }[] }[];
   subtotal: number;
@@ -50,21 +56,32 @@ export type InvoicePdfData = {
 };
 
 export function invoicePdfData(inv: Invoice): InvoicePdfData {
+  const jobIds = [...new Set([...(inv.workOrderIds || []), ...(inv.jobRefs || []).map(job => job.id), ...(inv.workOrderId ? [inv.workOrderId] : [])])];
+  const singleJobId = !inv.projectId && jobIds.length === 1 ? jobIds[0] : undefined;
+  const jobs: InvoicePdfJob[] = inv.projectId ? [] : jobIds.map(id => inv.jobRefs?.find(job => job.id === id) ?? { id, title: 'Job ' + id.toUpperCase() });
+  // Single-job invoices already use the invoice notes for the scope of work.
+  // Batch invoices keep their shared notes separate from each job's notes.
+  const singleJobUsesInvoiceNotes = !!singleJobId && !inv.batch && !jobs[0]?.notes?.trim();
   return {
     invoiceNumber: inv.invoiceNumber,
+    title: invoiceTitle(inv) || undefined,
     clientName: inv.clientName,
     customerEmail: inv.customerEmail,
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
     status: inv.status,
     reference: jobReference(inv),
-    lineItems: inv.lineItems || [],
+    jobs: singleJobUsesInvoiceNotes ? [{ ...jobs[0], notes: inv.notes }] : jobs,
+    lineItems: (inv.lineItems || []).map(line => ({
+      ...line,
+      jobId: invoiceLineJobId(line) || (!inv.batch ? singleJobId : undefined),
+    })),
     subtotal: Number(inv.subtotal ?? inv.total) || 0,
     discountAmount: Number(inv.discountAmount) || 0,
     discountLabel: inv.planDiscount ? discountLineLabel(inv.planDiscount) : null,
     tax: Number(inv.tax) || 0,
     total: Number(inv.total) || 0,
-    notes: inv.notes,
+    notes: singleJobUsesInvoiceNotes ? undefined : inv.notes,
     // The terms actually agreed, not the shop default. The PDF prints this
     // under PAYMENT; before, it printed the default whatever was saved.
     paymentTerms: inv.paymentTerms ? paymentTermsLabel(inv.paymentTerms) : undefined,
@@ -188,13 +205,25 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   y += 20;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(120);
   doc.text(isQuote ? 'PREPARED FOR' : 'BILL TO', M, y);
-  if (data.reference) doc.text('FOR', W / 2, y);
+  const jobCount = data.jobs?.length || 0;
+  const reference = jobCount > 1 ? jobCount + ' jobs' : jobCount === 1 ? null : data.reference;
+  if (reference) doc.text('FOR', W / 2, y);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(data.clientName || '—', M, y + 15);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(90);
   if (data.customerEmail) doc.text(data.customerEmail, M, y + 28);
-  if (data.reference) doc.text(doc.splitTextToSize(data.reference, W / 2 - M) as string[], W / 2, y + 15);
+  if (reference) doc.text(doc.splitTextToSize(reference, W / 2 - M) as string[], W / 2, y + 15);
   y += 52;
+  if (!isQuote && data.title && !(jobCount === 1 && data.jobs?.[0].title === data.title)) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20);
+    const titleLines = doc.splitTextToSize(data.title, W - 2 * M) as string[];
+    for (const line of titleLines) {
+      if (y + 18 > H - 90) { doc.addPage(); y = M; }
+      doc.text(line, M, y);
+      y += 18;
+    }
+    y += 12;
+  }
   if (isQuote && (data.title || data.scope)) {
     if (data.title) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20); doc.text(doc.splitTextToSize(data.title, W - 2 * M) as string[], M, y); y += 18; }
     if (data.scope) {
@@ -220,15 +249,22 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
     if (y + need <= H - 90) return false;
     doc.addPage(); y = M; return true;
   };
-  header();
-  doc.setFontSize(9.5);
-  for (const l of data.lineItems) {
+  const lineRow = (l: InvoicePdfLine, continuation?: () => void, categoryLabel?: string) => {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
     const f = lineFactor(l);
     const desc = `${l.description || 'Item'}${f !== 1 ? `  (×${f})` : ''}${l.optional ? '  (optional)' : ''}`;
     const wrapped = doc.splitTextToSize(desc, col.qty - col.desc - 30) as string[];
     const rowH = Math.max(18, wrapped.length * 12 + 6);
-    if (newPageIfNeeded(rowH)) header();
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(30);
+    if (newPageIfNeeded(rowH + (categoryLabel ? 15 : 0))) {
+      continuation?.();
+      header();
+    }
+    if (categoryLabel) {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(105);
+      doc.text(categoryLabel, col.desc, y);
+      y += 15;
+    }
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(30);
     doc.text(wrapped, col.desc, y);
     const unit = lineUnit({ ...l, section: l.category === 'labor' ? 'labor' : 'material' });
     doc.text(formatQty(l.quantity), col.qty, y, { align: 'right' });
@@ -238,8 +274,63 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
     doc.text(money((Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * f), col.amt, y, { align: 'right' });
     y += rowH;
     doc.setDrawColor(238); doc.line(M, y - 10, W - M, y - 10);
+  };
+
+  if (data.jobs?.length) {
+    const jobIds = new Set(data.jobs.map(job => job.id));
+    const sections = data.jobs.map(job => {
+      const lines = data.lineItems.filter(line => line.jobId === job.id);
+      return {
+        title: job.title,
+        details: [job.notes?.trim(), [job.location, job.date && fmtDate(job.date)].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+        lines: [...lines.filter(line => line.category === 'labor'), ...lines.filter(line => line.category !== 'labor')],
+        groupByCategory: true,
+      };
+    }).filter(section => section.lines.length || jobCount === 1);
+    const shared = data.lineItems.filter(line => !line.jobId || !jobIds.has(line.jobId));
+    if (shared.length) sections.push({ title: 'Invoice-wide charges', details: '', lines: shared, groupByCategory: false });
+
+    for (const section of sections) {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+      const title = doc.splitTextToSize(section.title, W - 2 * M) as string[];
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      const details = section.details ? doc.splitTextToSize(section.details, W - 2 * M) as string[] : [];
+      const continuation = () => {
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(70);
+        doc.text(title[0] + ' (continued)', M, y);
+        y += 18;
+      };
+
+      newPageIfNeeded(76 + title.length * 14 + Math.min(details.length, 3) * 12);
+      for (const text of title) {
+        newPageIfNeeded(14);
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(25);
+        doc.text(text, M, y);
+        y += 14;
+      }
+      for (const text of details) {
+        if (newPageIfNeeded(12)) continuation();
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(85);
+        doc.text(text, M, y);
+        y += 12;
+      }
+      y += 10;
+      if (newPageIfNeeded(42)) continuation();
+      if (section.lines.length) header();
+      let previousCategory: string | undefined;
+      for (const line of section.lines) {
+        const category = line.category === 'labor' ? 'LABOR' : 'MATERIALS';
+        const label = section.groupByCategory && category !== previousCategory ? category : undefined;
+        lineRow(line, continuation, label);
+        previousCategory = category;
+      }
+      y += 8;
+    }
+  } else {
+    header();
+    for (const line of data.lineItems) lineRow(line);
+    if (!data.lineItems.length) { doc.setTextColor(140); doc.text('No line items.', col.desc, y); y += 18; }
   }
-  if (!data.lineItems.length) { doc.setTextColor(140); doc.text('No line items.', col.desc, y); y += 18; }
 
   // ── Totals ──
   newPageIfNeeded(110);
@@ -298,7 +389,14 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   const blocks: [string, string][] = [];
   if (isQuote && data.paymentTerms) blocks.push(['PAYMENT TERMS', data.paymentTerms]);
   if (data.notes?.trim()) blocks.push([isQuote ? 'TERMS' : 'NOTES', data.notes.trim()]);
-  if (!isQuote) blocks.push(['PAYMENT', opts.paymentTerms || data.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms]);
+  if (!isQuote) {
+    const terms = opts.paymentTerms || data.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms;
+    // The attachment is generated before QuickBooks supplies the email link.
+    const paymentLinkNote = data.status === 'paid' || data.status === 'void'
+      ? ''
+      : '\nSee the invoice email for the online payment link, if available.';
+    blocks.push(['PAYMENT TERMS', terms + paymentLinkNote]);
+  }
   y += 14;
   for (const [title, text] of blocks) {
     const lines = doc.splitTextToSize(text, W - 2 * M) as string[];

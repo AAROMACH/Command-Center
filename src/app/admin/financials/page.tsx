@@ -339,7 +339,9 @@ export default function FinancialsPage() {
                 title="Financials"
                 subtitle="Client revenue, technician pay and reimbursements in one place."
                 actions={<>
-                    <SearchField className="w-full md:w-[260px]" placeholder="Search invoices and reimbursements…" value={searchQuery} onChange={setSearchQuery} />
+                    <SearchField className="w-full md:w-[300px]"
+                        placeholder={activeTab === 'invoices' ? 'Search invoice title, job, #, or client…' : 'Search invoices and reimbursements…'}
+                        value={searchQuery} onChange={setSearchQuery} />
                     <Button variant="outline" onClick={() => setIsExportDialogOpen(true)} className="h-9"><Download size={14} className="mr-1.5" />Export ledger</Button>
                     <QuickBooksExportButton size="default" />
                     <Button variant="secondary" onClick={() => setIsClosePeriodOpen(true)} className="h-9">

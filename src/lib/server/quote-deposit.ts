@@ -43,6 +43,7 @@ export async function createDepositInvoice(quoteId: string, origin: string, by =
   const label = q.deposit?.kind === 'percent' ? `${q.deposit.value}% deposit` : 'Deposit';
   await fs.doc(`invoices/${id}`).set({
     id, invoiceNumber: number,
+    title: q.title?.trim() ? `Deposit — ${q.title.trim()}` : `Deposit for quote ${q.quoteNumber}`,
     clientId: q.clientId || '', clientName: q.customerCompany || q.customerName || '',
     customerEmail: q.customerEmail || null,
     issueDate: ymd, dueDate: ymd, status: 'sent', sentAt: today.toISOString(), sentBy: by,

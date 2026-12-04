@@ -208,7 +208,7 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
       <Dialog open={open && !draft} onOpenChange={o => !o && onClose()}>
         <DialogContent className="bg-bg-elevated border-border-main sm:max-w-xl max-h-[88vh] flex flex-col">
           <DialogHeader className="text-left">
-            <DialogTitle>Bill completed jobs</DialogTitle>
+            <DialogTitle>Batch invoice</DialogTitle>
             <DialogDescription className="text-[12px]">
               One invoice for a client&apos;s completed jobs that aren&apos;t invoiced yet — one line per job, from time on site × {rate ? `${fmt(rate.rate)}/h` : 'the labor rate'}. Field Nation jobs aren&apos;t included.
             </DialogDescription>
@@ -260,14 +260,14 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
           </div>
           <DialogFooter className="flex-row items-center justify-between sm:justify-between gap-2">
             <span className="text-[12px] text-text-muted">{chosen.length} job{chosen.length === 1 ? '' : 's'} · about {fmt(estimate)} before materials and plan discount</span>
-            <Button disabled={!chosen.length} onClick={() => { setDraftIds(chosen.map(j => j.id)); setDraft(jobsInvoiceDraft(chosen, minutes, pricing, clients)); }}>
-              {saving && <Loader2 size={13} className="mr-1.5 animate-spin" />} Draft invoice
+            <Button disabled={!chosen.length} onClick={() => { setDraftIds(chosen.map(j => j.id)); setDraft({ ...jobsInvoiceDraft(chosen, minutes, pricing, clients), batch: true, terms: '' }); }}>
+              {saving && <Loader2 size={13} className="mr-1.5 animate-spin" />} Draft batch invoice
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <PriceDocEditor open={!!draft} onClose={() => setDraft(null)} kind="invoice" initial={draft || undefined} draftOnly={!canApproveInvoices(user)}
-        title={`Invoice — ${client} · ${draftIds.length} job${draftIds.length === 1 ? '' : 's'}`} saveLabel="Save invoice" saving={saving} onSave={save}
+        title={`Batch invoice — ${client} · ${draftIds.length} job${draftIds.length === 1 ? '' : 's'}`} saveLabel="Save invoice" saving={saving} onSave={save}
         loggedTime={Object.fromEntries(
           (data?.jobs || [])
             .filter(j => draftIds.includes(j.id) && j.loggedBy.length > 0)

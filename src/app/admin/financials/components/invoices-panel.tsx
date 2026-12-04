@@ -29,7 +29,6 @@ import { StatusBadge } from '@/components/status-badge';
 import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
-import { statusLabel } from '@/lib/status-styles';
 import { invoiceBalance } from '@/lib/invoice-balance';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 

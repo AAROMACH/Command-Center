@@ -5,7 +5,7 @@
  * into one newest-first timeline. Pure: the page does the Firestore reads.
  */
 import type { WeeklyLog, WeeklyLogItem, WorkOrder, PayAdjustment, PayHold } from './types';
-import { effectiveJobPay } from './payroll';
+import { countedItems, effectiveJobPay } from './payroll';
 import { logDisplayStatus } from './weekly-log-core';
 import { disputeKindOf } from './disputes';
 
@@ -35,6 +35,9 @@ export type PayHistoryLine = {
   status: string;
   /** This line's pay: effectiveJobPay for leads, as entered for helpers. */
   pay: number;
+  payInput: number | null;
+  paidOnLog: boolean;
+  reviewedAt?: string | null;
   /** Held lines aren't in that week's total. */
   held: boolean;
   removedHelper: boolean;
@@ -146,6 +149,7 @@ export function buildAssignmentPayHistory(input: {
   for (const log of logs) {
     const status = logDisplayStatus(log) || 'Draft';
     const tech = nameOf(log.techId);
+    const payableItems = new Set(countedItems(log));
     for (const item of (log.items || []) as WeeklyLogItem[]) {
       if (item.workOrderId !== workOrderId) continue;
       const isHelper = !!item.isHelper;
@@ -154,9 +158,14 @@ export function buildAssignmentPayHistory(input: {
       const disputed = item.confirmationStatus === 'disputed';
       lines.push({
         logId: log.id, itemId: item.id, techId: log.techId, techName: tech, isHelper,
-        weekOf: log.weekOf, status, pay, held, removedHelper: !!item.helperRemoved,
+        weekOf: log.weekOf, status, pay, held,
+        payInput: Number.isFinite(item.jobPay) ? item.jobPay : null,
+        paidOnLog: status === 'Paid' && payableItems.has(item),
+        reviewedAt: isHelper ? item.approvedFromLeadLog?.at : item.isAdminReviewed && job?.isAudited ? job.auditedAt : null,
+        removedHelper: !!item.helperRemoved,
         approvedAt: log.approvedAt ?? null, approvedByName: log.approvedByName ?? null,
-        paidAt: log.paid ? log.paidAt ?? null : null, paidByName: log.paid ? log.paidByName ?? null : null,
+        paidAt: status === 'Paid' && payableItems.has(item) ? log.paidAt ?? null : null,
+        paidByName: status === 'Paid' && payableItems.has(item) ? log.paidByName ?? null : null,
         hold: item.payHold ?? null,
         dispute: disputed ? {
           kind: humanize(disputeKindOf(item)), reason: item.disputeReason, notes: item.disputeNotes,

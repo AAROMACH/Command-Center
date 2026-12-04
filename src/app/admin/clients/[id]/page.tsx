@@ -57,6 +57,7 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
 import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
 import { invoiceForJob, jobsAwaitingInvoice } from '@/lib/job-invoicing';
 import { BillJobsDialog } from '@/components/job-invoice';
+import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
@@ -114,7 +115,11 @@ export default function ClientWorkspacePage() {
 
     // Edit client
     const [editClientOpen, setEditClientOpen] = useState(false);
-    const [editClientForm, setEditClientForm] = useState({ name: '', company: '', email: '', phone: '', accountStatus: 'active' });
+    const [editClientForm, setEditClientForm] = useState({
+        name: '', company: '', email: '', phone: '', accountStatus: 'active',
+        businessType: '', billingContactName: '', billingEmail: '', billingPhone: '',
+        billingTerms: DEFAULT_PAYMENT_TERMS,
+    });
     const [editClientSaving, setEditClientSaving] = useState(false);
 
     useEffect(() => {
@@ -322,6 +327,11 @@ export default function ClientWorkspacePage() {
             email: client.email || '',
             phone: client.phone || '',
             accountStatus: client.accountStatus || 'active',
+            businessType: client.businessType || '',
+            billingContactName: client.billingDetails?.contactName || '',
+            billingEmail: client.billingEmail || client.billingDetails?.email || '',
+            billingPhone: client.billingDetails?.phone || '',
+            billingTerms: normalizeTerms(client.billingDetails?.terms) || DEFAULT_PAYMENT_TERMS,
         });
         setEditClientOpen(true);
     };
@@ -336,10 +346,30 @@ export default function ClientWorkspacePage() {
                 email: editClientForm.email,
                 phone: editClientForm.phone,
                 accountStatus: editClientForm.accountStatus,
+                businessType: editClientForm.businessType,
+                // The address money mail goes to, kept apart from the person
+                // we deal with: the manager on site rarely pays the bills.
+                billingEmail: editClientForm.billingEmail.trim(),
+                billingDetails: {
+                    ...(client?.billingDetails || {}),
+                    contactName: editClientForm.billingContactName.trim(),
+                    email: editClientForm.billingEmail.trim(),
+                    phone: editClientForm.billingPhone.trim(),
+                    terms: editClientForm.billingTerms,
+                },
                 updatedAt: new Date().toISOString(),
             });
             setClient(prev => prev ? {
                 ...prev,
+                businessType: editClientForm.businessType,
+                billingEmail: editClientForm.billingEmail.trim(),
+                billingDetails: {
+                    ...(prev.billingDetails || {}),
+                    contactName: editClientForm.billingContactName.trim(),
+                    email: editClientForm.billingEmail.trim(),
+                    phone: editClientForm.billingPhone.trim(),
+                    terms: editClientForm.billingTerms,
+                },
                 name: editClientForm.name,
                 clientCompany: editClientForm.company,
                 email: editClientForm.email,
@@ -1102,7 +1132,7 @@ export default function ClientWorkspacePage() {
 
             {/* Edit Client Dialog */}
             <Dialog open={editClientOpen} onOpenChange={setEditClientOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <PenLine size={14} className="text-brand-red" /> Edit Client
@@ -1127,6 +1157,49 @@ export default function ClientWorkspacePage() {
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000" value={editClientForm.phone} onChange={e => setEditClientForm(f => ({ ...f, phone: e.target.value }))} />
                             </div>
                         </div>
+                        <div className="space-y-1">
+                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Business Type</Label>
+                            <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Property management, retail, healthcare…"
+                                value={editClientForm.businessType} onChange={e => setEditClientForm(f => ({ ...f, businessType: e.target.value }))} />
+                        </div>
+
+                        {/* Billing is its own thing. The person we deal with on
+                            site is rarely the one who pays the bills, and an
+                            invoice sent to them is an invoice that waits. */}
+                        <div className="space-y-3 rounded-lg border border-border-sub bg-bg-primary p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing</p>
+                            <div className="space-y-1">
+                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Contact</Label>
+                                <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Accounts payable contact"
+                                    value={editClientForm.billingContactName} onChange={e => setEditClientForm(f => ({ ...f, billingContactName: e.target.value }))} />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Email</Label>
+                                    <Input type="email" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="ap@acme.com"
+                                        value={editClientForm.billingEmail} onChange={e => setEditClientForm(f => ({ ...f, billingEmail: e.target.value }))} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Phone</Label>
+                                    <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000"
+                                        value={editClientForm.billingPhone} onChange={e => setEditClientForm(f => ({ ...f, billingPhone: e.target.value }))} />
+                                </div>
+                            </div>
+                            <div className="space-y-1">
+                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Payment Terms</Label>
+                                <Select value={editClientForm.billingTerms} onValueChange={v => setEditClientForm(f => ({ ...f, billingTerms: v }))}>
+                                    <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
+                                    <SelectContent className="bg-bg-elevated border-border-main">
+                                        {PAYMENT_TERMS.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <p className="text-[10px] leading-relaxed text-text-muted">
+                                Invoices go here. Without a billing email they go to the primary
+                                contact instead; a contact marked accounts payable beats both.
+                            </p>
+                        </div>
+
                         <div className="space-y-1">
                             <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Account Status</Label>
                             <Select value={editClientForm.accountStatus} onValueChange={v => setEditClientForm(f => ({ ...f, accountStatus: v }))}>

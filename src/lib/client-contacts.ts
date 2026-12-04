@@ -116,7 +116,31 @@ export function resolveRecipient(
   contacts: ClientContact[],
   scope: RecipientScope = {},
 ): ResolvedRecipient {
-  const contact = defaultContactFor(kind, client, contacts, scope);
+  let contact = defaultContactFor(kind, client, contacts, scope);
+
+  /**
+   * An invoice goes to whoever handles invoices.
+   *
+   * The primary contact — the manager or the tech we deal with — is the
+   * default NAME on the work, not the address money mail goes to. When a
+   * client has a billing address on file and nobody is marked as handling
+   * billing, that address wins over the primary contact; the primary contact
+   * is the fallback, not the default. A contact actually marked accounts
+   * payable or billing still beats both, because a person beats an address.
+   */
+  if (kind === 'invoice' && contact) {
+    const handlesBilling = contact.contactType === 'accounts_payable' || contact.contactType === 'billing';
+    const pickedByHand = client?.[DEFAULT_CONTACT_FIELD[kind]] === contact.id;
+    const billingAddress = String(client?.billingEmail || client?.billingDetails?.email || '').trim();
+    if (!handlesBilling && !pickedByHand && billingAddress) {
+      return {
+        email: billingAddress,
+        contact: null,
+        reason: 'Client billing email',
+      };
+    }
+  }
+
   if (contact) {
     const picked = client?.[DEFAULT_CONTACT_FIELD[kind]] === contact.id;
     const role = CONTACT_TYPE_LABELS[contact.contactType] || contact.contactType;

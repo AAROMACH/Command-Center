@@ -331,6 +331,8 @@ export type Technician = {
     contactName: string;
     /** Read through clientBillingEmail() in lib/recipients, never on its own. */
     email: string;
+    /** Accounts payable's own number, which is rarely the site contact's. */
+    phone?: string;
     /** A PAYMENT_TERMS value ('net_30'). Older records hold the label
      *  ('Net 30') — read through normalizeTerms() in lib/quote-deposit. */
     terms: string;

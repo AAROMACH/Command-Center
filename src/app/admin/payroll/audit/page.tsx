@@ -1,5 +1,5 @@
 'use client';
-import { logDisplayStatus } from '@/lib/weekly-log-core';
+import { logDisplayStatus, pickPrimaryLog, pickStaffBankLog } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
@@ -56,13 +56,6 @@ import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
 import { SearchField } from '@/components/search-field';
 
-// Within a group of duplicate weekly logs for the same tech+week, picks the
-// one considered the legitimate original: whichever left Draft first
-// (Submitted/Approved/Rejected outranks Draft — never treat a log that's
-// already out of the tech's hands as the throwaway copy), tie-broken by
-// item count (the copy that kept receiving completions is the real one).
-// This is the log Merge keeps and the only one the per-log Delete button
-// refuses to remove.
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** weekOf ('MM-dd-yyyy', also tolerates 'yyyy-MM-dd') → local-midnight ms, or null. */
@@ -83,15 +76,6 @@ function inputDateTime(v: string): number {
 /** Newest week first — by real date, not the 'MM-dd-yyyy' string (which sorts by month before year). */
 function byWeekDesc(a: WeeklyLog, b: WeeklyLog): number {
     return (weekOfTime(b.weekOf) ?? 0) - (weekOfTime(a.weekOf) ?? 0);
-}
-
-function pickPrimaryLog(group: WeeklyLog[]): WeeklyLog {
-    const statusRank: Record<string, number> = { Approved: 3, Rejected: 3, Submitted: 2, Draft: 1 };
-    return [...group].sort((a, b) => {
-        const rankDiff = (statusRank[b.status] || 0) - (statusRank[a.status] || 0);
-        if (rankDiff !== 0) return rankDiff;
-        return (b.items?.length || 0) - (a.items?.length || 0);
-    })[0];
 }
 
 // An ignored alert belongs to this exact set of logs and their payable
@@ -138,6 +122,14 @@ export default function PayrollAuditPage() {
     const [adjSearch, setAdjSearch] = useState('');
     // Weekly-log audit review (moved here from the Accounting page).
     const [reviewLog, setReviewLog] = useState<WeeklyLog | null>(null);
+    const staffBankLogId = useMemo(() => {
+        if (!reviewLog) return null;
+        const week = weekOfTime(reviewLog.weekOf);
+        const group = weeklyLogs.filter(log => log.techId === reviewLog.techId &&
+            (log.weekOf === reviewLog.weekOf || (week !== null && weekOfTime(log.weekOf) === week)));
+        if (!group.some(log => log.id === reviewLog.id)) group.push(reviewLog);
+        return pickStaffBankLog(group).id;
+    }, [reviewLog, weeklyLogs]);
     const [reviewOpen, setReviewOpen] = useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [assignments, setAssignments] = useState<WorkOrder[]>([]);
@@ -1310,6 +1302,7 @@ export default function PayrollAuditPage() {
                     missions={missions}
                     allTechnicians={technicians}
                     allWeeklyLogs={weeklyLogs}
+                    staffBankLogId={staffBankLogId}
                     onStatusChange={() => { /* weeklyLogs listener refreshes the list live */ }}
                 />
             )}

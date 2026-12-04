@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
-  recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals,
+  recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals, updateStaffPayEntry,
   type StaffPayEntry, type StaffPayPlan,
 } from '@/lib/staff-pay';
 
@@ -53,17 +53,24 @@ export function StaffPayOnLog({
 }) {
   const { toast } = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [partial, setPartial] = useState<Record<string, string>>({});
   const { due, totals } = staffPay;
 
   if (due.length === 0) return null;
 
   const record = async (
-    plan: StaffPayPlan, scheduled: number, status: 'paid' | 'skipped', paid: number,
+    plan: StaffPayPlan, scheduled: number, status: 'paid' | 'skipped', paid: number, entry: StaffPayEntry | null,
   ) => {
+    if (busyId) return;
     setBusyId(plan.id);
     try {
-      await recordStaffPayWeek(plan, weekOf, scheduled, status, paid, by);
+      if (entry) {
+        await updateStaffPayEntry(entry, { paid: status === 'skipped' ? 0 : paid, note: entry.note }, by);
+      } else {
+        await recordStaffPayWeek(plan, weekOf, scheduled, status, paid, by);
+      }
+      setEditingId(null);
       toast({
         title: status === 'skipped' ? 'Marked skipped' : 'Recorded as paid',
         description: status === 'skipped'
@@ -91,6 +98,7 @@ export function StaffPayOnLog({
 
       {due.map(({ plan, scheduled, entry }) => {
         const busy = busyId === plan.id;
+        const editing = editingId === plan.id;
         const key = plan.id;
         return (
           <div key={key} className="flex flex-wrap items-center justify-between gap-2 border-t border-border-sub pt-1.5 first:border-0 first:pt-0">
@@ -106,11 +114,14 @@ export function StaffPayOnLog({
               </p>
             </div>
 
-            {!canEdit ? null : entry ? (
-              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={busy}
-                onClick={() => record(plan, scheduled, 'paid', scheduled)}
-                title="Record it again at the full scheduled amount">
-                {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Undo2 size={12} className="mr-1" />}
+            {!canEdit ? null : entry && !editing ? (
+              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                onClick={() => {
+                  setPartial(p => ({ ...p, [key]: (entry.status === 'paid' ? entry.paid : scheduled).toFixed(2) }));
+                  setEditingId(key);
+                }}
+                title="Edit this week's Staff bank decision">
+                <Undo2 size={12} className="mr-1" />
                 Redo
               </Button>
             ) : (
@@ -124,21 +135,26 @@ export function StaffPayOnLog({
                   inputMode="decimal"
                   className="h-7 w-20 text-[11px]"
                   aria-label={`Amount paid for ${plan.label}`}
+                  disabled={!!busyId}
                 />
-                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90" disabled={busy}
+                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90" disabled={!!busyId}
                   onClick={() => {
                     const typed = parseFloat(partial[key] ?? '');
                     const paid = Number.isFinite(typed) ? Math.max(0, typed) : scheduled;
-                    record(plan, scheduled, paid > 0 ? 'paid' : 'skipped', paid);
+                    record(plan, scheduled, paid > 0 ? 'paid' : 'skipped', paid, entry);
                   }}>
                   {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Check size={12} className="mr-1" />}
                   Paid
                 </Button>
-                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={busy}
-                  onClick={() => record(plan, scheduled, 'skipped', 0)}
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                  onClick={() => record(plan, scheduled, 'skipped', 0, entry)}
                   title="Not paid this week — it stays owed in the plan's bank">
                   Skip
                 </Button>
+                {editing && (
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                    onClick={() => setEditingId(null)}>Cancel</Button>
+                )}
               </div>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { addWeeks, format, parse, startOfWeek } from 'date-fns';
+import { addWeeks, format, isValid, parse, startOfWeek } from 'date-fns';
 import { collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import { reportingWeekOf } from './weekly-log-core';
@@ -58,10 +58,12 @@ export type StaffPayEntry = {
   note?: string | null;
   by: string;
   at: string;
+  editedAt?: string;
 };
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
-const toDate = (w: string) => parse(w, 'MM-dd-yyyy', new Date());
+const toDate = (w: string) => parse(w.replaceAll('/', '-'), /^\d{4}-/.test(w) ? 'yyyy-MM-dd' : 'MM-dd-yyyy', new Date());
+const paidForEntry = (entry?: StaffPayEntry | null) => entry?.status === 'paid' ? entry.paid || 0 : 0;
 export const weekKey = (w: string) => format(toDate(w), 'yyyyMMdd');
 export const mondayOf = (d: Date) => format(startOfWeek(d, { weekStartsOn: 1 }), 'MM-dd-yyyy');
 export const entryId = (planId: string, weekOf: string) => `${planId}_${weekKey(weekOf)}`;
@@ -87,10 +89,22 @@ export type PlanSummary = {
  * schedule stops once what's been paid plus what's scheduled reaches the total.
  */
 export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], currentWeek = reportingWeekOf()): PlanSummary {
-  const mine = entries.filter(e => e.planId === plan.id);
+  const mine = entries.filter(e => e.planId === plan.id && e.personId === plan.personId);
   const bankPayouts = mine.filter(e => e.kind === 'bank_payout').sort((a, b) => b.at.localeCompare(a.at));
   const bankPaid = r2(bankPayouts.reduce((t, e) => t + (e.paid || 0), 0));
-  const byWeek = new Map(mine.filter(e => e.kind !== 'bank_payout').map(e => [e.weekOf, e]));
+  const byWeek = new Map<string, StaffPayEntry>();
+  for (const entry of mine) {
+    if (entry.kind === 'bank_payout') continue;
+    const date = toDate(entry.weekOf);
+    if (!isValid(date)) continue;
+    const week = format(date, 'MM-dd-yyyy');
+    const previous = byWeek.get(week);
+    const canonicalId = entryId(plan.id, week);
+    if (!previous || entry.id === canonicalId ||
+        (previous.id !== canonicalId && (entry.editedAt || entry.at) > (previous.editedAt || previous.at))) {
+      byWeek.set(week, entry);
+    }
+  }
   const weeks: PlanWeek[] = [];
   const end = toDate(currentWeek);
   let scheduledSoFar = 0;
@@ -112,8 +126,8 @@ export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], curr
   weeks.sort((a, b) => weekKey(b.weekOf).localeCompare(weekKey(a.weekOf)));
 
   const recorded = weeks.filter(w => w.entry);
-  const paidTotal = r2(recorded.reduce((s, w) => s + (w.entry!.paid || 0), 0) + bankPaid);
-  const banked = r2(Math.max(0, recorded.reduce((s, w) => s + (w.entry!.scheduled - (w.entry!.paid || 0)), 0) - bankPaid));
+  const paidTotal = r2(recorded.reduce((s, w) => s + paidForEntry(w.entry), 0) + bankPaid);
+  const banked = r2(Math.max(0, recorded.reduce((s, w) => s + (w.entry!.scheduled - paidForEntry(w.entry)), 0) - bankPaid));
   const remaining = plan.kind !== 'recurring' && plan.total != null ? r2(Math.max(0, plan.total - paidTotal)) : null;
   return {
     weeks,
@@ -170,8 +184,9 @@ export const updateStaffPayPlan = (id: string, patch: Partial<Pick<StaffPayPlan,
 
 /** Record a week: Paid (with the amount actually paid — more than scheduled catches up the bank) or Skipped. */
 export async function recordStaffPayWeek(plan: StaffPayPlan, weekOf: string, scheduled: number, status: 'paid' | 'skipped', paid: number, by: string, note?: string): Promise<void> {
+  const week = format(toDate(weekOf), 'MM-dd-yyyy');
   const e: StaffPayEntry = {
-    id: entryId(plan.id, weekOf), planId: plan.id, personId: plan.personId, weekOf,
+    id: entryId(plan.id, week), planId: plan.id, personId: plan.personId, weekOf: week,
     scheduled: r2(scheduled), paid: status === 'skipped' ? 0 : r2(Math.max(0, paid)), status,
     note: note?.trim() || null, by, at: new Date().toISOString(),
   };
@@ -244,13 +259,17 @@ export function staffPayDueForWeek(
   personId: string,
   weekOf: string,
 ): WeekDue[] {
+  if (!personId || !weekOf) return [];
+  const date = toDate(weekOf);
+  if (!isValid(date)) return [];
+  const normalizedWeek = format(date, 'MM-dd-yyyy');
   return plans
     .filter(p => p.personId === personId && p.kind !== 'balance')
     // An inactive plan with nothing recorded owes nothing; one already paid
     // that week still shows, so the log says what happened.
     .map(plan => {
-      const week = summarizePlan(plan, entries, weekOf).weeks.find(w => w.weekOf === weekOf);
-      return week ? { plan, scheduled: week.scheduled, entry: week.entry } : null;
+      const week = summarizePlan(plan, entries, normalizedWeek).thisWeek;
+      return week ? { plan, scheduled: week.entry?.scheduled ?? week.scheduled, entry: week.entry } : null;
     })
     .filter((x): x is WeekDue => !!x)
     .filter(d => d.entry || (d.plan.active && d.scheduled > 0));
@@ -260,7 +279,7 @@ export type WeekDueTotals = { scheduled: number; paid: number; outstanding: numb
 
 export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
   const scheduled = r2(due.reduce((t, d) => t + d.scheduled, 0));
-  const paid = r2(due.reduce((t, d) => t + (d.entry?.paid || 0), 0));
+  const paid = r2(due.reduce((t, d) => t + paidForEntry(d.entry), 0));
   return {
     scheduled,
     paid,

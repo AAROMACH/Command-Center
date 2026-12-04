@@ -92,6 +92,7 @@ type PayrollReviewDialogProps = {
     // shared job (lead <-> helper) so the admin can set appropriate pay for
     // whichever side they're currently auditing.
     allWeeklyLogs?: WeeklyLog[];
+    staffBankLogId: string | null;
     onStatusChange: (logId: string, status: WeeklyLog['status'], total?: number) => void;
 };
 
@@ -529,7 +530,7 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
     );
 }
 
-export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, technician, missions, allTechnicians = [], allWeeklyLogs = [], onStatusChange }: PayrollReviewDialogProps) {
+export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, technician, missions, allTechnicians = [], allWeeklyLogs = [], staffBankLogId, onStatusChange }: PayrollReviewDialogProps) {
     const [localLog, setLocalLog] = useState<WeeklyLog | null>(null);
     // Approving pays money out. The last step is a deliberate one.
     const [confirmApprove, setConfirmApprove] = useState(false);
@@ -730,7 +731,8 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         [localLog, jobsById],
     );
     const calculatedTotalPayout = logPay.total;
-    const staffPay = useStaffPayOnLog(isOpen ? localLog?.techId || '' : '', localLog?.weekOf || '');
+    const showStaffBank = isOpen && !!localLog && localLog.id === staffBankLogId;
+    const staffPay = useStaffPayOnLog(showStaffBank ? localLog.techId : '', showStaffBank ? localLog.weekOf : '');
     const totalPayForReview = calculatedTotalPayout + staffPay.totals.paid;
     
     const reviewReimbursement = async (reimbId: string, decision: 'approved' | 'rejected') => {
@@ -1861,7 +1863,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             personName={allTechnicians.find(t => t.id === localLog.techId)?.name || 'this person'}
                             weekOf={localLog.weekOf}
                             by={auth.currentUser?.displayName || 'Payroll'}
-                            canEdit={canOverrideDispute}
+                            canEdit={canOverrideDispute && !isLockedLog(localLog)}
                         />
                         <LogApprovalHistory key={localLog.id} logId={localLog.id} submittedAt={localLog.submittedAt} />
                     </DialogHeader>

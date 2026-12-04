@@ -88,6 +88,20 @@ export const isLockedLog = (log: Pick<WeeklyLog, 'status'> & { paid?: boolean; a
   return status === 'Approved' || status === 'Paid' || log.paid === true || log.archived === true;
 };
 
+/** The log kept when more than one exists for the same person and week. */
+export function pickPrimaryLog(group: WeeklyLog[]): WeeklyLog {
+  const statusRank: Record<string, number> = { Approved: 3, Rejected: 3, Submitted: 2, Draft: 1 };
+  return [...group].sort((a, b) =>
+    (statusRank[b.status] || 0) - (statusRank[a.status] || 0) || (b.items?.length || 0) - (a.items?.length || 0),
+  )[0];
+}
+
+/** A paid log keeps the Staff bank amount if the week has follow-up logs. */
+export function pickStaffBankLog(group: WeeklyLog[]): WeeklyLog {
+  const paid = group.filter(log => log.paid || logDisplayStatus(log) === 'Paid');
+  return pickPrimaryLog(paid.length ? paid : group);
+}
+
 /** Work-order ids a set of logs already accounts for: filed items, plus
  *  missing-job reports (pending or settled through payroll, so they must not
  *  be double-filed) — matched by linked assignment id, or by Field Nation

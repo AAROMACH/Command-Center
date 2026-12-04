@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { staffPayDueForWeek, staffPayWeekTotals, type StaffPayEntry, type StaffPayPlan } from '../staff-pay';
+import { entryId, staffPayDueForWeek, staffPayWeekTotals, summarizePlan, type StaffPayEntry, type StaffPayPlan } from '../staff-pay';
+import { pickPrimaryLog, pickStaffBankLog } from '../weekly-log-core';
+import type { WeeklyLog } from '../types';
 
 const WEEK = '11-30-2026';
 
@@ -64,7 +66,33 @@ test('totals say what payroll still has to act on', () => {
 });
 
 test('a skipped week counts as settled, not outstanding work for payroll', () => {
-  const t = staffPayWeekTotals(staffPayDueForWeek([plan({})], [entry({ paid: 0, status: 'skipped' })], 'me', WEEK));
+  const skipped = entry({ paid: 1500, status: 'skipped' });
+  const t = staffPayWeekTotals(staffPayDueForWeek([plan({})], [skipped], 'me', WEEK));
   assert.equal(t.openCount, 0);
   assert.equal(t.paid, 0);
+  assert.equal(summarizePlan(plan({}), [skipped], WEEK).paidTotal, 0);
+});
+
+test('the current weekly decision wins over a duplicate legacy entry regardless of date format', () => {
+  const staffPlan = plan({});
+  const oldPayment = entry({ weekOf: '2026-11-30', at: '2026-11-30T12:00:00Z' });
+  const skipped = entry({ id: entryId(staffPlan.id, WEEK), status: 'skipped', paid: 0 });
+  for (const entries of [[skipped, oldPayment], [oldPayment, skipped]]) {
+    const due = staffPayDueForWeek([staffPlan], entries, 'me', '2026-11-30');
+    assert.equal(due.length, 1);
+    assert.equal(due[0].entry, skipped);
+    assert.equal(staffPayWeekTotals(due).paid, 0);
+    const summary = summarizePlan(staffPlan, entries, WEEK);
+    assert.equal(summary.paidTotal, 0);
+    assert.equal(summary.banked, 1500);
+  }
+});
+
+test('Staff bank belongs to one log when the person has other logs for the same week', () => {
+  const submitted = { id: 'submitted', techId: 'me', weekOf: WEEK, status: 'Submitted' } as WeeklyLog;
+  const extra = { ...submitted, id: 'extra', status: 'Draft' as const };
+  const paid = { ...submitted, id: 'paid', status: 'Approved' as const, paid: true };
+  assert.equal(pickStaffBankLog([extra, submitted]), pickPrimaryLog([extra, submitted]));
+  assert.equal(pickStaffBankLog([extra, submitted]), submitted);
+  assert.equal(pickStaffBankLog([extra, submitted, paid]), paid);
 });

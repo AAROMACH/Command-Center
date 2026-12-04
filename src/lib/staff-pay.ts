@@ -1,7 +1,8 @@
 import { addWeeks, format, isValid, parse, startOfWeek } from 'date-fns';
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
-import { reportingWeekOf } from './weekly-log-core';
+import { payrollWeekKey, pickStaffBankLog, reportingWeekOf } from './weekly-log-core';
+import type { WeeklyLog } from './types';
 
 /**
  * Staff pay plans — money the company pays a person on top of (or outside)
@@ -95,9 +96,8 @@ export function summarizePlan(plan: StaffPayPlan, entries: StaffPayEntry[], curr
   const byWeek = new Map<string, StaffPayEntry>();
   for (const entry of mine) {
     if (entry.kind === 'bank_payout') continue;
-    const date = toDate(entry.weekOf);
-    if (!isValid(date)) continue;
-    const week = format(date, 'MM-dd-yyyy');
+    const week = payrollWeekKey(entry.weekOf);
+    if (!week) continue;
     const previous = byWeek.get(week);
     const canonicalId = entryId(plan.id, week);
     if (!previous || entry.id === canonicalId ||
@@ -219,7 +219,8 @@ async function writeBalancePayment(planId: string, id: string, change: (current:
 
 /** Record a week: Paid (with the amount actually paid — more than scheduled catches up the bank) or Skipped. */
 export async function recordStaffPayWeek(plan: StaffPayPlan, weekOf: string, scheduled: number, status: 'paid' | 'skipped', paid: number, by: string, note?: string): Promise<void> {
-  const week = format(toDate(weekOf), 'MM-dd-yyyy');
+  const week = payrollWeekKey(weekOf);
+  if (!week) throw new Error('Invalid payroll week.');
   const e: StaffPayEntry = {
     id: entryId(plan.id, week), planId: plan.id, personId: plan.personId, weekOf: week,
     scheduled: plan.kind === 'balance' ? 0 : r2(scheduled), paid: status === 'skipped' ? 0 : r2(Math.max(0, paid)), status,
@@ -319,9 +320,9 @@ export function staffPayDueForWeek(
   weekOf: string,
 ): WeekDue[] {
   if (!personId || !weekOf) return [];
-  const date = toDate(weekOf);
-  if (!isValid(date)) return [];
-  const normalizedWeek = format(date, 'MM-dd-yyyy');
+  const normalizedWeek = payrollWeekKey(weekOf);
+  if (!normalizedWeek) return [];
+  const date = toDate(normalizedWeek);
   return plans
     .filter(p => p.personId === personId)
     .flatMap<WeekDue>(plan => {
@@ -331,31 +332,66 @@ export function staffPayDueForWeek(
       if (plan.kind === 'balance') {
         const remainingBalance = summary.remaining ?? 0;
         const paidFromBank = r2(summary.bankPayouts.reduce((total, payment) =>
-          total + (toDate(payment.weekOf).getTime() === date.getTime() ? paidForEntry(payment) : 0), 0));
+          total + (payrollWeekKey(payment.weekOf) === normalizedWeek ? paidForEntry(payment) : 0), 0));
         const canPay = remainingBalance > 0 && plan.active && date >= toDate(plan.startWeek) && !isPausedWeek(plan, normalizedWeek);
         if (!canPay && paidForEntry(entry) + paidFromBank === 0) return [];
         return [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank }];
       }
+      const remainingBalance = summary.remaining;
+      if (plan.kind === 'installment' && !entry && !week?.scheduled) {
+        const canCatchUp = (remainingBalance ?? 0) > 0 && plan.active &&
+          date >= toDate(plan.startWeek) && !isPausedWeek(plan, normalizedWeek);
+        return canCatchUp ? [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank: 0 }] : [];
+      }
       if (!week || (week.paused && paidForEntry(entry) === 0)) return [];
       if (!entry && (week.scheduled <= 0 || (!plan.active && !plan.pauses?.length))) return [];
       const scheduled = week.paused ? paidForEntry(entry) : week.scheduled;
-      return [{ plan, entry, scheduled, remainingBalance: null, paidFromBank: 0 }];
+      return [{ plan, entry, scheduled, remainingBalance, paidFromBank: 0 }];
     });
 }
 
 export type WeekDueTotals = { scheduled: number; paid: number; outstanding: number; openCount: number };
 
 export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
-  const scheduledPlans = due.filter(d => d.remainingBalance === null);
+  const scheduledPlans = due.filter(d => d.plan.kind !== 'balance' && (d.entry || d.remainingBalance !== 0));
   const scheduled = r2(scheduledPlans.reduce((t, d) => t + d.scheduled, 0));
   const scheduledPaid = scheduledPlans.reduce((t, d) => t + paidForEntry(d.entry), 0);
   const paid = r2(due.reduce((t, d) =>
-    d.remainingBalance !== null && d.plan.direction === 'they_owe' ? t : t + paidForEntry(d.entry) + d.paidFromBank, 0));
+    d.plan.kind === 'balance' && d.plan.direction === 'they_owe' ? t : t + paidForEntry(d.entry) + d.paidFromBank, 0));
   return {
     scheduled,
     paid,
     outstanding: r2(Math.max(0, scheduled - scheduledPaid)),
     // A skipped week is settled for the log's purposes: payroll decided.
-    openCount: scheduledPlans.filter(d => !d.entry).length,
+    openCount: scheduledPlans.filter(d => d.scheduled > 0 && d.remainingBalance !== 0 && !d.entry).length,
   };
+}
+
+/** Recorded Staff bank counts once in the displayed weekly log totals. */
+export function staffBankPaidByLog(
+  logs: WeeklyLog[], plans: StaffPayPlan[], entries: StaffPayEntry[],
+): Map<string, number> {
+  const paidByLog = new Map<string, number>();
+  const keyFor = (personId: string, week: string) => `${personId}/${week}`;
+  const paidWeeks = new Set<string>();
+  for (const entry of entries) {
+    const week = payrollWeekKey(entry.weekOf);
+    if (week && paidForEntry(entry) > 0) paidWeeks.add(keyFor(entry.personId, week));
+  }
+  const logsByWeek = new Map<string, WeeklyLog[]>();
+  for (const log of logs) {
+    const week = payrollWeekKey(log.weekOf);
+    if (!week) continue;
+    const key = keyFor(log.techId, week);
+    if (!paidWeeks.has(key)) continue;
+    const group = logsByWeek.get(key);
+    if (group) group.push(log);
+    else logsByWeek.set(key, [log]);
+  }
+  for (const group of logsByWeek.values()) {
+    const log = pickStaffBankLog(group);
+    const { paid } = staffPayWeekTotals(staffPayDueForWeek(plans, entries, log.techId, log.weekOf));
+    if (paid > 0) paidByLog.set(log.id, paid);
+  }
+  return paidByLog;
 }

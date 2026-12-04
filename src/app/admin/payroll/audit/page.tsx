@@ -1,5 +1,5 @@
 'use client';
-import { logDisplayStatus, pickPrimaryLog, pickStaffBankLog } from '@/lib/weekly-log-core';
+import { logDisplayStatus, pickPrimaryLog, staffBankLogForWeek } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
@@ -47,6 +47,7 @@ import { PAYOUT_BADGE, PayrollAdjustmentDialog } from '@/components/payroll-adju
 import { HeldJobsPanel } from '@/components/held-jobs-panel';
 import { heldJobs } from '@/lib/pay-holds';
 import { StaffPayPanel } from '@/components/staff-pay-panel';
+import { staffBankPaidByLog, type StaffPayPlan, type StaffPayEntry } from '@/lib/staff-pay';
 import { WagesButton } from '@/components/wages-dialog';
 import { PayrollReviewDialog } from '@/app/admin/financials/components/payroll-review-dialog';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
@@ -95,6 +96,8 @@ export default function PayrollAuditPage() {
     const router = useRouter();
     const [technicians, setTechnicians] = useState<Technician[]>([]);
     const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLog[]>([]);
+    const [staffPayPlans, setStaffPayPlans] = useState<StaffPayPlan[]>([]);
+    const [staffPayEntries, setStaffPayEntries] = useState<StaffPayEntry[]>([]);
     // Weekly tab: one technician (or all), picked from an A–Z list.
     const [techFilter, setTechFilter] = useSessionState<string>('admin/payroll/audit:techFilter', 'all');
     const [techQuery, setTechQuery] = useState('');
@@ -123,12 +126,7 @@ export default function PayrollAuditPage() {
     // Weekly-log audit review (moved here from the Accounting page).
     const [reviewLog, setReviewLog] = useState<WeeklyLog | null>(null);
     const staffBankLogId = useMemo(() => {
-        if (!reviewLog) return null;
-        const week = weekOfTime(reviewLog.weekOf);
-        const group = weeklyLogs.filter(log => log.techId === reviewLog.techId &&
-            (log.weekOf === reviewLog.weekOf || (week !== null && weekOfTime(log.weekOf) === week)));
-        if (!group.some(log => log.id === reviewLog.id)) group.push(reviewLog);
-        return pickStaffBankLog(group).id;
+        return reviewLog ? staffBankLogForWeek(weeklyLogs, reviewLog)?.id ?? null : null;
     }, [reviewLog, weeklyLogs]);
     const [reviewOpen, setReviewOpen] = useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -150,10 +148,8 @@ export default function PayrollAuditPage() {
             toast({ title: "Couldn't clean up", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
         } finally { setCleaning(false); }
     };
-    // Memoized per-log settlement so every display/export site (row totals,
-    // CSV, summary chips, Paystub History) reads the exact same number as
-    // the review dialog's "Net Tech Settlement" — computed once per log
-    // instead of re-deriving it inline at each call site.
+    // Memoize job settlement and recorded Staff bank independently so live
+    // payment updates don't recompute job pay.
     const payByLogId = useMemo(() => {
         const map = new Map<string, WeeklyLogPay>();
         weeklyLogs.forEach(log => map.set(log.id, computeWeeklyLogPay(log, jobsById)));
@@ -162,10 +158,16 @@ export default function PayrollAuditPage() {
     // Work pay + reimbursements, split for display.
     const payOf = (log: WeeklyLog) => payByLogId.get(log.id) ?? computeWeeklyLogPay(log, jobsById);
     const settlementOf = (log: WeeklyLog) => payOf(log).total;
+    const staffPaidByLog = useMemo(
+        () => staffBankPaidByLog(weeklyLogs, staffPayPlans, staffPayEntries),
+        [weeklyLogs, staffPayPlans, staffPayEntries],
+    );
+    const staffPaidOf = (log: WeeklyLog) => staffPaidByLog.get(log.id) ?? 0;
+    const weeklyTotalOf = (log: WeeklyLog) => settlementOf(log) + staffPaidOf(log);
     /** Pay categories used in the legend for the visible logs. */
     const breakdownOf = (log: WeeklyLog) => {
         const p = payOf(log);
-        return { ...emptyBreakdown(), job: p.jobPay, reimbursement: p.reimbursementPay, adjustment: p.adjustmentPay };
+        return { ...emptyBreakdown(), job: p.jobPay, reimbursement: p.reimbursementPay, adjustment: p.adjustmentPay, staff: staffPaidOf(log) };
     };
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const [mergingKey, setMergingKey] = useState<string | null>(null);
@@ -198,7 +200,13 @@ export default function PayrollAuditPage() {
         const unsubAsmt = onSharedSnapshot('assignments', snap => {
             setAssignments(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder)));
         });
-        return () => { unsubT(); unsubL(); unsubAdj(); unsubWO(); unsubAsmt(); };
+        const unsubPlans = onSharedSnapshot('staffPayPlans', snap => {
+            setStaffPayPlans(snap.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayPlan)));
+        }, () => setStaffPayPlans([]));
+        const unsubEntries = onSharedSnapshot('staffPayEntries', snap => {
+            setStaffPayEntries(snap.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry)));
+        }, () => setStaffPayEntries([]));
+        return () => { unsubT(); unsubL(); unsubAdj(); unsubWO(); unsubAsmt(); unsubPlans(); unsubEntries(); };
     }, []);
 
     // The open log is kept in the address (?log=<id>) so a refresh reopens it.
@@ -293,10 +301,10 @@ export default function PayrollAuditPage() {
     }, [weeklyLogs, technicians, techFilter, techQuery, statusFilter, dateFrom, dateTo]);
 
     const totals = useMemo(() => ({
-        approved: filteredLogs.filter(l => l.status === 'Approved').reduce((s, l) => s + settlementOf(l), 0),
-        pending: filteredLogs.filter(l => l.status === 'Submitted').reduce((s, l) => s + settlementOf(l), 0),
+        approved: filteredLogs.filter(l => l.status === 'Approved').reduce((s, l) => s + weeklyTotalOf(l), 0),
+        pending: filteredLogs.filter(l => l.status === 'Submitted').reduce((s, l) => s + weeklyTotalOf(l), 0),
         count: filteredLogs.length,
-    }), [filteredLogs, payByLogId]); // eslint-disable-line react-hooks/exhaustive-deps
+    }), [filteredLogs, payByLogId, staffPaidByLog]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Multiple Drafts are a data-integrity issue; a Draft beside an Approved
     // log can also hold later work that needs a fresh payroll review.
@@ -443,7 +451,7 @@ export default function PayrollAuditPage() {
     };
 
     const handleExportCsv = () => {
-        const rows = [['Week Of', 'Tech', 'Status', 'Work Pay', 'Reimbursements', 'Adjustments', 'Total Payout', 'Items']];
+        const rows = [['Week Of', 'Tech', 'Status', 'Work Pay', 'Reimbursements', 'Adjustments', 'Total Payout', 'Items', 'Staff Bank Paid', 'Total Pay']];
         filteredLogs.forEach(log => {
             const tech = technicians.find(t => t.id === log.techId);
             rows.push([
@@ -455,6 +463,8 @@ export default function PayrollAuditPage() {
                 payOf(log).adjustmentPay.toFixed(2),
                 String(settlementOf(log)),
                 String(log.items?.length || 0),
+                staffPaidOf(log).toFixed(2),
+                weeklyTotalOf(log).toFixed(2),
             ]);
         });
         const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
@@ -563,8 +573,8 @@ export default function PayrollAuditPage() {
                                             <p className="hidden sm:block text-[11px] text-text-muted font-mono whitespace-nowrap">Week of {log.weekOf} · {log.id.toUpperCase()}</p>
                                         </div>
                                         <div className="sm:hidden shrink-0 text-right">
-                                            <p className="text-[13px] font-semibold font-mono text-text-green">${settlementOf(log).toFixed(2)}</p>
-                                            <WeeklyPayBreakdown pay={payOf(log)} stacked />
+                                            <p className="text-[13px] font-semibold font-mono text-text-green">${weeklyTotalOf(log).toFixed(2)}</p>
+                                            <WeeklyPayBreakdown pay={payOf(log)} staffPaid={staffPaidOf(log)} stacked />
                                         </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start sm:gap-1">
@@ -577,9 +587,9 @@ export default function PayrollAuditPage() {
                                     </div>
                                     <div className="hidden sm:block text-right">
                                         <p className="text-[12px] font-bold font-mono text-text-green">
-                                            ${settlementOf(log).toFixed(2)}
+                                            ${weeklyTotalOf(log).toFixed(2)}
                                         </p>
-                                        <WeeklyPayBreakdown pay={payOf(log)} stacked />
+                                        <WeeklyPayBreakdown pay={payOf(log)} staffPaid={staffPaidOf(log)} stacked />
                                         <p className="text-[10px] text-text-muted">{log.items?.length || 0} {log.items?.length === 1 ? 'job' : 'jobs'}</p>
                                     </div>
                                     <div

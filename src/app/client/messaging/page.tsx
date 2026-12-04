@@ -1,7 +1,7 @@
 'use client';
 import { NotificationService } from '@/lib/notification-service';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { conversationFromLink } from '@/lib/message-link';
 import { db, auth, storage } from '@/lib/firebase';
@@ -10,15 +10,17 @@ import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage
 import { onAuthStateChanged } from 'firebase/auth';
 import { useClientProjects } from '@/hooks/use-client-data';
 import { useDirectory } from '@/hooks/use-directory';
+import { ConversationSortSelect, ConversationUnread, InactiveContactIcon, MessageContactIcon } from '@/components/conversation-list-controls';
+import { conversationActivity, orderConversations, type ConversationSort } from '@/lib/conversation-list';
+import { isAdmin } from '@/lib/permissions';
 import type { Technician, Project } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import {
-  MessageSquare, Send, Briefcase, Users, ShieldCheck,
+  MessageSquare, Send, Briefcase, Users,
   Paperclip, X, Image as ImageIcon,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -35,14 +37,13 @@ type DmMessage = {
   imageUrls?: string[];
   timestamp: string;
   createdAt?: string;
+  read?: boolean;
   readBy?: string[];
 };
 
 type ThreadKey =
-  | { type: 'dm'; contactId: string; contactName: string; contactAvatar?: string }
+  | { type: 'dm'; contactId: string; contactName: string }
   | { type: 'project'; projectId: string; projectName: string };
-
-const ADMIN_ROLES = ['super_admin', 'dispatch_admin', 'payroll_admin'];
 
 export default function ClientMessagingPage() {
   const { toast } = useToast();
@@ -50,9 +51,10 @@ export default function ClientMessagingPage() {
   const [currentUser, setCurrentUser] = useState<Technician | null>(null);
   // Admins, colleagues and crew from the public directory (clients can't
   // read `users`, so contacts used to be empty).
-  const allUsers = useDirectory();
+  const allUsers = useDirectory(true);
   const [messages, setMessages] = useState<DmMessage[]>([]);
   const [selectedThread, setSelectedThread] = useState<ThreadKey | null>(null);
+  const [conversationSort, setConversationSort] = useState<ConversationSort>('latest');
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null);
@@ -109,14 +111,14 @@ export default function ClientMessagingPage() {
   }, [selectedThread, messages, firebaseUid]);
 
   const myId = firebaseUid || currentUser?.id || '';
+  const activity = useMemo(() => conversationActivity(messages, myId), [messages, myId]);
 
-  const contacts = allUsers.filter(u => {
+  const contacts = orderConversations(allUsers.filter(u => {
     if (!currentUser || u.id === myId) return false;
-    const roles = (u.roles || []) as string[];
-    const isAdmin = roles.some(r => ADMIN_ROLES.includes(r));
     const isSameCompany = u.clientCompany && u.clientCompany === currentUser.clientCompany;
-    return isAdmin || isSameCompany;
-  });
+    return isAdmin(u) || isSameCompany;
+  }), activity.contacts, conversationSort, contact => contact.id, contact => contact.name || '');
+  const selectedContact = selectedThread?.type === 'dm' ? allUsers.find(user => user.id === selectedThread.contactId) : undefined;
 
   // ?dm=<userId> / ?project=<id> (from the messages menu or a notification)
   // opens that conversation once its contact or project has loaded.
@@ -127,17 +129,17 @@ export default function ClientMessagingPage() {
   useEffect(() => {
     if (linkDm) {
       const c = allUsers.find(u => u.id === linkDm);
-      if (c) setSelectedThread({ type: 'dm', contactId: c.id, contactName: c.name, contactAvatar: c.avatarUrl });
+      if (c) setSelectedThread({ type: 'dm', contactId: c.id, contactName: c.name });
     } else if (linkProject) {
       const p = allProjects.find(x => x.id === linkProject);
       if (p) setSelectedThread({ type: 'project', projectId: p.id, projectName: p.name });
     }
   }, [linkDm, linkProject, allUsers, allProjects]);
 
-  const companyProjects = allProjects.filter(p =>
+  const companyProjects = orderConversations(allProjects.filter(p =>
     p.status !== 'completed' &&
     currentUser?.clientCompany && p.client === currentUser.clientCompany
-  );
+  ), activity.projects, conversationSort, project => project.id, project => project.name || '');
 
   const threadMessages = messages.filter(m => {
     if (!selectedThread) return false;
@@ -150,14 +152,6 @@ export default function ClientMessagingPage() {
   }).sort((a, b) =>
     (a.timestamp || a.createdAt || '').localeCompare(b.timestamp || b.createdAt || '')
   );
-
-  const unreadFor = (thread: ThreadKey) =>
-    messages.filter(m => {
-      if ((m.readBy || []).includes(myId)) return false;
-      if (thread.type === 'dm')
-        return m.senderId === thread.contactId && m.receiverId === myId;
-      return m.projectId === thread.projectId && m.senderId !== myId;
-    }).length;
 
   const handleImageUpload = async (file: File) => {
     if (!firebaseUid) {
@@ -219,25 +213,26 @@ export default function ClientMessagingPage() {
 
       <div className="flex flex-1 flex-col gap-4 min-h-0 md:flex-row">
         {/* Contact & project list */}
-        <div className="max-h-56 shrink-0 flex flex-col gap-4 overflow-y-auto pr-1 md:max-h-none md:w-64">
+        <div className="max-h-64 shrink-0 flex flex-col gap-3 overflow-y-auto pr-1 md:max-h-none md:w-64">
+          <div className="sticky top-0 z-10 bg-bg-secondary"><ConversationSortSelect value={conversationSort} onChange={setConversationSort} /></div>
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-2 flex items-center gap-1.5">
               <Users size={12} /> Contacts
             </p>
             <div className="space-y-0.5">
               {contacts.length === 0 && (
-                <p className="text-[12px] text-text-muted px-1 py-2">No contacts yet</p>
+                <p className="text-[12px] text-text-muted px-1 py-2">
+                  {conversationSort === 'unread' ? 'No unread direct conversations.' : 'No contacts yet.'}
+                </p>
               )}
               {contacts.map(contact => {
                 const thread: ThreadKey = {
                   type: 'dm',
                   contactId: contact.id,
                   contactName: contact.name,
-                  contactAvatar: contact.avatarUrl,
                 };
-                const unread = unreadFor(thread);
+                const unread = activity.contacts.get(contact.id)?.unread ?? 0;
                 const active = selectedThread?.type === 'dm' && selectedThread.contactId === contact.id;
-                const isAdmin = (contact.roles || []).some((r: string) => ADMIN_ROLES.includes(r));
                 return (
                   <button
                     key={contact.id}
@@ -249,26 +244,10 @@ export default function ClientMessagingPage() {
                         : 'hover:bg-bg-tertiary border border-transparent'
                     )}
                   >
-                    <div className="relative shrink-0">
-                      <Avatar className="h-7 w-7 border border-border-sub">
-                        <AvatarImage src={contact.avatarUrl} />
-                        <AvatarFallback className="text-[11px]">{(contact.name || '?').charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      {isAdmin && (
-                        <div className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-brand-red rounded-full flex items-center justify-center">
-                          <ShieldCheck size={8} className="text-white" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={cn('text-[13px] font-medium truncate leading-tight', active ? 'text-brand-red' : 'text-text-primary')}>{contact.name}</p>
-                      <p className="text-[12px] text-text-muted">{isAdmin ? 'Account team' : 'Coworker'}</p>
-                    </div>
-                    {unread > 0 && (
-                      <span className="text-[10px] font-bold bg-brand-red text-white rounded-full min-w-[16px] h-4 flex items-center justify-center px-1 shrink-0">
-                        {unread > 99 ? '99+' : unread}
-                      </span>
-                    )}
+                    <MessageContactIcon contact={contact} />
+                    <span className={cn('min-w-0 flex-1 truncate text-[13px] font-medium', active ? 'text-brand-red' : 'text-text-primary')}>{contact.name}</span>
+                    <InactiveContactIcon contact={contact} />
+                    <ConversationUnread count={unread} />
                   </button>
                 );
               })}
@@ -287,7 +266,7 @@ export default function ClientMessagingPage() {
                     projectId: project.id,
                     projectName: project.name,
                   };
-                  const unread = unreadFor(thread);
+                  const unread = activity.projects.get(project.id)?.unread ?? 0;
                   const active = selectedThread?.type === 'project' && selectedThread.projectId === project.id;
                   return (
                     <button
@@ -335,11 +314,9 @@ export default function ClientMessagingPage() {
               <div className="border-b border-border-sub px-4 py-2.5 flex items-center gap-3 bg-bg-tertiary/40 shrink-0">
                 {selectedThread.type === 'dm' ? (
                   <>
-                    <Avatar className="h-7 w-7 border border-border-sub">
-                      <AvatarImage src={selectedThread.contactAvatar} />
-                      <AvatarFallback className="text-[11px]">{(selectedThread.contactName || '?').charAt(0)}</AvatarFallback>
-                    </Avatar>
+                    <MessageContactIcon contact={selectedContact} />
                     <p className="text-[13px] font-semibold text-text-primary">{selectedThread.contactName}</p>
+                    <InactiveContactIcon contact={selectedContact} />
                   </>
                 ) : (
                   <>
@@ -371,11 +348,9 @@ export default function ClientMessagingPage() {
                         <div key={msg.id} className={cn('flex flex-col gap-1', isMe ? 'items-end' : 'items-start')}>
                           {!isMe && (
                             <div className="flex items-center gap-1.5 px-1">
-                              <Avatar className="h-5 w-5">
-                                <AvatarImage src={sender?.avatarUrl} />
-                                <AvatarFallback className="text-[10px]">{senderName.charAt(0)}</AvatarFallback>
-                              </Avatar>
+                              <MessageContactIcon contact={sender} staffChannel={msg.senderId === 'admin'} className="size-5" />
                               <p className="text-[12px] font-semibold text-text-secondary">{senderName}</p>
+                              <InactiveContactIcon contact={sender} />
                             </div>
                           )}
                           <div className={cn(

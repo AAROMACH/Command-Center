@@ -290,24 +290,34 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
     const shared = data.lineItems.filter(line => !line.jobId || !jobIds.has(line.jobId));
     if (shared.length) sections.push({ title: 'Invoice-wide charges', details: '', lines: shared, groupByCategory: false });
 
+    const sectionWidth = W - 2 * M;
+    const headingInset = 10;
+    const headingLineHeight = 14;
+    const drawSectionHeading = (lines: string[], fontSize: number) => {
+      doc.setDrawColor(150); doc.setFillColor(249, 249, 249); doc.setLineWidth(0.75);
+      doc.rect(M, y - 13, sectionWidth, lines.length * headingLineHeight + 9, 'FD');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(fontSize); doc.setTextColor(25);
+      for (const line of lines) {
+        doc.text(line, M + headingInset, y);
+        y += headingLineHeight;
+      }
+      y += 8;
+    };
+
     for (const section of sections) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-      const title = doc.splitTextToSize(section.title, W - 2 * M) as string[];
+      const title = doc.splitTextToSize(section.title, sectionWidth - 2 * headingInset) as string[];
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-      const details = section.details ? doc.splitTextToSize(section.details, W - 2 * M) as string[] : [];
+      const details = section.details ? doc.splitTextToSize(section.details, sectionWidth) as string[] : [];
       const continuation = () => {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(70);
-        doc.text(title[0] + ' (continued)', M, y);
-        y += 18;
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+        const continuedTitle = doc.splitTextToSize(title[0] + ' (continued)', sectionWidth - 2 * headingInset) as string[];
+        drawSectionHeading(continuedTitle, 9);
+        y += 5;
       };
 
-      newPageIfNeeded(76 + title.length * 14 + Math.min(details.length, 3) * 12);
-      for (const text of title) {
-        newPageIfNeeded(14);
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(25);
-        doc.text(text, M, y);
-        y += 14;
-      }
+      newPageIfNeeded(84 + title.length * headingLineHeight + Math.min(details.length, 3) * 12);
+      drawSectionHeading(title, 11);
       for (const text of details) {
         if (newPageIfNeeded(12)) continuation();
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(85);
@@ -324,7 +334,7 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
         lineRow(line, continuation, label);
         previousCategory = category;
       }
-      y += 8;
+      y += 18;
     }
   } else {
     header();

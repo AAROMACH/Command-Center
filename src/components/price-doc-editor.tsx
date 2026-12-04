@@ -649,8 +649,8 @@ export function PriceDocEditor({
                 {batchJobIds.map(id => {
                   const job = invoiceJobRef(id);
                   return (
-                    <section key={id} className="space-y-4 rounded-lg border border-border-sub p-3">
-                      <div>
+                    <section key={id} className="space-y-4 rounded-lg border-2 border-border-main p-4">
+                      <div className="border-b border-border-sub pb-3">
                         <h3 className="text-sm font-semibold text-text-primary">{job.title}</h3>
                         <p className="text-xs text-text-muted">{[job.location, job.date].filter(Boolean).join(' · ')}</p>
                       </div>

@@ -75,6 +75,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { PayrollTicketDecision } from '@/components/payroll-ticket-decision';
 import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
+import { StaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
 
 type PayrollReviewDialogProps = {
@@ -1840,6 +1841,15 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 ))}
                             </div>
                         )}
+                        {/* Staff pay for this week, so payroll ticks it off on
+                            the log they are already approving. */}
+                        <StaffPayOnLog
+                            personId={localLog.techId}
+                            personName={allTechnicians.find(t => t.id === localLog.techId)?.name || 'this person'}
+                            weekOf={localLog.weekOf}
+                            by={auth.currentUser?.displayName || 'Payroll'}
+                            canEdit={canOverrideDispute}
+                        />
                         <LogApprovalHistory key={localLog.id} logId={localLog.id} submittedAt={localLog.submittedAt} />
                     </DialogHeader>
 

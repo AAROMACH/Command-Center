@@ -216,3 +216,56 @@ export async function deleteStaffPayPlan(planId: string): Promise<void> {
   }
   await deleteDoc(doc(db, 'staffPayPlans', planId));
 }
+
+// ── On a weekly log ───────────────────────────────────────────────────────
+
+export type WeekDue = {
+  plan: StaffPayPlan;
+  /** Owed for this week under the plan's schedule. */
+  scheduled: number;
+  /** What payroll recorded, if they have. */
+  entry: StaffPayEntry | null;
+};
+
+/**
+ * What a person is owed outside their jobs for one week.
+ *
+ * Staff pay lived only in the Payroll settings panel, so paying it meant
+ * leaving the log you were already approving, finding the person, and
+ * remembering which week. Surfacing it on the log lets payroll tick it off
+ * where they already are.
+ *
+ * Balance plans have no weekly schedule, so they are not due in any given
+ * week and are left out; they are paid from the panel, against the balance.
+ */
+export function staffPayDueForWeek(
+  plans: StaffPayPlan[],
+  entries: StaffPayEntry[],
+  personId: string,
+  weekOf: string,
+): WeekDue[] {
+  return plans
+    .filter(p => p.personId === personId && p.kind !== 'balance')
+    // An inactive plan with nothing recorded owes nothing; one already paid
+    // that week still shows, so the log says what happened.
+    .map(plan => {
+      const week = summarizePlan(plan, entries, weekOf).weeks.find(w => w.weekOf === weekOf);
+      return week ? { plan, scheduled: week.scheduled, entry: week.entry } : null;
+    })
+    .filter((x): x is WeekDue => !!x)
+    .filter(d => d.entry || (d.plan.active && d.scheduled > 0));
+}
+
+export type WeekDueTotals = { scheduled: number; paid: number; outstanding: number; openCount: number };
+
+export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
+  const scheduled = r2(due.reduce((t, d) => t + d.scheduled, 0));
+  const paid = r2(due.reduce((t, d) => t + (d.entry?.paid || 0), 0));
+  return {
+    scheduled,
+    paid,
+    outstanding: r2(Math.max(0, scheduled - paid)),
+    // A skipped week is settled for the log's purposes: payroll decided.
+    openCount: due.filter(d => !d.entry).length,
+  };
+}

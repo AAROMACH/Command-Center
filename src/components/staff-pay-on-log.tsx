@@ -54,7 +54,8 @@ export function StaffPayOnLog({
   const [partial, setPartial] = useState<Record<string, string>>({});
   const { due, totals } = staffPay;
 
-  if (due.length === 0) return null;
+  const openPlans = due.filter(({ remainingBalance }) => remainingBalance !== 0);
+  if (openPlans.length === 0) return null;
 
   const record = async (
     plan: StaffPayPlan, scheduled: number, status: 'paid' | 'skipped', paid: number, entry: StaffPayEntry | null,
@@ -71,7 +72,9 @@ export function StaffPayOnLog({
       toast({
         title: status === 'skipped' ? 'Marked skipped' : plan.direction === 'they_owe' ? 'Payment received' : 'Recorded as paid',
         description: status === 'skipped'
-          ? plan.kind === 'balance' ? `${plan.label} — the balance stays open.` : `${plan.label} — the week goes to the plan's bank, still owed.`
+          ? scheduled > 0
+            ? `${plan.label} — the week goes to the plan's bank, still owed.`
+            : `${plan.label} — the balance stays open.`
           : `${plan.label} — $${paid.toFixed(2)}.`,
       });
     } catch (e) {
@@ -82,7 +85,7 @@ export function StaffPayOnLog({
   };
 
   return (
-    <div className={cn('rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2 space-y-2 text-left', className)}>
+    <div className={cn('space-y-2 text-left', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-blue">
           <Banknote size={12} /> Staff bank this week
@@ -93,20 +96,22 @@ export function StaffPayOnLog({
         </p>
       </div>
 
-      {due.map(({ plan, scheduled, entry, remainingBalance, paidFromBank }) => {
+      {openPlans.map(({ plan, scheduled, entry, remainingBalance, paidFromBank }) => {
         const busy = busyId === plan.id;
         const editing = editingId === plan.id;
         const key = plan.id;
-        const isBalance = remainingBalance !== null;
+        const isBalance = plan.kind === 'balance';
+        const remaining = remainingBalance ?? 0;
         const receivesPayment = isBalance && plan.direction === 'they_owe';
         const recorded = entry?.status === 'paid' ? entry.paid : 0;
         const paidThisWeek = recorded + paidFromBank;
         const maxPayment = (remainingBalance ?? 0) + recorded;
         const typed = partial[key]?.trim();
-        const amount = typed ? Number(typed) : isBalance ? 0 : scheduled;
+        const defaultAmount = isBalance ? 0 : scheduled || Math.min(remaining, plan.weeklyAmount);
+        const amount = typed ? Number(typed) : defaultAmount;
         const canRecord = canEdit && (!isBalance || !!entry || maxPayment > 0);
         return (
-          <div key={key} className="flex flex-wrap items-center justify-between gap-2 border-t border-border-sub pt-1.5 first:border-0 first:pt-0">
+          <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-text-primary">{plan.label}</p>
               <p className="text-[11px] text-text-muted">
@@ -114,13 +119,14 @@ export function StaffPayOnLog({
                   <>
                     {paidThisWeek > 0 && <>{receivesPayment ? 'Received' : 'Paid'} ${paidThisWeek.toFixed(2)} this week · </>}
                     {entry?.status === 'skipped' && 'Skipped · '}
-                    {remainingBalance === 0 ? 'Balance settled' : `$${remainingBalance.toFixed(2)} remaining`}
+                    ${remaining.toFixed(2)} remaining
                   </>
                 ) : entry
                   ? entry.status === 'skipped'
-                    ? `Skipped — $${scheduled.toFixed(2)} still owed, in the plan's bank`
+                    ? scheduled > 0 ? `Skipped — ${scheduled.toFixed(2)} still owed, in the plan's bank` : 'Skipped'
                     : `Paid $${(entry.paid || 0).toFixed(2)}${entry.paid < scheduled ? ` of $${scheduled.toFixed(2)} — the rest is banked` : ''}`
-                  : `$${scheduled.toFixed(2)} due`}
+                  : scheduled > 0 ? `${scheduled.toFixed(2)} due` : 'Banked amount available'}
+                {!isBalance && remainingBalance !== null && ` · ${remaining.toFixed(2)} remaining`}
                 {entry?.by ? ` · ${entry.by}` : ''}
               </p>
             </div>
@@ -128,7 +134,7 @@ export function StaffPayOnLog({
             {!canRecord ? null : entry && !editing ? (
               <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
                 onClick={() => {
-                  const initial = entry.status === 'paid' ? entry.paid.toFixed(2) : isBalance ? '' : scheduled.toFixed(2);
+                  const initial = entry.status === 'paid' ? entry.paid.toFixed(2) : isBalance ? '' : defaultAmount.toFixed(2);
                   setPartial(p => ({ ...p, [key]: initial }));
                   setEditingId(key);
                 }}
@@ -143,7 +149,7 @@ export function StaffPayOnLog({
                 <Input
                   value={partial[key] ?? ''}
                   onChange={e => setPartial(p => ({ ...p, [key]: e.target.value }))}
-                  placeholder={isBalance ? '0.00' : scheduled.toFixed(2)}
+                  placeholder={defaultAmount.toFixed(2)}
                   inputMode="decimal"
                   className="h-7 w-20 text-[11px]"
                   aria-label={`Amount ${receivesPayment ? 'received' : 'paid'} for ${plan.label}`}

@@ -76,6 +76,8 @@ import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { PayrollTicketDecision } from '@/components/payroll-ticket-decision';
 import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
 import { toggleVerified, unverifiedItems } from '@/lib/payroll-verify';
+import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
+import { PayKindLegend } from '@/components/pay-kind-legend';
 import { StaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
 
@@ -1829,8 +1831,13 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             </div>
                         </div>
                         {(localLog.payAdjustments || []).some(a => a.kind !== 'held_job') && (
-                            <div className="rounded-xl border border-accent-gold/40 bg-accent-gold/5 px-3 py-2 space-y-1.5 text-left">
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-gold">Pay adjustments paid on this log</p>
+                            <div className={cn('rounded-xl border px-3 py-2 space-y-1.5 text-left', PAY_KIND_SOFT.adjustment)}>
+                                {/* Work from another week, paid on this one. The job
+                                    stays on its own week; this is where the money moved. */}
+                                <p className={cn('flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider', PAY_KIND_TEXT.adjustment)}>
+                                    <span className={cn('h-2 w-2 rounded-full', PAY_KIND_DOT.adjustment)} />
+                                    Paid on this log, worked another week
+                                </p>
                                 {(localLog.payAdjustments || []).filter(a => a.kind !== 'held_job').map(a => (
                                     <div key={a.id} className="flex items-start justify-between gap-3 text-[12px]">
                                         <div className="min-w-0">
@@ -1839,7 +1846,9 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                 {a.paidAmount != null && a.correctAmount != null ? `Paid $${a.paidAmount.toFixed(2)} → should be $${a.correctAmount.toFixed(2)}. ` : ''}{a.reason}
                                             </p>
                                         </div>
-                                        <span className={cn('font-mono font-bold shrink-0', a.amount >= 0 ? 'text-text-green' : 'text-text-red')}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
+                                        {/* Gold says what this money is — a correction —
+                                            and the sign says which way it goes. */}
+                                        <span className={cn('font-mono font-bold shrink-0', a.amount >= 0 ? PAY_KIND_TEXT.adjustment : 'text-text-red')}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
                                     </div>
                                 ))}
                             </div>

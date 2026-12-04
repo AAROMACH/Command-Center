@@ -75,17 +75,19 @@ export function DocPreviewButton({
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex h-[90vh] max-w-4xl flex-col gap-0 overflow-hidden bg-bg-elevated p-0">
-          <DialogHeader className="flex-row items-center justify-between gap-3 border-b border-border-sub p-4">
-            <DialogTitle className="text-[15px]">
-              {isQuote ? 'Quote' : 'Invoice'} {number}
-              <span className="ml-2 text-[11px] font-normal text-text-muted">as the customer sees it</span>
+        <DialogContent className="flex h-[90vh] w-[calc(100vw-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden bg-bg-elevated p-0">
+          {/* Wraps on a phone: the title and the download button cannot share
+              one line at 360px, and the dialog's own close button needs room. */}
+          <DialogHeader className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-sub p-4 pr-12">
+            <DialogTitle className="min-w-0 text-[15px]">
+              <span className="truncate">{isQuote ? 'Quote' : 'Invoice'} {number}</span>
+              <span className="ml-2 hidden text-[11px] font-normal text-text-muted sm:inline">as the customer sees it</span>
             </DialogTitle>
             {url && (
               <a
                 href={url}
                 download={`Aaromach-${isQuote ? 'Quote' : 'Invoice'}-${number.replace(/[^\w-]+/g, '_')}.pdf`}
-                className="mr-6 flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-sub px-3 text-[12px] font-medium text-text-secondary hover:text-text-primary"
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-sub px-3 text-[12px] font-medium text-text-secondary hover:text-text-primary"
               >
                 <FileDown size={13} /> Download
               </a>

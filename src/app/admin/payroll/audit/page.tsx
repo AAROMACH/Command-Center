@@ -3,6 +3,8 @@ import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
+import { emptyBreakdown, PAY_KIND_DOT, PAY_KIND_LABEL, presentKinds } from '@/lib/pay-kinds';
+import { PayKindLegend } from '@/components/pay-kind-legend';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
@@ -168,6 +170,11 @@ export default function PayrollAuditPage() {
     // Work pay + reimbursements, split for display.
     const payOf = (log: WeeklyLog) => payByLogId.get(log.id) ?? computeWeeklyLogPay(log, jobsById);
     const settlementOf = (log: WeeklyLog) => payOf(log).total;
+    /** What kinds of money are in a log, for the colour dots on its row. */
+    const breakdownOf = (log: WeeklyLog) => {
+        const p = payOf(log);
+        return { ...emptyBreakdown(), job: p.jobPay, reimbursement: p.reimbursementPay, adjustment: p.adjustmentPay };
+    };
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const [mergingKey, setMergingKey] = useState<string | null>(null);
     const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
@@ -562,6 +569,14 @@ export default function PayrollAuditPage() {
                                                 <Badge variant={statusVariant(logDisplayStatus(log))} className="sm:hidden text-[10px] h-5 shrink-0">{logDisplayStatus(log)}</Badge>
                                             </div>
                                             <p className="hidden sm:block text-[11px] text-text-muted font-mono whitespace-nowrap">Week of {log.weekOf} · {log.id.toUpperCase()}</p>
+                                            {/* What is in this week's money, without opening it. */}
+                                            {presentKinds(breakdownOf(log)).length > 1 && (
+                                                <span className="mt-1 hidden sm:flex items-center gap-1">
+                                                    {presentKinds(breakdownOf(log)).map(k => (
+                                                        <span key={k} title={PAY_KIND_LABEL[k]} className={cn('h-1.5 w-1.5 rounded-full', PAY_KIND_DOT[k])} />
+                                                    ))}
+                                                </span>
+                                            )}
                                         </div>
                                         <p className={cn('sm:hidden shrink-0 text-[13px] font-semibold font-mono', log.paid ? 'text-text-green' : log.status === 'Approved' ? 'text-brand-blue' : 'text-text-primary')}>
                                             ${settlementOf(log).toFixed(2)}
@@ -954,6 +969,12 @@ export default function PayrollAuditPage() {
                             {(dateFrom || dateTo) && <button onClick={() => { setDateFrom(''); setDateTo(''); }} className="text-[11px] text-brand-red font-bold hover:underline">Clear</button>}
                         </div>
                     </div>
+                    {/* Explained once, here, and only the kinds actually present
+                        in what is on screen. */}
+                    <PayKindLegend
+                        className="px-1"
+                        kinds={Array.from(new Set(logsPager.items.flatMap(l => presentKinds(breakdownOf(l)))))}
+                    />
                     {renderLogList(logsPager.items)}
                     <ListPager pager={logsPager} noun="logs" />
                 </TabsContent>

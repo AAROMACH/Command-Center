@@ -12,7 +12,7 @@ import { cn } from '@/lib/utils';
 
 const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`;
 
-function when(at: string) {
+export function formatPayHistoryDate(at: string) {
   const t = payEventTime(at);
   if (!t) return at || '—';
   const d = new Date(t);
@@ -75,18 +75,25 @@ export function useAssignmentPayHistory(job: WorkOrder | null, workOrderId: stri
   return history;
 }
 
-export function PayHistorySection({ history }: { history: AssignmentPayHistory | null }) {
+export function PayHistorySection({ history, showAuditDetails = true }: {
+  history: AssignmentPayHistory | null;
+  showAuditDetails?: boolean;
+}) {
   if (!history) return <LoadingState label="Loading pay history…" rows={3} />;
   const { lines, events, summary } = history;
   if (!lines.length && !events.length) {
-    return <EmptyState icon={DollarSign} title="No pay history yet" description="This job isn't on any weekly log, and no adjustments were made for it." />;
+    return <EmptyState icon={DollarSign} title="No pay history yet" description={showAuditDetails
+      ? "This job isn't on any weekly log, and no adjustments were made for it."
+      : "This job isn't on one of your weekly logs yet."} />;
   }
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border-sub bg-bg-secondary p-4">
-        <p className="text-[12px] font-semibold text-text-muted">Summary</p>
-        <p className="mt-1 text-[14px] font-semibold text-text-primary break-words">{summary.text}</p>
-      </div>
+      {showAuditDetails && (
+        <div className="rounded-xl border border-border-sub bg-bg-secondary p-4">
+          <p className="text-[12px] font-semibold text-text-muted">Summary</p>
+          <p className="mt-1 text-[14px] font-semibold text-text-primary break-words">{summary.text}</p>
+        </div>
+      )}
 
       <div className="rounded-xl border border-border-sub bg-bg-secondary p-4">
         <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-text-primary">
@@ -100,7 +107,7 @@ export function PayHistorySection({ history }: { history: AssignmentPayHistory |
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[13px] font-semibold text-text-primary">{l.techName}</span>
                     <span className="text-[11px] text-text-muted">{l.isHelper ? 'Helper' : 'Lead'}</span>
-                    <StatusBadge kind="log" value={l.status} />
+                    {(showAuditDetails || l.status !== 'Paid' || l.paidOnLog) && <StatusBadge kind="log" value={l.status} />}
                     {l.held && <StatusBadge kind="pay" value="submitted" label="Held" />}
                     {l.removedHelper && <StatusBadge kind="log" value="rejected" label="Removed as helper" />}
                     {l.dispute && <StatusBadge kind="log" value="rejected" label="Disputed" />}
@@ -108,20 +115,32 @@ export function PayHistorySection({ history }: { history: AssignmentPayHistory |
                   <p className="text-[12px] text-text-secondary">
                     Week of {l.weekOf} · <span className="font-mono text-[11px] text-text-muted">{l.logId}</span>
                   </p>
-                  {(l.approvedAt || l.paidAt) && (
+                  {!showAuditDetails && (
+                    <div className="space-y-0.5 text-[12px] text-text-secondary">
+                      <p>Pay input {l.payInput === null ? 'unavailable' : money(l.payInput)}</p>
+                      {l.reviewedAt && <p>Assignment reviewed {formatPayHistoryDate(l.reviewedAt)}</p>}
+                      {(l.approvedAt || l.status === 'Approved' || l.status === 'Paid') && (
+                        <p>Weekly log approved {l.approvedAt ? formatPayHistoryDate(l.approvedAt) : '· date unavailable'}</p>
+                      )}
+                      {l.paidOnLog && <p>Marked paid {l.paidAt ? formatPayHistoryDate(l.paidAt) : '· date unavailable'}</p>}
+                    </div>
+                  )}
+                  {showAuditDetails && (l.approvedAt || l.paidAt) && (
                     <p className="text-[11px] text-text-muted">
-                      {l.approvedAt && <>Approved {when(l.approvedAt)}{l.approvedByName ? ` by ${l.approvedByName}` : ''}</>}
+                      {l.approvedAt && <>Approved {formatPayHistoryDate(l.approvedAt)}{l.approvedByName ? ` by ${l.approvedByName}` : ''}</>}
                       {l.approvedAt && l.paidAt && ' · '}
-                      {l.paidAt && <>Paid {when(l.paidAt)}{l.paidByName ? ` by ${l.paidByName}` : ''}</>}
+                      {l.paidAt && <>Paid {formatPayHistoryDate(l.paidAt)}{l.paidByName ? ` by ${l.paidByName}` : ''}</>}
                     </p>
                   )}
                   {l.hold && (
                     <p className="text-[11px] text-text-muted">
-                      {l.hold.status === 'held' ? 'Held' : 'Hold released'} {money(l.hold.amount)} — {l.hold.reason}
-                      {l.hold.releasedWeekOf ? ` · paid on week of ${l.hold.releasedWeekOf}` : ''}
+                      {l.hold.status === 'held' ? 'On hold' : 'Hold released'} {money(l.hold.amount)}{l.hold.reason ? ` · ${l.hold.reason}` : ''}
+                      {l.hold.status === 'held' && l.hold.heldAt ? ` · held ${formatPayHistoryDate(l.hold.heldAt)}` : ''}
+                      {l.hold.status === 'released' && l.hold.releasedAt ? ` · released ${formatPayHistoryDate(l.hold.releasedAt)}` : ''}
+                      {l.hold.releasedWeekOf ? ` · scheduled for week of ${l.hold.releasedWeekOf}` : ''}
                     </p>
                   )}
-                  {l.dispute && (
+                  {showAuditDetails && l.dispute && (
                     <p className="text-[11px] text-text-muted break-words">
                       Dispute: {l.dispute.kind}{l.dispute.reason ? ` — ${l.dispute.reason}` : ''}
                       {l.dispute.decision ? ` · decided ${l.dispute.decision === 'yes' ? 'Yes' : 'No'}${l.dispute.by ? ` by ${l.dispute.by}` : ''}${l.dispute.note ? ` (${l.dispute.note})` : ''}` : ' · awaiting decision'}
@@ -135,7 +154,7 @@ export function PayHistorySection({ history }: { history: AssignmentPayHistory |
         ) : <p className="text-[12px] text-text-muted">Not on any weekly log.</p>}
       </div>
 
-      <div className="rounded-xl border border-border-sub bg-bg-secondary p-4">
+      {showAuditDetails && <div className="rounded-xl border border-border-sub bg-bg-secondary p-4">
         <p className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-text-primary">
           <History size={14} className="text-text-muted" /> Pay timeline
         </p>
@@ -149,7 +168,7 @@ export function PayHistorySection({ history }: { history: AssignmentPayHistory |
                   {e.amount != null && <span className="shrink-0 font-mono text-[12px] tabular-nums text-text-secondary">{money(e.amount)}</span>}
                 </div>
                 <p className="text-[11px] text-text-muted break-words">
-                  {when(e.at)}{e.who ? ` · ${e.who}` : ''}
+                  {formatPayHistoryDate(e.at)}{e.who ? ` · ${e.who}` : ''}
                   {e.logId && <> · <span className="font-mono">{e.logId}</span></>}
                 </p>
                 {e.detail && <p className="mt-0.5 text-[12px] text-text-secondary break-words">{e.detail}</p>}
@@ -157,7 +176,7 @@ export function PayHistorySection({ history }: { history: AssignmentPayHistory |
             </li>
           ))}
         </ol>
-      </div>
+      </div>}
     </div>
   );
 }

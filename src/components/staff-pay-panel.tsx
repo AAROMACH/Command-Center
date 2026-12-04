@@ -21,6 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
+const staffBankCard = 'space-y-3 rounded-xl border border-brand-purple/40 bg-brand-purple/5 p-4';
+
 const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 /** "Every week" / "Installment of $2,000" / "Balance of $1,200 — they owe us". */
@@ -145,7 +147,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[14px] font-semibold text-text-primary flex items-center gap-2"><PiggyBank size={15} className="text-brand-red" /> Staff bank</p>
+          <p className="text-[14px] font-semibold text-brand-purple flex items-center gap-2"><PiggyBank size={15} /> Staff bank</p>
           <p className="text-[12px] text-text-muted">Recurring staff payments, installments and balances owed in either direction. Skipped or short weekly payments are banked as owed. To pay a paused week, open that plan’s history.</p>
         </div>
         {canEdit && <Button size="sm" className="h-9 bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setAdding(true)}><Plus size={14} className="mr-1.5" /> Add pay plan</Button>}
@@ -165,7 +167,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
           const toMark = [s.thisWeek, ...s.unrecorded].filter((w): w is PlanWeek => !!w && !w.entry && w.scheduled > 0);
           const payments = plan.kind === 'balance' ? balancePayments(s) : s.bankPayouts;
           return (
-            <div key={plan.id} className={cn('rounded-xl border bg-bg-secondary p-4 space-y-3', plan.active ? 'border-border-sub' : 'border-border-sub opacity-60')}>
+            <div key={plan.id} className={cn(staffBankCard, !plan.active && 'opacity-60')}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[14px] font-semibold text-text-primary">{plan.personName} · {plan.label}</p>
@@ -240,7 +242,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                 {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Week-by-week history
               </button>}
               {isOpen && (
-                <div className="divide-y divide-border-sub rounded-lg border border-border-sub">
+                <div className="divide-y divide-brand-purple/20 rounded-lg border border-brand-purple/30 bg-brand-purple/5">
                   {s.weeks.map(w => (
                     <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
                       <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
@@ -440,7 +442,7 @@ export function MyStaffPay({ userId }: { userId: string }) {
       {plans.map(plan => {
         const s = summarizePlan(plan, entries, current);
         return (
-          <div key={plan.id} className="rounded-xl border border-border-sub bg-bg-secondary p-4 space-y-3">
+          <div key={plan.id} className={staffBankCard}>
             <div>
               <p className="text-[14px] font-semibold text-text-primary">{plan.label}</p>
               <p className="text-[12px] text-text-muted">{planKindLabel(plan)}{s.done ? ' · paid in full' : !plan.active ? ' · paused' : ''}</p>
@@ -472,7 +474,7 @@ function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[];
 
   const visibleWeeks = showAll ? weeks : weeks.slice(0, RECENT_EARNINGS_WEEKS);
   return (
-    <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className="group rounded-lg border border-border-sub">
+    <details open={open} onToggle={event => setOpen(event.currentTarget.open)} className="group rounded-lg border border-brand-purple/30 bg-brand-purple/5">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] font-semibold text-text-primary [&::-webkit-details-marker]:hidden">
         <ChevronRight size={14} aria-hidden="true" className="shrink-0 group-open:rotate-90" />
         Payment history
@@ -482,7 +484,7 @@ function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[];
         role={showAll ? 'region' : undefined}
         aria-label={showAll ? `${planLabel} payment history` : undefined}
         tabIndex={showAll ? 0 : undefined}
-        className={cn('divide-y divide-border-sub border-t border-border-sub', showAll && 'max-h-64 overflow-y-auto')}
+        className={cn('divide-y divide-brand-purple/20 border-t border-brand-purple/20', showAll && 'max-h-64 overflow-y-auto')}
       >
         {visibleWeeks.map(w => (
           <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
@@ -493,7 +495,7 @@ function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[];
         ))}
       </div>
       {weeks.length > RECENT_EARNINGS_WEEKS && (
-        <div className="flex justify-end border-t border-border-sub px-3 py-1">
+        <div className="flex justify-end border-t border-brand-purple/20 px-3 py-1">
           <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-[12px]"
             aria-controls={listId} aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
             {showAll ? 'Show fewer' : 'Show all'}

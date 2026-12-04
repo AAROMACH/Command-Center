@@ -6,8 +6,19 @@ export type WaitingAdjustment = Pick<PayAdjustment,
   'id' | 'amount' | 'reason' | 'jobLabel' | 'sourceWeekOf' | 'appliedLogId' | 'appliedWeekOf' | 'at' | 'kind' | 'status'
 >;
 
+export type AssignmentAdjustment = WaitingAdjustment & Pick<PayAdjustment, 'paidOutAt' | 'paidAmount' | 'correctAmount'>;
+
+export function assignmentAdjustmentDetails(adjustment: PayAdjustment): AssignmentAdjustment {
+  const { paidOutAt, paidAmount, correctAmount } = adjustment;
+  return { ...technicianAdjustmentDetails(adjustment), paidOutAt, paidAmount, correctAmount };
+}
+
 export function waitingAdjustmentDetails(adjustment: PayAdjustment): WaitingAdjustment | null {
   if (adjustment.paidOutAt || !['queued', 'applied'].includes(adjustment.status)) return null;
+  return technicianAdjustmentDetails(adjustment);
+}
+
+function technicianAdjustmentDetails(adjustment: PayAdjustment): WaitingAdjustment {
   const { id, amount, reason, jobLabel, sourceWeekOf, appliedLogId, appliedWeekOf, at, kind, status } = adjustment;
   return { id, amount, reason, jobLabel, sourceWeekOf, appliedLogId, appliedWeekOf, at, kind, status };
 }

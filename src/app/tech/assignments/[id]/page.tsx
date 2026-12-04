@@ -1,5 +1,4 @@
 'use client';
-import { logDisplayStatus } from '@/lib/weekly-log-core';
 
 import { fetchHelperJob } from '@/lib/tech-assignments';
 import { viewForTech, isHelperOn } from '@/lib/helper-progress';
@@ -7,13 +6,15 @@ import { isLockedLog } from '@/lib/weekly-log-core';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import {
   doc, getDoc, collection, query, where, onSnapshot,
   updateDoc, arrayUnion, addDoc,
 } from 'firebase/firestore';
 import type { WorkOrder, Technician, WeeklyLog } from '@/lib/types';
-import { effectiveJobPay } from '@/lib/payroll';
+import type { AssignmentAdjustment } from '@/lib/earnings-overview';
+import { buildAssignmentPayHistory } from '@/lib/assignment-pay-history';
+import { formatPayHistoryDate, PayHistorySection } from '@/app/admin/assignments/[id]/pay-history';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -133,6 +134,79 @@ function asSeenByMe(job: WorkOrder): WorkOrder {
   return me ? viewForTech(job, me) : job;
 }
 
+const adjustmentCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function AssignmentAdjustments({ assignmentId, techId }: { assignmentId: string; techId: string }) {
+  const [rows, setRows] = useState<AssignmentAdjustment[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadAdjustments() {
+      try {
+        await auth.authStateReady();
+        const caller = auth.currentUser;
+        if (caller?.uid !== techId) throw new Error('Earnings sign-in required');
+        const token = await caller.getIdToken();
+        const params = new URLSearchParams({ assignmentId });
+        const response = await fetch(`/api/tech/earnings-adjustments?${params}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error('Could not load adjustments');
+        const data: { adjustments: AssignmentAdjustment[] } = await response.json();
+        if (!controller.signal.aborted) {
+          setRows(data.adjustments);
+          setFailed(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void loadAdjustments();
+    return () => controller.abort();
+  }, [assignmentId, techId, retry]);
+
+  return (
+    <section className="rounded-xl border border-border-sub bg-bg-secondary p-4">
+      <h3 className="mb-2 text-[13px] font-semibold text-text-primary">Pay adjustments</h3>
+      {failed ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[12px] text-text-muted">Adjustments couldn’t be loaded.</p>
+          <Button size="sm" variant="outline" onClick={() => { setFailed(false); setRetry(value => value + 1); }}>Retry</Button>
+        </div>
+      ) : !rows ? (
+        <p className="text-[12px] text-text-muted" role="status">Loading adjustments…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-[12px] text-text-muted">No adjustments for this assignment.</p>
+      ) : (
+        <ul className="divide-y divide-border-sub">
+          {rows.map(row => (
+            <li key={row.id} className="space-y-1 py-3 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] font-semibold text-text-primary">
+                <span>{row.kind === 'held_job' ? 'Released hold' : 'Pay adjustment'}</span>
+                <span className="font-mono">{adjustmentCurrency.format(row.amount)}</span>
+              </div>
+              <p className="text-[12px] text-text-secondary">
+                {row.paidOutAt ? `Marked paid ${formatPayHistoryDate(row.paidOutAt)}`
+                  : row.appliedWeekOf ? `Scheduled for week of ${row.appliedWeekOf}`
+                  : row.status === 'applied' ? 'Assigned to a weekly log' : 'Waiting for a weekly log'}
+                {row.at && ` · Recorded ${formatPayHistoryDate(row.at)}`}
+              </p>
+              {row.paidAmount != null && row.correctAmount != null && (
+                <p className="text-[12px] text-text-secondary">Pay corrected from {adjustmentCurrency.format(row.paidAmount)} to {adjustmentCurrency.format(row.correctAmount)}</p>
+              )}
+              {row.reason && <p className="break-words text-[12px] text-text-muted">{row.reason}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function TechAssignmentDetailPage() {
   const params = useParams();
   const router = useRouter();
@@ -146,10 +220,11 @@ export default function TechAssignmentDetailPage() {
   const [assignment, setAssignment] = useState<WorkOrder | null>(null);
   const [tech, setTech] = useState<Technician | null>(null);
   const [helperTechs, setHelperTechs] = useState<Technician[]>([]);
-  const [relatedLogs, setRelatedLogs] = useState<WeeklyLog[]>([]);
+  const [logResult, setLogResult] = useState<{ assignmentId: string; techId: string; logs: WeeklyLog[] }>();
+  const relatedLogs = logResult?.assignmentId === assignmentId && logResult.techId === currentTechId ? logResult.logs : null;
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [detailView, setDetailView] = useState<'overview' | 'history'>('overview');
+  const [detailView, setDetailView] = useState<'overview' | 'pay' | 'history'>('overview');
   const [historyTypeFilter, setHistoryTypeFilter] = useState('all');
 
   useEffect(() => {
@@ -224,10 +299,12 @@ export default function TechAssignmentDetailPage() {
     if (!assignment || !currentTechId) return;
     return onSnapshot(
       query(collection(db, 'weeklyLogs'), where('techId', '==', currentTechId)),
-      s => setRelatedLogs(
-        s.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog))
-          .filter(l => l.items?.some(i => i.workOrderId === assignmentId))
-      )
+      s => setLogResult({
+        assignmentId,
+        techId: currentTechId,
+        logs: s.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog))
+          .filter(l => l.techId === currentTechId && l.items?.some(i => i.workOrderId === assignmentId)),
+      })
     );
   }, [assignment, assignmentId, currentTechId]);
 
@@ -262,13 +339,6 @@ export default function TechAssignmentDetailPage() {
   const handleReopen = act('reopen');
 
   // ── Loading / not found ───────────────────────────────────────────────────
-  // This job's pay on a weekly log (FN fee/split applied) — not the whole
-  // week's total, which also went stale after pay corrections.
-  const jobPayIn = (log: WeeklyLog) => {
-    const item = log.items?.find(i => i.workOrderId === assignmentId);
-    return item ? effectiveJobPay(item, assignment ?? undefined) : 0;
-  };
-
   if (loading) return <PageLoading label="Loading job…" />;
 
   if (!assignment) return (
@@ -379,7 +449,7 @@ export default function TechAssignmentDetailPage() {
     {
       key: 'reopen', label: 'Re-open', icon: RotateCcw,
       // Locked once it's on an Approved / Paid weekly log — payroll owns it then.
-      show: status === 'completed' && !relatedLogs.some(l => isLockedLog(l)),
+      show: status === 'completed' && !(relatedLogs ?? []).some(l => isLockedLog(l)),
       handler: handleReopen,
       cls: '',
     },
@@ -462,7 +532,7 @@ export default function TechAssignmentDetailPage() {
 
       {/* Page view tabs */}
       <div className="flex gap-5 border-b border-border-sub" role="tablist">
-        {([['overview', 'Overview'], ['history', 'History']] as const).map(([v, text]) => (
+        {([['overview', 'Overview'], ['pay', 'Pay history'], ['history', 'Timeline']] as const).map(([v, text]) => (
           <button
             key={v}
             role="tab"
@@ -648,30 +718,22 @@ export default function TechAssignmentDetailPage() {
         </div>
       </div>
 
-      {/* Pay Ledger ─────────────────────────────────────────────────────── */}
-      <div className="bg-bg-secondary rounded-xl border border-border-main shadow-sm p-4">
-        <p className="section-label mb-3 flex items-center gap-2">
-          <DollarSign size={12} className="text-brand-red" /> Pay
-        </p>
-        {relatedLogs.length > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            {relatedLogs.map(log => (
-              <div key={log.id} className="p-3 rounded-xl bg-bg-primary border border-border-main">
-                <p className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</p>
-                <p className="text-sm font-mono font-bold mt-0.5" style={{ color: 'var(--text-green)' }}>
-                  ${jobPayIn(log).toFixed(2)}
-                </p>
-                <p className="text-[12px] text-text-muted">This job&apos;s pay</p>
-                <StatusBadge kind="log" value={logDisplayStatus(log)} className="mt-1" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-[12px] text-text-muted">Not on a weekly log yet</p>
-        )}
-      </div>
-
       </> // end overview
+      )}
+
+      {detailView === 'pay' && (
+        <div className="space-y-4">
+          <PayHistorySection
+            showAuditDetails={false}
+            history={relatedLogs && currentTechId ? buildAssignmentPayHistory({
+              workOrderId: assignmentId,
+              job: assignment,
+              logs: relatedLogs,
+              techNames: { [currentTechId]: techDisplayName(me) },
+            }) : null}
+          />
+          {currentTechId && <AssignmentAdjustments key={JSON.stringify([assignmentId, currentTechId])} assignmentId={assignmentId} techId={currentTechId} />}
+        </div>
       )}
 
       {detailView === 'history' && (

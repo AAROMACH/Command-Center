@@ -58,6 +58,7 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
 import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
 import { invoiceForJob, jobsAwaitingInvoice } from '@/lib/job-invoicing';
 import { BillJobsDialog } from '@/components/job-invoice';
+import { invoiceTitle } from '@/lib/invoice-title';
 import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
@@ -527,7 +528,8 @@ export default function ClientWorkspacePage() {
                                 {clientInvoices.filter(i => i.status !== 'paid' && i.status !== 'void').slice(0, 4).map(inv => (
                                     <div key={inv.id} className="flex items-center justify-between p-2 rounded-lg border border-border-sub bg-bg-secondary mb-1">
                                         <div>
-                                            <p className="text-[12px] font-bold text-text-primary">{inv.invoiceNumber}</p>
+                                            <p className="text-[12px] font-bold text-text-primary">{invoiceTitle(inv) || inv.invoiceNumber}</p>
+                                            {invoiceTitle(inv) && <p className="text-[11px] text-text-muted">{inv.invoiceNumber}</p>}
                                             <p className="text-[10px] text-text-muted">Due {inv.dueDate}</p>
                                         </div>
                                         <div className="text-right">
@@ -779,7 +781,8 @@ export default function ClientWorkspacePage() {
                             {clientInvoices.map(inv => (
                                 <div key={inv.id} className="flex items-center justify-between p-3.5 rounded-xl border border-border-sub bg-bg-secondary">
                                     <div className="min-w-0">
-                                        <p className="text-[12px] font-bold text-text-primary">{inv.invoiceNumber}</p>
+                                        <p className="text-[12px] font-bold text-text-primary">{invoiceTitle(inv) || inv.invoiceNumber}</p>
+                                        {invoiceTitle(inv) && <p className="text-[11px] text-text-muted">{inv.invoiceNumber}</p>}
                                         <p className="text-[11px] text-text-muted">Issued {inv.issueDate} · Due {inv.dueDate}</p>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">

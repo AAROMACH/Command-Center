@@ -30,6 +30,7 @@ import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { invoiceBalance } from '@/lib/invoice-balance';
+import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 
 const INVOICE_SORTS = [
@@ -83,10 +84,9 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
     }, [invoices]);
     const filteredInvoices = useMemo(() => {
-        const q = search.toLowerCase();
         const rows = invoices
             .filter(inv => invStatusFilter === 'all' || (inv.status || 'draft').toLowerCase() === invStatusFilter)
-            .filter(inv => !q || [inv.invoiceNumber, inv.clientName, (Number(inv.total) || 0).toFixed(2)].some(v => (v || '').toLowerCase().includes(q)));
+            .filter(inv => invoiceMatchesSearch(inv, search, [(Number(inv.total) || 0).toFixed(2)]));
         const day = (v?: string | null) => (v ? parseLocalDate(v)?.getTime() ?? (new Date(v).getTime() || 0) : 0);
         return [...rows].sort((a, b) => {
             switch (invSort) {
@@ -100,8 +100,8 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     }, [invoices, search, invStatusFilter, invSort, invSortAsc]);
     const invoicePager = usePaged(filteredInvoices, PAGE_SIZES_LARGE, 'financials-invoices', [search, invStatusFilter, invSort, invSortAsc]);
     const exportInvoicesCsv = () => downloadCsv('invoices',
-        ['Invoice #', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
-        filteredInvoices.map(inv => [inv.invoiceNumber, inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
+        ['Invoice #', 'Title', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
+        filteredInvoices.map(inv => [inv.invoiceNumber, invoiceTitle(inv), inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
             (Number((inv as any).subtotal) || 0).toFixed(2), (Number((inv as any).taxAmount ?? (inv as any).tax) || 0).toFixed(2), (Number(inv.total) || 0).toFixed(2), inv.id]));
 
     const handleSaveInvoice = async (r: PriceDocResult) => {
@@ -185,7 +185,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         <TableHeader>
                             <TableRow className="hover:bg-transparent border-border-sub">
                                 <TableHead className="pl-6">Invoice #</TableHead>
-                                <TableHead>Client</TableHead>
+                                <TableHead>Title / client</TableHead>
                                 <TableHead>Due date</TableHead>
                                 <TableHead>Total</TableHead>
                                 <TableHead>Status</TableHead>
@@ -202,7 +202,10 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         TONE_BORDER[statusTone('invoice', invoice.status)])}>
                                         {invoice.invoiceNumber}
                                     </TableCell>
-                                    <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
+                                    <TableCell className="whitespace-normal">
+                                        <p className="text-sm font-semibold text-text-primary">{invoiceTitle(invoice) || 'Untitled invoice'}</p>
+                                        <p className="text-xs text-text-muted">{invoice.clientName}</p>
+                                    </TableCell>
                                     <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
                                         ${(Number(invoice.total) || 0).toFixed(2)}

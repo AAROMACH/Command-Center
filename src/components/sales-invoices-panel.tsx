@@ -10,6 +10,7 @@ import { BillJobsDialog } from '@/components/job-invoice';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
 import { invoiceToEditor, saveInvoiceFromEditor } from '@/lib/invoice-actions';
 import { newInvoiceNumber } from '@/lib/doc-number';
+import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { db } from '@/lib/firebase';
 import { EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
@@ -57,10 +58,9 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
     e => { setLoading(false); setError(e.code === 'permission-denied' ? 'Your account can’t read invoices yet — the office needs to publish the updated database rules.' : e.message); }), []);
 
   const rows = useMemo(() => {
-    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return invoices
       .filter(i => i.status !== 'void' && i.status !== 'paid')
-      .filter(i => words.every(w => `${i.invoiceNumber} ${i.clientName}`.toLowerCase().includes(w)))
+      .filter(i => invoiceMatchesSearch(i, search))
       .sort((a, b) => numberSortKey(b.invoiceNumber, b.id) - numberSortKey(a.invoiceNumber, a.id));
   }, [invoices, search]);
 
@@ -97,8 +97,8 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
       {rows.map(i => (
         <div key={i.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5">
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-text-primary truncate">{i.clientName || 'Client'}</p>
-            <p className="text-[12px] text-text-muted"><span className="font-mono">{i.invoiceNumber}</span>{i.dueDate ? ` · due ${i.dueDate}` : ''}</p>
+            <p className="text-[13px] font-semibold text-text-primary truncate">{invoiceTitle(i) || 'Untitled invoice'}</p>
+            <p className="text-[12px] text-text-muted"><span className="font-mono">{i.invoiceNumber}</span>{i.clientName ? ` · ${i.clientName}` : ''}{i.dueDate ? ` · due ${i.dueDate}` : ''}</p>
           </div>
           <span className="font-mono text-[13px] font-bold">{money(i.total)}</span>
           <StatusBadge kind="invoice" value={i.status} />

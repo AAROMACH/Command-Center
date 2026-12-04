@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildInvoicePdf, invoicePdfData } from '../invoice-pdf';
+import { invoiceMatchesSearch, invoiceTitle } from '../invoice-title';
 import {
   invoiceForJob, invoicedJobIds, isBillableJob, jobIdsFromLines, jobsAwaitingInvoice, orderLinesByJob,
 } from '../job-invoicing';
@@ -11,6 +12,27 @@ const inv = (over: Partial<Invoice> = {}): Invoice => ({
   issueDate: '2026-12-01', dueDate: '2026-12-31', status: 'draft',
   lineItems: [], subtotal: 350, tax: 0, total: 350, ...over,
 }) as Invoice;
+
+test('invoice search combines titles, client names, invoice numbers and job keywords', () => {
+  const invoice = inv({
+    title: '  November network refresh  ',
+    workOrderIds: ['job-1', 'job-2'],
+    jobRefs: [
+      { id: 'job-1', title: 'Warehouse cabling', location: 'Detroit' },
+      { id: 'job-2', title: 'Router replacement', location: 'Taylor' },
+    ],
+    lineItems: [{ id: 'part', description: 'Patch panel', category: 'material', quantity: 1, unitPrice: 50 }],
+  });
+  assert.equal(invoiceTitle(invoice), 'November network refresh');
+  assert.equal(invoiceMatchesSearch(invoice, '  TAYLOR  nova '), false);
+  assert.equal(invoiceMatchesSearch(invoice, '  TAYLOR  november '), true);
+  assert.equal(invoiceMatchesSearch(invoice, '1001 gabriel patch'), true);
+  assert.equal(invoiceMatchesSearch(invoice, 'job-2 warehouse'), true);
+  assert.equal(invoiceMatchesSearch(invoice, '350.00', ['350.00']), true);
+  assert.equal(invoiceTitle({ ...invoice, title: undefined }), 'Warehouse cabling + 1 more');
+  assert.equal(invoiceTitle({ ...invoice, title: undefined, jobRefs: [] }), 'Patch panel');
+  assert.equal(invoiceTitle(inv()), '');
+});
 
 test('the customer sees the job title, not our assignment number', () => {
   const d = invoicePdfData(inv({
@@ -76,6 +98,7 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
 test('a single-job invoice follows the quote layout with payment terms and no signature', async () => {
   const input = inv({
     workOrderId: 'a',
+    title: 'November cabling',
     jobRefs: [{ id: 'a', title: 'Temple site installation' }],
     notes: 'Ran and tested new cabling.',
     paymentTerms: 'net_30',
@@ -83,10 +106,11 @@ test('a single-job invoice follows the quote layout with payment terms and no si
   });
   const content = (await buildInvoicePdf(invoicePdfData(input))).output();
   const title = content.indexOf('(Temple site installation)');
+  const invoiceHeading = content.indexOf('(November cabling)');
   const notes = content.indexOf('(Ran and tested new cabling.)');
   const labor = content.indexOf('(Installation labor)');
   const terms = content.indexOf('(PAYMENT TERMS)');
-  assert.ok(title >= 0 && title < notes && notes < labor && labor < terms);
+  assert.ok(invoiceHeading >= 0 && invoiceHeading < title && title < notes && notes < labor && labor < terms);
   assert.match(content, /Net 30/);
   assert.match(content, /invoice email for the online payment link/);
   assert.doesNotMatch(content, /Signature|ACCEPTANCE|Invoice-wide charges/);

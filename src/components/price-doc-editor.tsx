@@ -29,6 +29,7 @@ import {
 } from '@/lib/price-lines';
 import type { Invoice, Material, Project, Quote, QuoteOptionalGroup, QuoteOptionItem, Technician, WorkOrder } from '@/lib/types';
 import { invoiceLineJobId, invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
+import { invoiceTitle } from '@/lib/invoice-title';
 
 /**
  * The one editor for quotes and invoices: centered dialog, customer, Labor
@@ -556,6 +557,11 @@ export function PriceDocEditor({
               </>
             ) : (
               <>
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Invoice title</span>
+                  <Input className={inputCls} value={v.title} onChange={e => set('title', e.target.value)}
+                    placeholder={invoiceTitle({ jobRefs: v.jobRefs, lineItems: [] }) || 'Warehouse network upgrade'} />
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5"><Label className={labelCls}>Invoice #</Label>
                     {isNewInvoice && !numberUnlocked ? (
@@ -806,9 +812,11 @@ export function PriceDocEditor({
                 const linkedJob = kind === 'invoice' &&
                   (jobs.some(job => job.id === v.relatedId) || v.jobRefs?.some(job => job.id === v.relatedId));
                 const jobRefs = isBatch ? batchJobIds.map(invoiceJobRef) : linkedJob ? [invoiceJobRef(v.relatedId)] : undefined;
+                const projectTitle = kind === 'invoice' ? projects.find(project => project.id === v.relatedId)?.name : undefined;
                 onSave({
                   ...v,
-                  ...(kind === 'invoice' ? { jobRefs } : { lines: v.lines.map(line => ({ ...line, taxable: false })) }),
+                  ...(kind === 'invoice' ? { jobRefs, title: v.title.trim() || projectTitle || '' }
+                    : { lines: v.lines.map(line => ({ ...line, taxable: false })) }),
                   discount, totals, client,
                 });
               }}>

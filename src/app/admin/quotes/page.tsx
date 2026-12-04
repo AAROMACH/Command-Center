@@ -885,7 +885,8 @@ export default function AdminQuotesPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SearchField className="flex-1 min-w-[220px]" value={search} onChange={setSearch} placeholder="Search title, quote #, customer, email…" />
+        <SearchField className="flex-1 min-w-[220px]" value={search} onChange={setSearch}
+          placeholder={tab === 'invoices' ? 'Search invoice title, job, #, or client…' : 'Search title, quote #, customer, email…'} />
         <SortControl value={sortBy} onChange={setSortBy} options={QUOTE_SORTS} dateAsc={sortAsc} onToggleDirection={() => setSortAsc(v => !v)} />
         <Button variant="outline" className="h-11 sm:h-9" onClick={exportCsv} disabled={!(tabRows[tab] || []).length}>
           <Download size={14} className="mr-1.5" /> Export CSV
@@ -970,6 +971,7 @@ export default function AdminQuotesPage() {
         kind="invoice"
         draftOnly={!canApproveInvoices(authUser)}
         initial={invoiceFromQuote ? {
+          title: invoiceFromQuote.title,
           customerType: invoiceFromQuote.customerType,
           clientId: invoiceFromQuote.clientId || '',
           customerName: invoiceFromQuote.customerName,

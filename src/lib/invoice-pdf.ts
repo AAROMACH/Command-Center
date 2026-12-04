@@ -4,6 +4,7 @@ import { depositAmountFor, paymentTermsLabel, paymentTermsText } from './quote-d
 import { DEFAULT_ASSUMPTIONS } from './estimating';
 import { discountLineLabel, formatQty, lineUnit } from './price-lines';
 import { invoiceLineJobId } from './job-invoicing';
+import { invoiceTitle } from './invoice-title';
 import type { Invoice, Quote } from './types';
 
 type InvoicePdfLine = { description: string; quantity: number; unitPrice: number; category?: string; multiplier?: number; isEmergencyProtocol?: boolean; unit?: string; itemRef?: string; optional?: boolean; jobId?: string };
@@ -28,7 +29,7 @@ export const COMPANY = {
 export type InvoicePdfData = {
   /** 'quote' = titled QUOTE, "Valid until" instead of "Due", signature lines. */
   kind?: 'invoice' | 'quote';
-  /** Quotes: the quote's title. */
+  /** Customer-facing document title. */
   title?: string;
   /** Quotes: scope summary shown above the lines. */
   scope?: string;
@@ -63,6 +64,7 @@ export function invoicePdfData(inv: Invoice): InvoicePdfData {
   const singleJobUsesInvoiceNotes = !!singleJobId && !inv.batch && !jobs[0]?.notes?.trim();
   return {
     invoiceNumber: inv.invoiceNumber,
+    title: invoiceTitle(inv) || undefined,
     clientName: inv.clientName,
     customerEmail: inv.customerEmail,
     issueDate: inv.issueDate,
@@ -212,6 +214,16 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   if (data.customerEmail) doc.text(data.customerEmail, M, y + 28);
   if (reference) doc.text(doc.splitTextToSize(reference, W / 2 - M) as string[], W / 2, y + 15);
   y += 52;
+  if (!isQuote && data.title && !(jobCount === 1 && data.jobs?.[0].title === data.title)) {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20);
+    const titleLines = doc.splitTextToSize(data.title, W - 2 * M) as string[];
+    for (const line of titleLines) {
+      if (y + 18 > H - 90) { doc.addPage(); y = M; }
+      doc.text(line, M, y);
+      y += 18;
+    }
+    y += 12;
+  }
   if (isQuote && (data.title || data.scope)) {
     if (data.title) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(20); doc.text(doc.splitTextToSize(data.title, W - 2 * M) as string[], M, y); y += 18; }
     if (data.scope) {

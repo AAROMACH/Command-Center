@@ -1086,6 +1086,7 @@ export type InvoiceLineItem = {
 export type Invoice = {
   id: string;
   invoiceNumber: string;
+  title?: string;
   clientId: string;
   clientName: string;
   projectId?: string;

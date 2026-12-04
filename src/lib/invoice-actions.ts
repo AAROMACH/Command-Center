@@ -17,6 +17,7 @@ export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
     customerName: inv.clientId ? '' : inv.clientName,
     customerEmail: inv.customerEmail || '',
     invoiceNumber: inv.invoiceNumber,
+    title: inv.title || '',
     issueDate: (inv.issueDate || '').slice(0, 10),
     dueDate: (inv.dueDate || '').slice(0, 10),
     ...(inv.paymentTerms ? { paymentTerms: inv.paymentTerms } : {}),
@@ -44,6 +45,7 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     id,
     // Blank (or the old random default) = the date + running number.
     invoiceNumber: existing ? (r.invoiceNumber.trim() || existing.invoiceNumber || docNumber(id, r.issueDate || new Date())) : newInvoiceNumber(r.invoiceNumber, id, r.issueDate),
+    title: r.title.trim() || undefined,
     clientId: r.customerType === 'in_app_client' ? r.clientId : '',
     clientName,
     customerEmail: r.customerType === 'external_customer' ? (r.customerEmail || null) : null,

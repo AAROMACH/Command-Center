@@ -10,10 +10,12 @@ const RequestsChart = dynamic(() => import('./charts').then(m => m.RequestsChart
 const InvoiceChart = dynamic(() => import('./charts').then(m => m.InvoiceChart), { ssr: false, loading: chartLoading });
 const ProgressChart = dynamic(() => import('./charts').then(m => m.ProgressChart), { ssr: false, loading: chartLoading });
 import { db } from "@/lib/firebase";
-import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useClientInvoices } from '@/hooks/use-client-invoices';
 import { useClientProjects, useClientJobs } from '@/hooks/use-client-data';
-import type { Project, ServiceRequest, Technician, Invoice, WorkOrder } from '@/lib/types';
+import type { ServiceRequest } from '@/lib/types';
+import { useAuth } from '@/contexts/auth-context';
+import { outstandingTotal } from '@/lib/invoice-balance';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,14 +28,13 @@ import {
     LayoutDashboard,
     Briefcase,
     ClipboardList,
-    Plus,
     MapPin,
     Calendar,
     ChevronRight,
     Coins,
     Activity,
     Clock,
-    Timer,
+    ChevronDown,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -48,30 +49,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const DEFAULT_RESPONSE_HOURS = 48;
 
 export default function ClientDashboardPage() {
-    const [currentUser, setCurrentUser] = useState<Technician | null>(null);
+    const { user: currentUser, loading } = useAuth();
     const [myRequests, setMyRequests] = useState<ServiceRequest[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [showTrends, setShowTrends] = useState(false);
     const router = useRouter();
-
-    // Effect 1: Fetch current user document
-    useEffect(() => {
-        const userId = sessionStorage.getItem('currentUserId');
-        if (!userId) {
-            router.push('/login');
-            return;
-        }
-
-        const unsubUser = onSnapshot(doc(db, 'users', userId), (d) => {
-            if (d.exists()) {
-                setCurrentUser({ ...d.data(), id: d.id } as Technician);
-            }
-            setLoading(false);
-        }, () => {
-            setLoading(false);
-        });
-
-        return () => unsubUser();
-    }, [router]);
 
     // Projects, jobs (pool + dispatched) and sent invoices, via the shared
     // client hooks — each query is filtered the way the rules allow, so none
@@ -103,30 +84,22 @@ export default function ClientDashboardPage() {
         return () => unsubs.forEach(u => u());
     }, [currentUser?.id, currentUser?.clientCompany]);
 
-    const slaData = useMemo(() => {
-        if (!currentUser) return [];
-        const slaLimit = myPlan?.benefits.responseHours || DEFAULT_RESPONSE_HOURS;
+    const responseTargets = useMemo(() => {
+        const hours = myPlan?.benefits.responseHours || DEFAULT_RESPONSE_HOURS;
         const now = Date.now();
-        return myRequests
-            .filter(r => ['new', 'reviewed', 'pending_review'].includes(r.status as string))
-            .map(r => {
-                const submitted = requestDate(r);
-                // No usable submit time → no countdown (was "NaNh remaining").
-                if (!submitted) return { request: r, hoursRemaining: null, pct: 0, color: 'text-text-muted', bgColor: 'bg-border-main' };
-                const hoursElapsed = Math.max(0, (now - submitted.getTime()) / (1000 * 60 * 60));
-                const hoursRemaining = Math.max(0, slaLimit - hoursElapsed);
-                const pct = Math.min(100, (hoursElapsed / slaLimit) * 100);
-                const color = pct < 50 ? 'text-text-green' : pct < 80 ? 'text-accent-gold' : 'text-brand-red';
-                const bgColor = pct < 50 ? 'bg-text-green' : pct < 80 ? 'bg-accent-gold' : 'bg-brand-red';
-                return { request: r, hoursRemaining, pct, color, bgColor };
-            });
-    }, [currentUser, myRequests, myPlan]);
+        return new Map(myRequests
+            .filter(request => ['new', 'reviewed', 'pending_review'].includes(request.status))
+            .map(request => {
+                const submitted = requestDate(request);
+                const remaining = submitted ? Math.max(0, hours - Math.max(0, now - submitted.getTime()) / 3_600_000) : null;
+                return [request.id, remaining] as const;
+            }));
+    }, [myRequests, myPlan]);
 
-    const outstandingBalance = useMemo(() => {
-        return myInvoices
-            .filter(inv => inv.status !== 'paid' && inv.status !== 'void')
-            .reduce((acc, inv) => acc + (inv.total || 0), 0);
-    }, [myInvoices]);
+    const outstandingBalance = useMemo(() => outstandingTotal(myInvoices), [myInvoices]);
+    const dashboardProjects = useMemo(() =>
+        [...myProjects].sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active')).slice(0, 4),
+    [myProjects]);
 
     const recentActivity = useMemo(() => {
         return [...myWorkOrders]
@@ -135,10 +108,14 @@ export default function ClientDashboardPage() {
     }, [myWorkOrders]);
 
     const recentRequests = useMemo(() =>
-        [...myRequests].sort((a, b) => (requestDate(b)?.getTime() ?? 0) - (requestDate(a)?.getTime() ?? 0)),
-        [myRequests]);
+        [...myRequests].sort((a, b) => {
+            const urgency = (responseTargets.get(a.id) ?? Infinity) - (responseTargets.get(b.id) ?? Infinity);
+            return urgency || (requestDate(b)?.getTime() ?? 0) - (requestDate(a)?.getTime() ?? 0);
+        }).slice(0, 4),
+    [myRequests, responseTargets]);
 
     const requestsByMonth = useMemo(() => {
+        if (!showTrends) return [];
         const grouped: Record<string, number> = {};
         myRequests.forEach(r => {
             const d = requestDate(r);
@@ -148,27 +125,28 @@ export default function ClientDashboardPage() {
         });
         return Object.entries(grouped).sort(([a], [b]) => a.localeCompare(b)).slice(-8)
             .map(([key, count]) => ({ month: `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(2, 4)}`, count }));
-    }, [myRequests]);
+    }, [myRequests, showTrends]);
 
     const invoicePie = useMemo(() => {
+        if (!showTrends) return [];
         const paid = myInvoices.filter(i => i.status === 'paid').length;
-        const pending = myInvoices.filter(i => i.status === 'sent').length;
+        const pending = myInvoices.filter(i => i.status === 'sent' || i.status === 'partial').length;
         const overdue = myInvoices.filter(i => i.status === 'overdue').length;
         return [
             { name: 'Paid', value: paid, color: 'var(--text-green)' },
             { name: 'Pending', value: pending, color: 'var(--accent-gold)' },
             { name: 'Overdue', value: overdue, color: 'var(--brand-red)' },
         ].filter(d => d.value > 0);
-    }, [myInvoices]);
+    }, [myInvoices, showTrends]);
 
     const projectProgress = useMemo(() =>
-        myProjects.slice(0, 5).map(p => {
+        showTrends ? myProjects.slice(0, 5).map(p => {
             const allTasks = (p.phases || []).flatMap((ph: any) => ph.tasks || []);
             const completed = allTasks.filter((t: any) => t.isCompleted).length;
             const total = allTasks.length;
             return { name: (p.name || 'Project').slice(0, 18), pct: total > 0 ? Math.round((completed / total) * 100) : 0 };
-        }),
-        [myProjects]
+        }) : [],
+        [myProjects, showTrends]
     );
 
     const formatDateStr = (dateStr: string) => {
@@ -203,65 +181,63 @@ export default function ClientDashboardPage() {
                 subtitle={`Jobs, requests and invoices for ${currentUser?.clientCompany || currentUser?.name || 'your account'}.`}
             />
 
-            {/* Response-time countdown for open requests */}
-            {slaData.length > 0 && (
-                <div className="space-y-2">
-                    {slaData.map(item => (
-                        <div key={item.request.id} className="flex items-center gap-3 rounded-xl border border-border-main bg-bg-secondary p-3 shadow-sm">
-                            <Timer size={14} className={cn('shrink-0', item.color)} />
-                            <div className="min-w-0 flex-1">
-                                <div className="mb-1 flex items-center justify-between gap-2">
-                                    <p className="truncate text-[13px] font-medium text-text-primary">
-                                        {requestKind(item.request)} · {item.request.description}
-                                    </p>
-                                    <span className={cn('ml-2 shrink-0 text-[12px] font-semibold', item.color)}>
-                                        {item.hoursRemaining == null
-                                            ? 'No target'
-                                            : item.hoursRemaining > 0 ? `${Math.round(item.hoursRemaining)}h to respond` : 'Response due'}
-                                    </span>
-                                </div>
-                                <div className="h-1 w-full rounded-full bg-bg-tertiary">
-                                    <div className={cn('h-1 rounded-full transition-all', item.bgColor)} style={{ width: `${item.pct}%` }} />
-                                </div>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            <AccountManagerCard client={currentUser} />
-
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <StatCard label="Active projects" icon={Briefcase} value={myProjects.filter(p => p.status === 'active').length} />
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatCard label="Active projects" icon={Briefcase} value={myProjects.filter(p => p.status === 'active').length} onClick={() => router.push('/client/projects')} />
                 <StatCard label="Open requests" icon={ClipboardList}
-                    value={myRequests.filter(r => ['new', 'reviewed', 'pending_review', 'approved'].includes(r.status as string)).length} />
-                <StatCard label="Balance due" icon={Coins} tone={outstandingBalance > 0 ? 'progress' : 'done'} value={`$${outstandingBalance.toLocaleString()}`} />
+                    value={myRequests.filter(r => ['new', 'reviewed', 'pending_review', 'approved'].includes(r.status as string)).length} onClick={() => router.push('/client/tickets')} />
+                <StatCard label="Balance due" icon={Coins} tone={outstandingBalance > 0 ? 'progress' : 'done'} value={`$${outstandingBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} onClick={() => router.push('/client/financials')} />
                 <StatCard label="Jobs in progress" icon={Activity} value={myWorkOrders.filter(wo => wo.status === 'in-progress').length} />
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <div className={chartCard}>
-                    <p className={chartTitle}><ClipboardList size={12} /> Requests per month</p>
-                    {requestsByMonth.length > 0 ? (
-                        <RequestsChart requestsByMonth={requestsByMonth} />
-                    ) : chartEmpty('No requests yet')}
+                <div className="space-y-4 lg:col-start-3 lg:row-start-1">
+                    <Card className="rounded-xl border-border-main bg-bg-secondary shadow-sm">
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+                            <CardTitle className="text-base font-semibold">Service requests</CardTitle>
+                            <Button size="sm" onClick={() => router.push('/client/tickets')}>
+                                View requests
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {recentRequests.length === 0 ? (
+                                <div className="p-4 pt-0">
+                                    <EmptyState compact icon={ClipboardList} title="No requests yet"
+                                        action={<Button variant="outline" size="sm" onClick={() => router.push('/client/tickets')}>Submit a request</Button>} />
+                                </div>
+                            ) : (
+                                <div className="divide-y divide-border-sub">
+                                    {recentRequests.map(request => {
+                                        const hours = responseTargets.get(request.id);
+                                        return (
+                                            <button
+                                                type="button"
+                                                key={request.id}
+                                                className="flex w-full flex-col gap-1.5 p-3 text-left transition-colors hover:bg-bg-tertiary"
+                                                onClick={() => router.push('/client/tickets')}
+                                            >
+                                                <div className="flex w-full items-start justify-between gap-2">
+                                                    <p className="line-clamp-1 flex-1 text-[13px] font-medium text-text-primary">{request.description}</p>
+                                                    <StatusBadge kind="request" value={request.status} className="shrink-0" />
+                                                </div>
+                                                <p className="text-[12px] text-text-muted">
+                                                    {requestKind(request)} · {formatRequestDate(request)}
+                                                    {hours != null && (
+                                                        <span className={cn('block pt-1 font-medium', hours === 0 ? 'text-brand-red' : 'text-text-muted')}>
+                                                            {hours === 0 ? 'Response due' : Math.ceil(hours) + 'h to respond'}
+                                                        </span>
+                                                    )}
+                                                </p>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                    <AccountManagerCard client={currentUser} />
                 </div>
-                <div className={chartCard}>
-                    <p className={chartTitle}><Coins size={12} /> Invoice status</p>
-                    {invoicePie.length > 0 ? (
-                        <InvoiceChart invoicePie={invoicePie} />
-                    ) : chartEmpty('No invoices yet')}
-                </div>
-                <div className={chartCard}>
-                    <p className={chartTitle}><Activity size={12} /> Project progress</p>
-                    {projectProgress.length > 0 ? (
-                        <ProgressChart projectProgress={projectProgress} />
-                    ) : chartEmpty('No projects yet')}
-                </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="space-y-6 lg:col-span-2">
+                <div className="space-y-4 lg:col-span-2 lg:col-start-1 lg:row-start-1">
                     <Card className="rounded-xl border-border-main bg-bg-secondary shadow-sm">
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 text-left">
                             <div>
@@ -279,7 +255,7 @@ export default function ClientDashboardPage() {
                                 </div>
                             ) : (
                                 <div className="divide-y divide-border-sub">
-                                    {myProjects.map(project => (
+                                    {dashboardProjects.map(project => (
                                         <Link key={project.id} href="/client/projects" className="group flex items-center justify-between p-4 text-left transition-colors hover:bg-bg-tertiary">
                                             <div className="mr-4 min-w-0 flex-1 space-y-1">
                                                 <p className="truncate text-sm font-semibold text-text-primary">{project.name}</p>
@@ -338,53 +314,36 @@ export default function ClientDashboardPage() {
                         </CardContent>
                     </Card>
                 </div>
-
-                <div className="space-y-6">
-                    <Card className="rounded-xl border-border-main bg-bg-secondary shadow-sm">
-                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
-                            <CardTitle className="text-base font-semibold">Service requests</CardTitle>
-                            <Button size="sm" onClick={() => router.push('/client/tickets')}>
-                                <Plus size={14} className="mr-1.5" />
-                                New
-                            </Button>
-                        </CardHeader>
-                        <CardContent className="p-0">
-                            {recentRequests.length === 0 ? (
-                                <div className="p-4 pt-0">
-                                    <EmptyState compact icon={ClipboardList} title="No requests yet"
-                                        action={<Button variant="outline" size="sm" onClick={() => router.push('/client/tickets')}>Submit a request</Button>} />
-                                </div>
-                            ) : (
-                                <div className="divide-y divide-border-sub">
-                                    {recentRequests.slice(0, 4).map(request => (
-                                        <button
-                                            type="button"
-                                            key={request.id}
-                                            className="flex w-full flex-col gap-1.5 p-3 text-left transition-colors hover:bg-bg-tertiary"
-                                            onClick={() => router.push('/client/tickets')}
-                                        >
-                                            <div className="flex w-full items-start justify-between gap-2">
-                                                <p className="line-clamp-1 flex-1 text-[13px] font-medium text-text-primary">{request.description}</p>
-                                                <StatusBadge kind="request" value={request.status} className="shrink-0" />
-                                            </div>
-                                            <p className="text-[12px] text-text-muted">
-                                                {requestKind(request)} · {formatRequestDate(request)}
-                                            </p>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {recentRequests.length > 4 && (
-                                <div className="border-t border-border-sub p-3">
-                                    <Button variant="ghost" size="sm" className="w-full" onClick={() => router.push('/client/tickets')}>
-                                        View all {recentRequests.length} requests
-                                    </Button>
-                                </div>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
             </div>
+
+            <details className="rounded-xl border border-border-main bg-bg-secondary" onToggle={event => setShowTrends(event.currentTarget.open)}>
+                <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 text-sm font-semibold text-text-primary [&::-webkit-details-marker]:hidden">
+                    Trends
+                    <ChevronDown size={15} className={cn('text-text-muted', showTrends && 'rotate-180')} />
+                </summary>
+                {showTrends && (
+                    <div className="grid grid-cols-1 gap-4 px-4 pb-4 lg:grid-cols-3">
+                        <div className={chartCard}>
+                            <p className={chartTitle}><ClipboardList size={12} /> Requests per month</p>
+                            {requestsByMonth.length > 0 ? (
+                                <RequestsChart requestsByMonth={requestsByMonth} />
+                            ) : chartEmpty('No requests yet')}
+                        </div>
+                        <div className={chartCard}>
+                            <p className={chartTitle}><Coins size={12} /> Invoice status</p>
+                            {invoicePie.length > 0 ? (
+                                <InvoiceChart invoicePie={invoicePie} />
+                            ) : chartEmpty('No invoices yet')}
+                        </div>
+                        <div className={chartCard}>
+                            <p className={chartTitle}><Activity size={12} /> Project progress</p>
+                            {projectProgress.length > 0 ? (
+                                <ProgressChart projectProgress={projectProgress} />
+                            ) : chartEmpty('No projects yet')}
+                        </div>
+                    </div>
+                )}
+            </details>
         </div>
     );
 }

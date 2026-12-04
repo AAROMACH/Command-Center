@@ -6,7 +6,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { usePathname, useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase';
-import { collection, onSnapshot, updateDoc, doc, addDoc } from 'firebase/firestore';
+import { collection, updateDoc, doc, addDoc } from 'firebase/firestore';
 import type { CrmCompany, CrmContact, Lead, LeadActivity, Quote, SiteSurvey } from '@/lib/types';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -19,7 +19,7 @@ import { ImportLeadsDialog } from './components/import-leads-dialog';
 import { ResearchQueue, useResearchQueueCount } from './components/research-queue';
 import { cn } from '@/lib/utils';
 import {
-  Target, Plus, Search, DollarSign, Phone, Mail, User, TrendingUp, CheckCircle2, XCircle,
+  Target, Plus, DollarSign, Phone, Mail, User, TrendingUp, CheckCircle2, XCircle,
   ChevronRight, LayoutGrid, List, ArrowUpDown, UserCheck, Building2, Upload, Download,
   AlertTriangle, Calendar, ListTodo, Trophy, Percent, Clock, Users,
 } from 'lucide-react';
@@ -38,6 +38,7 @@ import {
 import { changeLeadStage } from '@/lib/crm-actions';
 import { useCrmPaths } from '@/lib/crm-paths';
 import { PageHeader } from '@/components/page-header';
+import { EmptyState } from '@/components/empty-state';
 import { StatCard } from '@/components/stat-card';
 import { SearchField } from '@/components/search-field';
 import { TONE_BADGE, TONE_TEXT, statusLabel, type Tone } from '@/lib/status-styles';
@@ -359,11 +360,12 @@ export default function CRMPage() {
   const openTasks = activities
     .filter(a => a.type === 'task' && !a.completedAt && myScope(leadById.get(a.leadId)))
     .sort((a, b) => (a.scheduledAt || '9').localeCompare(b.scheduledAt || '9'));
-  const noNextStep = openLeads.filter(l => !l.followUpDate && !l.nextStep);
+  const leadsNeedingAttention = openLeads.filter(lead => isStale(lead) || (!lead.followUpDate && !lead.nextStep)).slice(0, 20);
   const myDayCount = dueFollowUps.length + openTasks.filter(t => t.scheduledAt && t.scheduledAt <= today).length;
 
   // ── Insights ──
   const insights = useMemo(() => {
+    if (crmTab !== 'insights') return null;
     const closed = filteredLeads.filter(l => l.stage === 'won' || l.stage === 'lost');
     const won = closed.filter(l => l.stage === 'won');
     const winRate = closed.length ? Math.round((won.length / closed.length) * 100) : 0;
@@ -425,7 +427,7 @@ export default function CRMPage() {
     });
 
     return { winRate, avgDeal, avgCycle, wonCount: won.length, closedCount: closed.length, forecast, bySource, byService, lostReasons, byOwner, actRows };
-  }, [filteredLeads, activities, currentUserId, currentUserName]);
+  }, [filteredLeads, activities, currentUserId, currentUserName, crmTab]);
 
   // Numbers and dates start newest/largest first; text starts A→Z.
   function defaultSortDir(col: typeof listSort['col']): 'asc' | 'desc' {
@@ -499,6 +501,7 @@ export default function CRMPage() {
     <TableRow><TableCell colSpan={cols} className="text-center py-12 text-[13px] text-text-muted">{text}</TableCell></TableRow>
   );
 
+  const activeFilterCount = [!!searchQuery.trim(), ownerFilter !== 'all', sourceFilter !== 'all', serviceFilter !== 'all', staleOnly].filter(Boolean).length;
   const filterTrigger = 'h-9 w-[150px] bg-bg-primary border-border-main';
 
   return (
@@ -509,6 +512,9 @@ export default function CRMPage() {
         title={crmTab === 'myday' ? 'My Day' : 'CRM pipeline'}
         subtitle={crmTab === 'myday' ? 'Follow-ups, tasks and deals that need a touch today.' : 'Leads and deals from first contact to close.'}
         actions={<>
+          <Button size="sm" className="h-9" onClick={() => setIsNewLeadOpen(true)}>
+            <Plus size={14} className="mr-1.5" /> New lead
+          </Button>
           <Button variant="outline" size="sm" className="h-9 border-border-main" onClick={exportCsv}>
             <Download size={14} className="mr-1.5" /> Export CSV
           </Button>
@@ -528,76 +534,8 @@ export default function CRMPage() {
         </>}
       />
 
-      {/* KPI summary — always visible */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Stat icon={DollarSign} label="Open pipeline" value={formatMoney(totalValue, true)} sub={`${openLeads.length} deals`} />
-        <Stat icon={Percent} label="Weighted forecast" value={formatMoney(weightedTotal, true)} sub="Value × win chance" />
-        <Stat icon={Trophy} label="Win rate" value={`${insights.winRate}%`} sub={`${insights.wonCount} of ${insights.closedCount} closed`} tone="done" />
-        <Stat icon={CheckCircle2} label="Average deal" value={formatMoney(insights.avgDeal, true)} sub="Won deals" />
-        <Stat icon={Clock} label="Average sales cycle" value={`${insights.avgCycle} days`} sub="Created → won" />
-      </div>
-
-      {/* Search / filter bar */}
-      <div className="bg-bg-secondary p-3 rounded-xl border border-border-main shadow-sm flex items-center gap-2 flex-wrap">
-        <SearchField
-          className="flex-1 min-w-[200px]"
-          placeholder="Search company, contact, phone, tag…"
-          value={searchQuery}
-          onChange={setSearchQuery}
-        />
-        <Select value={ownerFilter} onValueChange={(v: any) => setOwnerFilter(v)}>
-          <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All owners</SelectItem>
-            <SelectItem value="mine">My leads</SelectItem>
-            <SelectItem value="unassigned">Unassigned</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={sourceFilter} onValueChange={setSourceFilter}>
-          <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All sources</SelectItem>
-            {SOURCES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={serviceFilter} onValueChange={setServiceFilter}>
-          <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All services</SelectItem>
-            {SERVICE_LINES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <label className="flex items-center gap-2 text-[12px] font-medium text-text-secondary cursor-pointer">
-          <Checkbox checked={staleOnly} onCheckedChange={v => setStaleOnly(!!v)} /> Idle {STALE_DAYS}+ days
-        </label>
-        <Select value={listSort.col} onValueChange={(v: any) => setListSort({ col: v, dir: defaultSortDir(v) })}>
-          <SelectTrigger className={filterTrigger}>
-            <div className="flex items-center gap-2"><ArrowUpDown size={12} className="text-text-muted" /><SelectValue /></div>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="updated">Last touch</SelectItem>
-            <SelectItem value="close">Close date</SelectItem>
-            <SelectItem value="stage">Stage</SelectItem>
-            <SelectItem value="value">Value</SelectItem>
-            <SelectItem value="company">Company</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="flex items-center border border-border-main rounded-lg overflow-hidden h-9 bg-bg-primary">
-          <button onClick={() => setViewMode('kanban')} className={cn('h-9 w-9 flex items-center justify-center transition-colors', viewMode === 'kanban' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
-            <LayoutGrid size={13} />
-          </button>
-          <div className="w-px h-full bg-border-main" />
-          <button onClick={() => setViewMode('list')} className={cn('h-9 w-9 flex items-center justify-center transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
-            <List size={13} />
-          </button>
-        </div>
-        <Button size="sm" className="h-9 ml-auto bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setIsNewLeadOpen(true)}>
-          <Plus size={14} className="mr-1.5" /> New lead
-        </Button>
-      </div>
-
       <Tabs value={crmTab} onValueChange={setCrmTab} className="w-full">
-        <TabsList className="tabs border-b border-border-sub bg-transparent rounded-none h-auto p-0 gap-8 justify-start mb-1 flex-wrap">
+        <TabsList className="tabs border-b border-border-sub bg-transparent rounded-none h-auto w-full p-0 gap-5 justify-start mb-1 flex-nowrap overflow-x-auto">
           <TabsTrigger value="pipeline" className="crm-tab-trigger">Pipeline</TabsTrigger>
           <TabsTrigger value="myday" className="crm-tab-trigger flex items-center gap-2">
             My day
@@ -618,6 +556,66 @@ export default function CRMPage() {
           <TabsTrigger value="won" className="crm-tab-trigger">Won</TabsTrigger>
           <TabsTrigger value="lost" className="crm-tab-trigger">Lost</TabsTrigger>
         </TabsList>
+
+          <details key={crmTab} open={crmTab !== 'myday'} className="mt-3">
+          <summary className={cn('cursor-pointer rounded-lg border border-border-sub px-3 py-2 text-[13px] font-semibold text-text-primary', crmTab !== 'myday' && 'hidden')}>
+            Filters{activeFilterCount > 0 ? ' (' + activeFilterCount + ' active)' : ''}
+          </summary>
+          <div className="bg-bg-secondary p-3 rounded-xl border border-border-main shadow-sm flex items-center gap-2 flex-wrap">
+            <SearchField
+              className="flex-1 min-w-[200px]"
+              placeholder="Search company, contact, phone, tag…"
+              value={searchQuery}
+              onChange={setSearchQuery}
+            />
+            <Select value={ownerFilter} onValueChange={(v: any) => setOwnerFilter(v)}>
+              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All owners</SelectItem>
+                <SelectItem value="mine">My leads</SelectItem>
+                <SelectItem value="unassigned">Unassigned</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sourceFilter} onValueChange={setSourceFilter}>
+              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sources</SelectItem>
+                {SOURCES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={serviceFilter} onValueChange={setServiceFilter}>
+              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All services</SelectItem>
+                {SERVICE_LINES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <label className="flex items-center gap-2 text-[12px] font-medium text-text-secondary cursor-pointer">
+              <Checkbox checked={staleOnly} onCheckedChange={v => setStaleOnly(!!v)} /> Idle {STALE_DAYS}+ days
+            </label>
+            <Select value={listSort.col} onValueChange={(v: any) => setListSort({ col: v, dir: defaultSortDir(v) })}>
+              <SelectTrigger className={filterTrigger}>
+                <div className="flex items-center gap-2"><ArrowUpDown size={12} className="text-text-muted" /><SelectValue /></div>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="updated">Last touch</SelectItem>
+                <SelectItem value="close">Close date</SelectItem>
+                <SelectItem value="stage">Stage</SelectItem>
+                <SelectItem value="value">Value</SelectItem>
+                <SelectItem value="company">Company</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex items-center border border-border-main rounded-lg overflow-hidden h-9 bg-bg-primary">
+              <button type="button" aria-label="Board view" aria-pressed={viewMode === 'kanban'} onClick={() => setViewMode('kanban')} className={cn('h-9 w-9 flex items-center justify-center transition-colors', viewMode === 'kanban' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
+                <LayoutGrid size={13} />
+              </button>
+              <div className="w-px h-full bg-border-main" />
+              <button type="button" aria-label="List view" aria-pressed={viewMode === 'list'} onClick={() => setViewMode('list')} className={cn('h-9 w-9 flex items-center justify-center transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
+                <List size={13} />
+              </button>
+            </div>
+          </div>
+        </details>
 
         {/* ── Pipeline ── */}
         <TabsContent value="pipeline" className="m-0 pt-3 space-y-3">
@@ -699,91 +697,98 @@ export default function CRMPage() {
 
         {/* ── My Day ── */}
         <TabsContent value="myday" className="m-0 pt-3">
+          {dueFollowUps.length + openTasks.length + upcomingFollowUps.length + leadsNeedingAttention.length === 0 && (
+            <EmptyState compact icon={ListTodo} title={loading ? "Loading your day…" : "Nothing on your list"} />
+          )}
           <div className="grid lg:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-border-sub overflow-hidden">
-              <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
-                <Calendar size={12} className="text-brand-red" /> Follow-ups due ({dueFollowUps.length})
-              </p>
-              <Table>
-                <TableBody>
-                  {dueFollowUps.map(lead => leadRow(lead, <>
-                    <TableCell className="font-bold text-[12px] text-text-primary">
-                      {lead.companyName}
-                      {lead.nextStep && <span className="block text-[12px] font-normal text-text-muted">{lead.nextStep}</span>}
-                    </TableCell>
-                    <TableCell className="text-[12px]">
-                      {lead.contactPhone && <a href={`tel:${lead.contactPhone}`} onClick={e => e.stopPropagation()} className="flex items-center gap-1 text-text-muted hover:text-text-primary"><Phone size={9} />{lead.contactPhone}</a>}
-                      {lead.contactEmail && <a href={`mailto:${lead.contactEmail}`} onClick={e => e.stopPropagation()} className="flex items-center gap-1 text-text-muted hover:text-text-primary"><Mail size={9} />{lead.contactEmail}</a>}
-                    </TableCell>
-                    <TableCell className={cn('text-[12px] font-semibold', lead.followUpDate! < today ? 'text-brand-red' : 'text-text-primary')}>
-                      {lead.followUpDate! < today ? `Overdue · ${lead.followUpDate}` : 'Today'}
-                    </TableCell>
-                  </>, lead.followUpDate! < today ? 'bg-brand-red/5' : ''))}
-                  {dueFollowUps.length === 0 && emptyRow(3, 'Nothing due — nice')}
-                </TableBody>
-              </Table>
-            </div>
+            {dueFollowUps.length > 0 && (
+              <div className="rounded-xl border border-border-sub overflow-hidden">
+                <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
+                  <Calendar size={12} className="text-brand-red" /> Follow-ups due ({dueFollowUps.length})
+                </p>
+                <Table>
+                  <TableBody>
+                    {dueFollowUps.map(lead => leadRow(lead, <>
+                      <TableCell className="font-bold text-[12px] text-text-primary">
+                        {lead.companyName}
+                        {lead.nextStep && <span className="block text-[12px] font-normal text-text-muted">{lead.nextStep}</span>}
+                      </TableCell>
+                      <TableCell className="text-[12px]">
+                        {lead.contactPhone && <a href={`tel:${lead.contactPhone}`} onClick={e => e.stopPropagation()} className="flex items-center gap-1 text-text-muted hover:text-text-primary"><Phone size={9} />{lead.contactPhone}</a>}
+                        {lead.contactEmail && <a href={`mailto:${lead.contactEmail}`} onClick={e => e.stopPropagation()} className="flex items-center gap-1 text-text-muted hover:text-text-primary"><Mail size={9} />{lead.contactEmail}</a>}
+                      </TableCell>
+                      <TableCell className={cn('text-[12px] font-semibold', lead.followUpDate! < today ? 'text-brand-red' : 'text-text-primary')}>
+                        {lead.followUpDate! < today ? `Overdue · ${lead.followUpDate}` : 'Today'}
+                      </TableCell>
+                    </>, lead.followUpDate! < today ? 'bg-brand-red/5' : ''))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
-            <div className="rounded-xl border border-border-sub overflow-hidden">
-              <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
-                <ListTodo size={12} className="text-brand-red" /> Open tasks ({openTasks.length})
-              </p>
-              <Table>
-                <TableBody>
-                  {openTasks.map(t => {
-                    const lead = leadById.get(t.leadId);
-                    const overdue = t.scheduledAt && t.scheduledAt < today;
-                    return (
-                      <TableRow key={t.id} className="border-border-sub hover:bg-bg-secondary cursor-pointer" onClick={() => lead && setSelectedLead(lead)}>
-                        <TableCell className="w-8" onClick={e => e.stopPropagation()}>
-                          <Checkbox onCheckedChange={() => updateDoc(doc(db, 'leadActivities', t.id), { completedAt: new Date().toISOString() })} />
-                        </TableCell>
-                        <TableCell className="text-[12px] text-text-secondary">
-                          {t.description}
-                          <span className="block text-[11px] font-bold text-text-muted">{lead?.companyName}</span>
-                        </TableCell>
-                        <TableCell className={cn('text-[12px] font-semibold', overdue ? 'text-brand-red' : 'text-text-muted')}>{t.scheduledAt || '—'}</TableCell>
-                      </TableRow>
-                    );
-                  })}
-                  {openTasks.length === 0 && emptyRow(3, 'No open tasks')}
-                </TableBody>
-              </Table>
-            </div>
+            {openTasks.length > 0 && (
+              <div className="rounded-xl border border-border-sub overflow-hidden">
+                <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
+                  <ListTodo size={12} className="text-brand-red" /> Open tasks ({openTasks.length})
+                </p>
+                <Table>
+                  <TableBody>
+                    {openTasks.map(t => {
+                      const lead = leadById.get(t.leadId);
+                      const overdue = t.scheduledAt && t.scheduledAt < today;
+                      return (
+                        <TableRow key={t.id} className="border-border-sub hover:bg-bg-secondary cursor-pointer" onClick={() => lead && setSelectedLead(lead)}>
+                          <TableCell className="w-8" onClick={e => e.stopPropagation()}>
+                            <Checkbox onCheckedChange={() => updateDoc(doc(db, 'leadActivities', t.id), { completedAt: new Date().toISOString() })} />
+                          </TableCell>
+                          <TableCell className="text-[12px] text-text-secondary">
+                            {t.description}
+                            <span className="block text-[11px] font-bold text-text-muted">{lead?.companyName}</span>
+                          </TableCell>
+                          <TableCell className={cn('text-[12px] font-semibold', overdue ? 'text-brand-red' : 'text-text-muted')}>{t.scheduledAt || '—'}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
-            <div className="rounded-xl border border-border-sub overflow-hidden">
-              <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
-                <Clock size={12} className="text-text-muted" /> Upcoming follow-ups
-              </p>
-              <Table>
-                <TableBody>
-                  {upcomingFollowUps.map(lead => leadRow(lead, <>
-                    <TableCell className="font-bold text-[12px] text-text-primary">{lead.companyName}</TableCell>
-                    <TableCell><StageBadge stage={lead.stage} /></TableCell>
-                    <TableCell className="text-[12px] text-text-muted">{lead.followUpDate}</TableCell>
-                  </>))}
-                  {upcomingFollowUps.length === 0 && emptyRow(3, 'None scheduled')}
-                </TableBody>
-              </Table>
-            </div>
+            {upcomingFollowUps.length > 0 && (
+              <div className="rounded-xl border border-border-sub overflow-hidden">
+                <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-text-primary flex items-center gap-2">
+                  <Clock size={12} className="text-text-muted" /> Upcoming follow-ups
+                </p>
+                <Table>
+                  <TableBody>
+                    {upcomingFollowUps.map(lead => leadRow(lead, <>
+                      <TableCell className="font-bold text-[12px] text-text-primary">{lead.companyName}</TableCell>
+                      <TableCell><StageBadge stage={lead.stage} /></TableCell>
+                      <TableCell className="text-[12px] text-text-muted">{lead.followUpDate}</TableCell>
+                    </>))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
 
-            <div className="rounded-xl border border-border-sub overflow-hidden">
-              <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-accent-gold flex items-center gap-2">
-                <AlertTriangle size={12} /> Needs attention — idle or no next step
-              </p>
-              <Table>
-                <TableBody>
-                  {[...new Map([...openLeads.filter(isStale), ...noNextStep].map(l => [l.id, l])).values()].slice(0, 20).map(lead => leadRow(lead, <>
-                    <TableCell className="font-bold text-[12px] text-text-primary">{lead.companyName}</TableCell>
-                    <TableCell><StageBadge stage={lead.stage} /></TableCell>
-                    <TableCell className="text-[12px] text-text-muted">
-                      {isStale(lead) ? `Idle ${daysSince(lastTouch(lead))} days` : 'No next step'}
-                    </TableCell>
-                  </>))}
-                  {openLeads.filter(isStale).length + noNextStep.length === 0 && emptyRow(3, 'Every deal has a next step')}
-                </TableBody>
-              </Table>
-            </div>
+            {leadsNeedingAttention.length > 0 && (
+              <div className="rounded-xl border border-border-sub overflow-hidden">
+                <p className="px-4 py-3 border-b border-border-sub text-[13px] font-semibold text-accent-gold flex items-center gap-2">
+                  <AlertTriangle size={12} /> Needs attention — idle or no next step
+                </p>
+                <Table>
+                  <TableBody>
+                    {leadsNeedingAttention.map(lead => leadRow(lead, <>
+                      <TableCell className="font-bold text-[12px] text-text-primary">{lead.companyName}</TableCell>
+                      <TableCell><StageBadge stage={lead.stage} /></TableCell>
+                      <TableCell className="text-[12px] text-text-muted">
+                        {isStale(lead) ? `Idle ${daysSince(lastTouch(lead))} days` : 'No next step'}
+                      </TableCell>
+                    </>))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </div>
         </TabsContent>
 
@@ -843,21 +848,28 @@ export default function CRMPage() {
 
         {/* ── Insights ── */}
         <TabsContent value="insights" className="m-0 pt-3 space-y-4">
-          <div className="grid lg:grid-cols-2 gap-4">
-            {([
-              ['Forecast by expected close (weighted)', insights.forecast],
-              ['Won revenue by source', insights.bySource],
-              ['Open pipeline by service line', insights.byService],
-              ['Lost reasons', insights.lostReasons],
-              ['By owner', insights.byOwner],
-              ['Activity — last 7 days', insights.actRows],
-            ] as [string, any[]][]).map(([title, rows]) => (
-              <div key={title} className="rounded-xl border border-border-sub bg-bg-secondary p-4">
-                <p className="text-[13px] font-semibold text-text-primary mb-3">{title}</p>
-                <BarRows rows={rows} />
-              </div>
-            ))}
-          </div>
+          {insights && <>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <Stat icon={Trophy} label="Win rate" value={`${insights.winRate}%`} sub={`${insights.wonCount} of ${insights.closedCount} closed`} tone="done" />
+              <Stat icon={CheckCircle2} label="Average deal" value={formatMoney(insights.avgDeal, true)} sub="Won deals" />
+              <Stat icon={Clock} label="Average sales cycle" value={`${insights.avgCycle} days`} sub="Created → won" />
+            </div>
+            <div className="grid lg:grid-cols-2 gap-4">
+              {([
+                ['Forecast by expected close (weighted)', insights.forecast],
+                ['Won revenue by source', insights.bySource],
+                ['Open pipeline by service line', insights.byService],
+                ['Lost reasons', insights.lostReasons],
+                ['By owner', insights.byOwner],
+                ['Activity — last 7 days', insights.actRows],
+              ] as [string, any[]][]).map(([title, rows]) => (
+                <div key={title} className="rounded-xl border border-border-sub bg-bg-secondary p-4">
+                  <p className="text-[13px] font-semibold text-text-primary mb-3">{title}</p>
+                  <BarRows rows={rows} />
+                </div>
+              ))}
+            </div>
+          </>}
         </TabsContent>
 
         {/* ── Quotes ── */}

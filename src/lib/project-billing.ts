@@ -137,6 +137,8 @@ export async function createProjectInvoice(project: Project, pricing: PricingSet
   const invoice: Invoice = {
     id,
     invoiceNumber: docNumber(id, today),
+    ...(quote?.createdBy ? { createdBy: quote.createdBy } : {}),
+    title: quote?.title?.trim() || project.name,
     clientId: quote?.clientId || (project as any).clientId || '',
     clientName: quote?.customerCompany || quote?.customerName || project.client || '',
     customerEmail: quote?.customerType === 'external_customer' ? (quote.customerEmail || null) : null,

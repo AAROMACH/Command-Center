@@ -1,9 +1,11 @@
 'use client';
+
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
 import { pdfAttachmentFor } from '@/components/invoice-pdf-button';
 import { QuotePdfButton } from '@/components/invoice-pdf-button';
 import { QuotePreviewButton } from '@/components/doc-preview-button';
 import { useSessionState } from '@/hooks/use-session-state';
-import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
@@ -52,6 +54,7 @@ import { ViewToggle, useViewMode } from '@/components/view-toggle';
 import { PageHeader } from '@/components/page-header';
 import { InvoicesPanel } from '@/app/admin/financials/components/invoices-panel';
 import { SalesInvoicesPanel } from '@/components/sales-invoices-panel';
+import { InvoiceReviewInbox, useIncomingInvoiceReviews } from '@/components/invoice-review-inbox';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 import { SearchField } from '@/components/search-field';
 import { SortControl } from '@/components/list-toolbar';
@@ -118,6 +121,8 @@ function NewQuoteDialog({
   prefillLead?: Lead | null;
 }) {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   const [saving, setSaving] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   useEffect(() => onAuthStateChanged(auth, u => setFirebaseUser(u)), []);
@@ -139,13 +144,14 @@ function NewQuoteDialog({
     };
     setInitial(base);
     // Pull the site survey takeoff into the scope so pricing starts from real counts.
-    getDocs(query(collection(db, 'siteSurveys'), where('leadId', '==', prefillLead.id)))
+    getDocs(query(collection(db, 'siteSurveys'), where('leadId', '==', prefillLead.id),
+      ...(salesOwner ? [where('createdBy', '==', salesOwner)] : [])))
       .then(snap => {
         const text = snap.docs.map(d => surveySummary({ ...d.data(), id: d.id } as SiteSurvey)).join('\n\n');
         if (text) setInitial({ ...base, scopeSummary: [base.scopeSummary, text].filter(Boolean).join('\n\n') });
       })
       .catch(() => {});
-  }, [open, prefillLead?.id]);
+  }, [open, prefillLead?.id, salesOwner]);
 
   const handleSave = async (r: PriceDocResult) => {
     if (!firebaseUser) { toast({ variant: 'destructive', title: 'Authentication required', description: 'Please refresh and try again.' }); return; }
@@ -734,7 +740,7 @@ export default function AdminQuotesPage() {
     setSavingInvoice(true);
     try {
       const q = invoiceFromQuote;
-      const id = await saveInvoiceFromEditor(r, null, q ? { quoteId: q.id, paymentTerms: q.paymentTerms || null } : {});
+      const id = await saveInvoiceFromEditor(r, null, q ? { quoteId: q.id, paymentTerms: q.paymentTerms || null, ...(q.createdBy ? { createdBy: q.createdBy } : {}) } : {});
       if (q) await updateDoc(doc(db, 'quotes', q.id), { status: 'converted_to_invoice', convertedToInvoiceId: id, updatedAt: new Date().toISOString() });
       toast({ title: 'Invoice created', description: `Invoice ${newInvoiceNumber(r.invoiceNumber, id, r.issueDate)} saved${q ? ` from ${q.quoteNumber}` : ''}.` });
       setInvoiceOpen(false);
@@ -749,12 +755,13 @@ export default function AdminQuotesPage() {
   const [loading, setLoading] = useState(true);
   // ── Site walks: the walkthrough → admin approval → draft quote ──
   const { user: authUser, hasPermission } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(authUser) ? authUser?.id : undefined;
   const canSendInvoices = hasPermission("admin.crm.send_invoice");
   const canCreateInvoices = hasPermission("admin.crm.create_invoice");
   const router = useRouter();
   const directory = useDirectory();
   const walkTechs = useMemo(() => directory.filter(isTech).sort((a, b) => (a.name || '').localeCompare(b.name || '')), [directory]);
-  const { walks, loading: walksLoading } = useSiteWalks({ all: true });
+  const { walks, loading: walksLoading } = useSiteWalks(!authUser ? { techId: null } : salesOwner ? { techId: salesOwner } : { all: true });
   const [walkReviewId, setWalkReviewId] = useState<string | null>(null);
   const walkReview = walks.find(w => w.id === walkReviewId) || null;
   // Walks open as their own page (they save as you go); submitted ones open for review here.
@@ -765,9 +772,18 @@ export default function AdminQuotesPage() {
   const [viewMode, setViewMode] = useViewMode('quotes');
   const [prefillLead, setPrefillLead] = useState<Lead | null>(null);
   const [tab, setTab] = useSessionState('admin/quotes:tab', 'draft');
+  const [requestedReviewId, setRequestedReviewId] = useState<string | null>(null);
+  const incomingReviews = useIncomingInvoiceReviews();
   const [search, setSearch] = useSessionState('admin/quotes:search', '');
   const [sortBy, setSortBy] = useSessionState('admin/quotes:sortBy', 'date');
   const [sortAsc, setSortAsc] = useSessionState('admin/quotes:sortAsc', false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reviewId = params.get('review');
+    if (reviewId) setRequestedReviewId(reviewId);
+    if (reviewId || params.get('tab') === 'reviews') setTab('reviews');
+  }, [setTab]);
 
   // /admin/quotes?leadId=… (from the CRM drawer) opens New Quote prefilled.
   useEffect(() => {
@@ -793,13 +809,16 @@ export default function AdminQuotesPage() {
   useEffect(() => { if (!inSalesPortal && quotes.length) renumberQuotes(quotes); }, [quotes, inSalesPortal]);
 
   useEffect(() => {
-    const u1 = onSharedSnapshot('quotes', snap => {
+    if (!authUser?.id) return;
+    setQuotes([]);
+    setLoading(true);
+    const u1 = onSalesDocumentSnapshot('quotes', salesOwner, snap => {
       setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)));
       setLoading(false);
     }, () => setLoading(false));
 
     return () => { u1(); };
-  }, []);
+  }, [authUser?.id, salesOwner]);
 
   // Search + sort apply to every tab; tab counts follow the search.
   const shown = useMemo(() => {
@@ -885,7 +904,8 @@ export default function AdminQuotesPage() {
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <SearchField className="flex-1 min-w-[220px]" value={search} onChange={setSearch} placeholder="Search title, quote #, customer, email…" />
+        <SearchField className="flex-1 min-w-[220px]" value={search} onChange={setSearch}
+          placeholder={tab === 'reviews' ? 'Search shared invoices…' : tab === 'invoices' ? 'Search invoice title, job, #, or client…' : 'Search title, quote #, customer, email…'} />
         <SortControl value={sortBy} onChange={setSortBy} options={QUOTE_SORTS} dateAsc={sortAsc} onToggleDirection={() => setSortAsc(v => !v)} />
         <Button variant="outline" className="h-11 sm:h-9" onClick={exportCsv} disabled={!(tabRows[tab] || []).length}>
           <Download size={14} className="mr-1.5" /> Export CSV
@@ -909,11 +929,12 @@ export default function AdminQuotesPage() {
           <TabsTrigger value="approved" className="tab">Approved<TabCount n={approved.length} /></TabsTrigger>
           <TabsTrigger value="rejected" className="tab">Rejected / expired<TabCount n={rejected.length} /></TabsTrigger>
           {(!inSalesPortal || canSendInvoices || canCreateInvoices) && <TabsTrigger value="invoices" className="tab">Invoices</TabsTrigger>}
+          <TabsTrigger value="reviews" className="tab">Shared for review<TabCount n={incomingReviews.items.length} /></TabsTrigger>
         </TabsList>
 
         <TabsContent value="walks" className="mt-0">
-          <SiteWalkList walks={walks} loading={walksLoading} onOpen={openWalk} techs={walkTechs} search={search}
-            canDelete={w => !inSalesPortal || w.createdBy === authUser?.id}
+          <SiteWalkList walks={walks} loading={walksLoading} onOpen={openWalk} techs={salesOwner ? undefined : walkTechs} search={search}
+            canDelete={w => !salesOwner || (w.createdBy === salesOwner && w.status === 'draft')}
             onDelete={async w => {
               if (!confirm(`Delete the site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`)) return;
               try { await deleteSiteWalk(w.id); toast({ title: 'Site walk deleted' }); }
@@ -927,6 +948,14 @@ export default function AdminQuotesPage() {
         <TabsContent value="invoices" className="mt-0">{inSalesPortal
           ? ((canSendInvoices || canCreateInvoices) && <SalesInvoicesPanel search={search} canSend={canSendInvoices} canCreate={canCreateInvoices} />)
           : <InvoicesPanel search={search} onResetSearch={() => setSearch('')} hideNewButton />}</TabsContent>
+        <TabsContent value="reviews" className="mt-0">
+          <InvoiceReviewInbox search={search} incoming={incomingReviews} requestedId={requestedReviewId} onCloseRequest={() => {
+            setRequestedReviewId(null);
+            const url = new URL(window.location.href);
+            url.searchParams.delete('review');
+            window.history.replaceState(null, '', url);
+          }} />
+        </TabsContent>
       </Tabs>
 
       <NewQuoteDialog
@@ -970,6 +999,7 @@ export default function AdminQuotesPage() {
         kind="invoice"
         draftOnly={!canApproveInvoices(authUser)}
         initial={invoiceFromQuote ? {
+          title: invoiceFromQuote.title,
           customerType: invoiceFromQuote.customerType,
           clientId: invoiceFromQuote.clientId || '',
           customerName: invoiceFromQuote.customerName,

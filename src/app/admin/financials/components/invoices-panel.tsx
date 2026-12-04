@@ -4,7 +4,9 @@ import { InvoicePreviewButton } from '@/components/doc-preview-button';
 import { numberSortKey } from '@/lib/doc-number';
 import { renumberDraftInvoices } from '@/lib/doc-number-actions';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
-import { onSharedSnapshot } from '@/lib/shared-snapshot';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 
 import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
@@ -30,6 +32,7 @@ import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { invoiceBalance } from '@/lib/invoice-balance';
+import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 
 const INVOICE_SORTS = [
@@ -63,17 +66,19 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     const { toast } = useToast();
     // Firestore rules: only a super admin can delete an invoice.
     const { user } = useAuth();
+    const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
     const canDelete = isSuperAdmin(user);
 
     // One-time: older draft invoices get the date + running number.
     useEffect(() => { if (invoices.length) renumberDraftInvoices(invoices); }, [invoices]);
 
     useEffect(() => {
-        const subs = [
-            onSharedSnapshot('invoices', snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)))),
-        ];
-        return () => subs.forEach(u => u());
-    }, []);
+        if (!user?.id) return;
+        setInvoices([]);
+        return onSalesDocumentSnapshot('invoices', salesOwner, snap => {
+            setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)));
+        });
+    }, [user?.id, salesOwner]);
 
 
     // Status options come from the invoices that exist, with counts.
@@ -83,10 +88,9 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
     }, [invoices]);
     const filteredInvoices = useMemo(() => {
-        const q = search.toLowerCase();
         const rows = invoices
             .filter(inv => invStatusFilter === 'all' || (inv.status || 'draft').toLowerCase() === invStatusFilter)
-            .filter(inv => !q || [inv.invoiceNumber, inv.clientName, (Number(inv.total) || 0).toFixed(2)].some(v => (v || '').toLowerCase().includes(q)));
+            .filter(inv => invoiceMatchesSearch(inv, search, [(Number(inv.total) || 0).toFixed(2)]));
         const day = (v?: string | null) => (v ? parseLocalDate(v)?.getTime() ?? (new Date(v).getTime() || 0) : 0);
         return [...rows].sort((a, b) => {
             switch (invSort) {
@@ -100,8 +104,8 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     }, [invoices, search, invStatusFilter, invSort, invSortAsc]);
     const invoicePager = usePaged(filteredInvoices, PAGE_SIZES_LARGE, 'financials-invoices', [search, invStatusFilter, invSort, invSortAsc]);
     const exportInvoicesCsv = () => downloadCsv('invoices',
-        ['Invoice #', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
-        filteredInvoices.map(inv => [inv.invoiceNumber, inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
+        ['Invoice #', 'Title', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
+        filteredInvoices.map(inv => [inv.invoiceNumber, invoiceTitle(inv), inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
             (Number((inv as any).subtotal) || 0).toFixed(2), (Number((inv as any).taxAmount ?? (inv as any).tax) || 0).toFixed(2), (Number(inv.total) || 0).toFixed(2), inv.id]));
 
     const handleSaveInvoice = async (r: PriceDocResult) => {
@@ -158,7 +162,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         <CardDescription>Create and track every client invoice.</CardDescription>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" className="h-9 px-4" onClick={() => setBillJobsOpen(true)} title="One invoice for a client's completed jobs in a week or month">Bill completed jobs</Button>
+                        <Button variant="outline" className="h-9 px-4" onClick={() => setBillJobsOpen(true)} title="One invoice for a client's completed jobs in a week or month">Batch invoice</Button>
                         {!hideNewButton && <Button onClick={() => { setSelectedInvoice(null); setIsEditorOpen(true); }} className="h-9 px-4"><Plus size={14} className="mr-2"/>New invoice</Button>}
                     </div>
                 </CardHeader>
@@ -185,7 +189,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         <TableHeader>
                             <TableRow className="hover:bg-transparent border-border-sub">
                                 <TableHead className="pl-6">Invoice #</TableHead>
-                                <TableHead>Client</TableHead>
+                                <TableHead>Title / client</TableHead>
                                 <TableHead>Due date</TableHead>
                                 <TableHead>Total</TableHead>
                                 <TableHead>Status</TableHead>
@@ -202,7 +206,10 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         TONE_BORDER[statusTone('invoice', invoice.status)])}>
                                         {invoice.invoiceNumber}
                                     </TableCell>
-                                    <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
+                                    <TableCell className="whitespace-normal">
+                                        <p className="text-sm font-semibold text-text-primary">{invoiceTitle(invoice) || 'Untitled invoice'}</p>
+                                        <p className="text-xs text-text-muted">{invoice.clientName}</p>
+                                    </TableCell>
                                     <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
                                         ${(Number(invoice.total) || 0).toFixed(2)}
@@ -223,7 +230,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         </div>
                                     </TableCell>
                                     <TableCell onClick={e => e.stopPropagation()}>
-                                        <div className="flex items-center justify-end gap-1.5">
+                                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                                             {/* A voided invoice is still the work that was
                                                 billed. Reopening it beats rebuilding the
                                                 whole thing line by line. */}
@@ -235,6 +242,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                                 </Button>
                                             )}
                                             <InvoicePreviewButton invoice={invoice} className="h-7 px-2 text-[12px]" />
+                                            <RequestInvoiceReview invoice={invoice} className="h-7 px-2 text-[12px]" />
                                             {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} className="h-7 px-2 text-[12px]" />}
                                             <InvoicePdfButton invoice={invoice} className="h-7 px-2 text-[12px]" />
                                         </div>

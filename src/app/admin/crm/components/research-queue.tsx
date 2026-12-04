@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { TONE_BADGE, TONE_TEXT, type Tone } from '@/lib/status-styles';
 import {
   CANDIDATE_STATUS_LABELS, TRACKS, TRACK_LABELS, allowedTransitions,
-  daysOld, intentLabel, sortByRank,
+  daysOld, intentLabel, sortByRank, type ResearchSourceStatus,
 } from '@/lib/sales-research';
 import {
   approveCandidate, claimCandidate, expirePastDeadline, setCandidateStatus,
@@ -61,7 +61,7 @@ export function useResearchQueueCount(): number {
  */
 export function ResearchQueue() {
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, firebaseUid } = useAuth();
   const [candidates, setCandidates] = useState<SalesLeadCandidate[]>([]);
   const [runs, setRuns] = useState<ResearchRun[]>([]);
   const [trackFilter, setTrackFilter] = useState<ResearchTrack | 'all'>('all');
@@ -69,8 +69,22 @@ export function ResearchQueue() {
   const [selected, setSelected] = useState<SalesLeadCandidate | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState<ResearchTrack | null>(null);
+  const [sourceStatus, setSourceStatus] = useState<ResearchSourceStatus | null>(null);
 
   const canRun = hasPermission(user, 'admin.crm.run_research');
+
+  useEffect(() => {
+    if (!firebaseUid) return;
+    const controller = new AbortController();
+    auth.currentUser?.getIdToken().then(async token => {
+      const response = await fetch('/api/sales-agent/run', {
+        headers: { authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      });
+      if (response.ok) setSourceStatus(await response.json());
+    }).catch(() => { /* Run history stays available if configuration cannot be checked. */ });
+    return () => controller.abort();
+  }, [firebaseUid]);
 
   useEffect(() => {
     const offC = onSharedSnapshot('salesLeadCandidates', snap => {
@@ -159,6 +173,14 @@ export function ResearchQueue() {
 
   return (
     <div className="space-y-4">
+      {sourceStatus && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border-sub px-3 py-2.5 text-xs text-text-muted">
+          <span className="font-semibold text-text-primary">Agent setup</span>
+          <span>AI analysis {sourceStatus.ai ? 'configured' : 'needs setup'}</span>
+          <span>SAM.gov {sourceStatus.samGov ? 'configured' : 'needs setup'}</span>
+          <span>Web search {sourceStatus.webSearch ? 'configured' : 'needs setup'}</span>
+        </div>
+      )}
       {/* Run health. A thin or failed run must be visible, not inferred from an empty table. */}
       {latestRun && (
         <div className={cn(
@@ -230,7 +252,7 @@ export function ResearchQueue() {
               size="sm"
               variant="outline"
               className="h-7 text-[11px]"
-              disabled={!!running}
+              disabled={!!running || !!sourceStatus && (!sourceStatus.ai || (!sourceStatus.webSearch && (t.key !== 'active_opportunity' || !sourceStatus.samGov)))}
               onClick={() => runNow(t.key)}
             >
               {running === t.key

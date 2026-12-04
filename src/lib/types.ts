@@ -1074,6 +1074,8 @@ export type InvoiceLineItem = {
   quantity: number;
   unitPrice: number;
   category: 'labor' | 'material';
+  /** Job this charge belongs to on a batch invoice. */
+  jobId?: string;
   isEmergencyProtocol?: boolean;
   /** Materials only. Older invoices have no value and tax every material. */
   taxable?: boolean;
@@ -1084,6 +1086,7 @@ export type InvoiceLineItem = {
 export type Invoice = {
   id: string;
   invoiceNumber: string;
+  title?: string;
   clientId: string;
   clientName: string;
   projectId?: string;
@@ -1108,13 +1111,14 @@ export type Invoice = {
   quoteId?: string | null;
   /** Weekly/monthly roll-up: every job this invoice bills (lib/job-invoicing). */
   workOrderIds?: string[];
+  batch?: boolean;
   /**
    * The jobs this invoice bills, in words the customer can check: they never
    * see our assignment numbers, so the PDF needs a title and the date the
    * work was done. Snapshotted at save, because a job retitled later must not
    * change what an invoice already sent says.
    */
-  jobRefs?: { id: string; title: string; date?: string }[];
+  jobRefs?: { id: string; title: string; date?: string; location?: string; notes?: string }[];
   sentAt?: string | null;
   paidAt?: string | null;
   /** How it was paid — written by the QuickBooks sync when a payment lands. */
@@ -1235,7 +1239,7 @@ export type Lead = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
-  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'other';
+  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'client_finder' | 'other';
   stage: 'new' | 'contacted' | 'qualified' | 'proposal_sent' | 'negotiating' | 'won' | 'lost';
   estimatedValue: number;
   assignedTo: string;

@@ -15,6 +15,8 @@ import type {
 } from './types';
 import { SERVICE_LINES } from './crm';
 
+export type ResearchSourceStatus = { ai: boolean; samGov: boolean; webSearch: boolean };
+
 // ── Tracks ─────────────────────────────────────────────────────────────────
 
 export const TRACKS: {

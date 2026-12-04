@@ -1,6 +1,7 @@
 'use client';
 
 import { discountLineLabel } from '@/lib/price-lines';
+import type { InvoicePdfData } from '@/lib/invoice-pdf';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -8,7 +9,8 @@ import { Loader2 } from 'lucide-react';
 
 type PublicInvoice = {
   invoiceNumber: string; clientName: string; issueDate: string; dueDate: string; status: string;
-  lineItems: { description: string; quantity: number; unitPrice: number; category: string; multiplier?: number }[];
+  title?: string; pdfNotes?: string; reference?: string | null; paymentTerms?: string;
+  jobs?: InvoicePdfData['jobs']; lineItems: InvoicePdfData['lineItems'];
   subtotal: number; discountAmount: number; planName: string | null; laborPct?: number; materialsPct?: number; tax: number; total: number; notes: string; payLink?: string | null;
 };
 
@@ -29,20 +31,23 @@ export default function PublicInvoicePage() {
   if (state === 'loading') return <div className="flex min-h-screen items-center justify-center"><Loader2 className="animate-spin text-text-muted" /></div>;
   if (!inv) return <div className="flex min-h-screen items-center justify-center p-6 text-center text-text-muted">This invoice link isn&apos;t valid. Contact Aaromach for a new one.</div>;
 
-  const line = (l: PublicInvoice['lineItems'][number]) => (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) * (l.category === 'labor' && l.multiplier ? l.multiplier : 1);
+  const line = (l: PublicInvoice['lineItems'][number]) => (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) *
+    (l.category === 'labor' ? l.multiplier ?? (l.isEmergencyProtocol ? 1.5 : 1) : 1);
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
       <div className="rounded-2xl border border-border-main bg-bg-secondary p-5 sm:p-8 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-[12px] font-bold uppercase tracking-wider text-brand-red">Aaromach</p>
-            <h1 className="text-2xl font-bold text-text-primary">Invoice {inv.invoiceNumber}</h1>
+            <h1 className="text-2xl font-bold text-text-primary">{inv.title || `Invoice ${inv.invoiceNumber}`}</h1>
+            {inv.title && <p className="text-[13px] text-text-muted">Invoice {inv.invoiceNumber}</p>}
             <p className="text-[13px] text-text-muted">{inv.clientName}</p>
             <InvoicePdfButton className="mt-2" label="Download PDF" data={{
               invoiceNumber: inv.invoiceNumber, clientName: inv.clientName, issueDate: inv.issueDate, dueDate: inv.dueDate, status: inv.status,
+              title: inv.title, reference: inv.reference, jobs: inv.jobs, paymentTerms: inv.paymentTerms,
               lineItems: inv.lineItems, subtotal: inv.subtotal, discountAmount: inv.discountAmount,
               discountLabel: inv.planName ? discountLineLabel({ planName: inv.planName, laborPct: inv.laborPct, materialsPct: inv.materialsPct }) : null,
-              tax: inv.tax, total: inv.total, notes: inv.notes,
+              tax: inv.tax, total: inv.total, notes: inv.pdfNotes,
             }} />
           </div>
           <div className="text-right text-[13px]">

@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react';
 import { db } from '@/lib/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
+import { useAuth } from '@/contexts/auth-context';
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import type { CrmContact, Lead, LeadActivity, Quote, SiteSurvey } from '@/lib/types';
 import { SiteSurveyDialog } from './site-survey-dialog';
 import { WALK_STATUS } from '@/components/site-walk/site-walk-list';
 import type { SiteWalk } from '@/lib/estimating';
-import { collection as fsCollection, onSnapshot as fsOnSnapshot, query as fsQuery, where as fsWhere } from 'firebase/firestore';
+import { and, collection as fsCollection, onSnapshot as fsOnSnapshot, or, query as fsQuery, where as fsWhere } from 'firebase/firestore';
 import { db as fsDb } from '@/lib/firebase';
 import { totalDrops } from '@/lib/crm-survey';
 import { contactRoleLabel } from '@/lib/crm-accounts';
@@ -71,6 +73,8 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
   const { toast } = useToast();
   const router = useRouter();
   const paths = useCrmPaths();
+  const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   const walkBase = paths.inSalesPortal ? '/sales/site-walks' : '/admin/site-walks';
   const [activityType, setActivityType] = useState<LeadActivity['type']>('call');
   const [callOutcome, setCallOutcome] = useState('');
@@ -84,11 +88,17 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
   // Site walks replace the old site survey; older surveys stay viewable.
   const [leadWalks, setLeadWalks] = useState<SiteWalk[]>([]);
   useEffect(() => {
-    if (!lead?.id) { setLeadWalks([]); return; }
-    return fsOnSnapshot(fsQuery(fsCollection(fsDb, 'siteWalks'), fsWhere('leadId', '==', lead.id)),
+    setLeadWalks([]);
+    if (!lead?.id || !user?.id) return;
+    const walks = fsCollection(fsDb, 'siteWalks');
+    const leadFilter = fsWhere('leadId', '==', lead.id);
+    const scopedWalks = salesOwner
+      ? fsQuery(walks, and(leadFilter, or(fsWhere('createdBy', '==', salesOwner), fsWhere('assignedTechId', '==', salesOwner))))
+      : fsQuery(walks, leadFilter);
+    return fsOnSnapshot(scopedWalks,
       snap => setLeadWalks(snap.docs.map(d => ({ ...(d.data() as SiteWalk), id: d.id })).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))),
       () => setLeadWalks([]));
-  }, [lead?.id]);
+  }, [lead?.id, user?.id, salesOwner]);
 
   if (!lead) return null;
 

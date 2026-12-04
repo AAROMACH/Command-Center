@@ -8,6 +8,7 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { conversationFromLink } from '@/lib/message-link';
+import { invoiceReviewHref } from '@/lib/invoice-review';
 import { db, auth } from '@/lib/firebase';
 import { collection, onSnapshot, doc, setDoc, updateDoc, addDoc, arrayUnion, query, where } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -42,6 +43,7 @@ type DirectMessage = {
   senderName?: string;
   body: string;
   imageUrls?: string[];
+  invoiceReviewId?: string;
   timestamp: string;
   createdAt?: string;
   read: boolean;
@@ -567,6 +569,8 @@ export default function AdminMessagingPage() {
                                 : 'bg-bg-tertiary border border-border-sub text-text-secondary'
                             )}>
                               {m.body && <p>{m.body}</p>}
+                              {m.invoiceReviewId && <Link href={invoiceReviewHref(m.invoiceReviewId, 'admin')}
+                                className="mt-1 inline-block font-semibold text-brand-blue underline">Open invoice review</Link>}
                               {m.imageUrls?.map((url, i) => (
                                 <img loading="lazy" decoding="async" key={i} src={url} alt="Attachment" className="mt-2 max-w-[200px] rounded-lg cursor-pointer" onClick={() => window.open(url, '_blank')} />
                               ))}

@@ -19,10 +19,11 @@ import type { Invoice, Quote } from '@/lib/types';
  * not three.
  */
 export function DocPreviewButton({
-  invoice, quote, className = '', label = 'Preview',
+  invoice, quote, data: suppliedData, className = '', label = 'Preview',
 }: {
   invoice?: Invoice;
   quote?: Quote;
+  data?: InvoicePdfData;
   className?: string;
   label?: string;
 }) {
@@ -31,8 +32,8 @@ export function DocPreviewButton({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const data: InvoicePdfData | null = invoice ? invoicePdfData(invoice) : quote ? quotePdfData(quote) : null;
-  const isQuote = !!quote;
+  const data = suppliedData ?? (invoice ? invoicePdfData(invoice) : quote ? quotePdfData(quote) : null);
+  const isQuote = data?.kind === 'quote';
   const number = data?.invoiceNumber || 'draft';
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export function DocPreviewButton({
     };
     // data is rebuilt each render from the same doc; the doc is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, invoice, quote]);
+  }, [open, invoice, quote, suppliedData]);
 
   if (!data) return null;
 

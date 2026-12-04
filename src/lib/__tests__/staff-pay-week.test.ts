@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { entryId, staffPayDueForWeek, staffPayWeekTotals, summarizePlan, type StaffPayEntry, type StaffPayPlan } from '../staff-pay';
+import { entryId, staffBankPaidByLog, staffPayDueForWeek, staffPayWeekTotals, summarizePlan, type StaffPayEntry, type StaffPayPlan } from '../staff-pay';
 import { pickPrimaryLog, pickStaffBankLog, staffBankLogForWeek } from '../weekly-log-core';
 import type { WeeklyLog } from '../types';
 
@@ -174,4 +174,16 @@ test('legacy log dates share one Staff bank card per person and payroll week', (
   assert.equal(staffBankLogForWeek(logs, monday), monday);
   assert.equal(staffBankLogForWeek(logs, next), next);
   assert.equal(staffBankLogForWeek(logs, other), other);
+});
+
+
+test('weekly log totals count a recorded Staff bank payment once and drop it when skipped', () => {
+  const log = { id: 'main', techId: 'me', status: 'Submitted', weekOf: WEEK } as WeeklyLog;
+  const extra = { ...log, id: 'extra', status: 'Draft' as const, weekOf: '2026-12-02' };
+  const coo = plan({ label: 'COO Pay', weeklyAmount: 250 });
+  const decision = entry({ id: entryId(coo.id, WEEK), paid: 250 });
+  assert.equal(staffBankPaidByLog([extra, log], [coo], []).size, 0);
+  assert.deepEqual([...staffBankPaidByLog([extra, log], [coo], [decision])], [[log.id, 250]]);
+  const skipped = { ...decision, status: 'skipped' as const, paid: 0 };
+  assert.equal(staffBankPaidByLog([extra, log], [coo], [skipped]).size, 0);
 });

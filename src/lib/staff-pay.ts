@@ -1,7 +1,8 @@
 import { addWeeks, format, isValid, parse, startOfWeek } from 'date-fns';
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
-import { payrollWeekKey, reportingWeekOf } from './weekly-log-core';
+import { payrollWeekKey, pickStaffBankLog, reportingWeekOf } from './weekly-log-core';
+import type { WeeklyLog } from './types';
 
 /**
  * Staff pay plans — money the company pays a person on top of (or outside)
@@ -358,4 +359,33 @@ export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
     // A skipped week is settled for the log's purposes: payroll decided.
     openCount: scheduledPlans.filter(d => !d.entry).length,
   };
+}
+
+/** Recorded Staff bank counts once in the displayed weekly log totals. */
+export function staffBankPaidByLog(
+  logs: WeeklyLog[], plans: StaffPayPlan[], entries: StaffPayEntry[],
+): Map<string, number> {
+  const paidByLog = new Map<string, number>();
+  const keyFor = (personId: string, week: string) => `${personId}/${week}`;
+  const paidWeeks = new Set<string>();
+  for (const entry of entries) {
+    const week = payrollWeekKey(entry.weekOf);
+    if (week && paidForEntry(entry) > 0) paidWeeks.add(keyFor(entry.personId, week));
+  }
+  const logsByWeek = new Map<string, WeeklyLog[]>();
+  for (const log of logs) {
+    const week = payrollWeekKey(log.weekOf);
+    if (!week) continue;
+    const key = keyFor(log.techId, week);
+    if (!paidWeeks.has(key)) continue;
+    const group = logsByWeek.get(key);
+    if (group) group.push(log);
+    else logsByWeek.set(key, [log]);
+  }
+  for (const group of logsByWeek.values()) {
+    const log = pickStaffBankLog(group);
+    const { paid } = staffPayWeekTotals(staffPayDueForWeek(plans, entries, log.techId, log.weekOf));
+    if (paid > 0) paidByLog.set(log.id, paid);
+  }
+  return paidByLog;
 }

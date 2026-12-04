@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { parseLocalDate } from '@/lib/jobs';
 import type { WorkOrder } from '@/lib/types';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
 import { canResume } from '@/lib/trip-flow';
@@ -18,8 +19,7 @@ import {
   format, 
   isSameDay, 
   isSameMonth, 
-  isToday, 
-  startOfDay
+  isToday
 } from 'date-fns';
 import { 
   ChevronLeft, 
@@ -59,35 +59,6 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
     const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
     const [selectedMission, setSelectedMission] = useState<WorkOrder | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
-
-    /**
-     * Unified Local Date Parser.
-     * Prevents UTC shifts by manually extracting parts for local-time construction.
-     */
-    const parseTacticalDate = (dateStr: string) => {
-        if (!dateStr) return null;
-        try {
-            const parts = dateStr.split(/[-/]/);
-            if (parts.length !== 3) return null;
-            
-            let year, month, day;
-            if (parts[0].length === 4) {
-                // YYYY-MM-DD
-                year = parseInt(parts[0]);
-                month = parseInt(parts[1]) - 1;
-                day = parseInt(parts[2]);
-            } else {
-                // MM-DD-YYYY
-                month = parseInt(parts[0]) - 1;
-                day = parseInt(parts[1]);
-                year = parseInt(parts[2]);
-            }
-            // new Date(y, m, d) is always interpreted as local time
-            return startOfDay(new Date(year, month, day));
-        } catch (e) {
-            return null;
-        }
-    };
 
     const weekDays = useMemo(() => eachDayOfInterval({
         start: startOfWeek(currentDate, { weekStartsOn: 0 }),
@@ -134,17 +105,9 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
         }
     };
 
-    const assignmentsForSelectedDays = useMemo(() => {
-        return workOrders.filter(wo => {
-            const woDate = parseTacticalDate(wo.scheduleDate);
-            if (!woDate) return false;
-            return selectedDates.some(sd => isSameDay(woDate, sd));
-        });
-    }, [workOrders, selectedDates]);
-    
     const eventsByDate = useMemo(() => {
       return workOrders.reduce((acc, wo) => {
-        const woDate = parseTacticalDate(wo.scheduleDate);
+        const woDate = parseLocalDate(wo.scheduleDate);
         if (woDate) {
             const dateStr = format(woDate, 'yyyy-MM-dd');
             if (!acc[dateStr]) acc[dateStr] = [];
@@ -153,6 +116,10 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
         return acc;
       }, {} as Record<string, WorkOrder[]>);
     }, [workOrders]);
+
+    const assignmentsForSelectedDays = useMemo(() =>
+        selectedDates.flatMap(day => eventsByDate[format(day, 'yyyy-MM-dd')] || []),
+    [eventsByDate, selectedDates]);
 
     const handlePrev = () => {
         if (viewMode === 'week') {
@@ -221,10 +188,10 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                     </div>
                 </div>
 
-                <div className="cal-controls !mb-6">
-                    <div className="cal-nav">
+                <div className="cal-controls !mb-4 !flex-wrap gap-y-2">
+                    <div className="cal-nav max-w-full !gap-1 sm:!gap-2">
                         <button className="nav-btn h-10 w-10 sm:h-8 sm:w-8" aria-label="Previous" onClick={handlePrev}><ChevronLeft size={16}/></button>
-                        <span className="cal-period !min-w-[120px] !text-[13px] text-center font-semibold">
+                        <span className="cal-period !min-w-0 px-1 !text-[12px] whitespace-nowrap text-center font-semibold sm:!min-w-[120px] sm:!text-[13px]">
                             {viewMode === 'week' 
                                 ? `${format(startOfWeek(currentDate, { weekStartsOn: 0 }), 'MMM d')} – ${format(endOfWeek(currentDate, { weekStartsOn: 0 }), 'MMM d')}`
                                 : format(currentDate, 'MMMM yyyy')
@@ -236,14 +203,14 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                             size="sm" 
                             onClick={handleSeeAllToggle} 
                             className={cn(
-                                "h-10 sm:h-8 ml-2 px-3 border border-border-main hover:bg-bg-tertiary transition-all",
+                                "h-10 sm:h-8 ml-1 px-2 sm:px-3 border border-border-main hover:bg-bg-tertiary transition-all",
                                 isAllSelected && "bg-brand-red text-white border-brand-red hover:bg-brand-red-hover"
                             )}
                         >
                             {isAllSelected ? 'Reset' : 'See all'}
                         </Button>
                     </div>
-                    <div className="text-[12px] font-medium text-text-muted">
+                    <div className="w-full text-[12px] font-medium text-text-muted sm:w-auto">
                        {selectedDates.length === 1 ? format(selectedDates[0], 'EEEE, MMM d') : `${selectedDates.length} days selected`}
                     </div>
                 </div>
@@ -253,7 +220,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                         {weekDays.map((day, idx) => {
                             const isSelected = selectedDates.some(sd => isSameDay(sd, day));
                             return (
-                                <div 
+                                <button type="button" aria-pressed={isSelected}
                                   key={`${day.toISOString()}-${idx}`} 
                                   className={cn("day-pill", {
                                     'selected': isSelected,
@@ -263,8 +230,8 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                 >
                                     <span className="day-name">{format(day, 'EEE')}</span>
                                     <span className="day-num">{format(day, 'd')}</span>
-                                    {eventsByDate[format(day, 'yyyy-MM-dd')] && <div className="day-dot"></div>}
-                                </div>
+                                    {eventsByDate[format(day, 'yyyy-MM-dd')] && <span className="day-dot" />}
+                                </button>
                             )
                         })}
                     </div>
@@ -323,7 +290,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                                 <span className="job-title !text-[13px] !font-semibold !normal-case !tracking-normal text-left w-full min-w-0 line-clamp-2 sm:line-clamp-1">{wo.title || wo.description}</span>
                                             </div>
                                             <div className="job-meta !gap-x-3 !gap-y-1 flex-wrap !justify-start text-left w-full min-w-0">
-                                                <div className="job-meta-item !text-[12px] text-left font-medium text-text-secondary"><CalendarIcon size={11} className="text-brand-blue"/> {(() => { const d = parseTacticalDate(wo.scheduleDate); return d ? format(d, 'EEE, MMM d') : (wo.scheduleDate || 'TBD'); })()}</div>
+                                                <div className="job-meta-item !text-[12px] text-left font-medium text-text-secondary"><CalendarIcon size={11} className="text-brand-blue"/> {(() => { const d = parseLocalDate(wo.scheduleDate); return d ? format(d, 'EEE, MMM d') : (wo.scheduleDate || 'TBD'); })()}</div>
                                                 <div className="job-meta-item !text-[12px] text-left min-w-0 max-w-full"><Building2 size={11} className="text-text-muted"/> <span className="truncate">{wo.clientName}</span></div>
                                                 <div className="job-meta-item !text-[12px] text-left"><Clock size={11} className="text-accent-gold"/> {wo.scheduleTime}</div>
                                                 <div className="job-meta-item !text-[12px] text-left min-w-0 max-w-full"><MapPin size={11} className="text-brand-red"/> <span className="truncate">{formatCityState(wo.location)}</span></div>

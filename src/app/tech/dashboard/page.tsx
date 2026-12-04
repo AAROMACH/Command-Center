@@ -4,18 +4,16 @@ import { ClipboardCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import Link from 'next/link';
 import { subscribeTechAssignments } from '@/lib/tech-assignments';
-import dynamic from 'next/dynamic';
 import { useState, useEffect, useMemo } from 'react';
 import { db } from "@/lib/firebase";
-import { collection, doc, updateDoc, onSnapshot, query, where, setDoc, arrayUnion } from 'firebase/firestore';
-import { isArchivedJob, isAssignedTo, parseLocalDate } from '@/lib/jobs';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { jobDateTimeValue, parseLocalDate } from '@/lib/jobs';
 import { canAccessPath } from '@/lib/route-permissions';
-import type { WorkOrder, Technician, WeeklyLog } from '@/lib/types';
+import type { WorkOrder, WeeklyLog } from '@/lib/types';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   Clock,
   Play, Pause,
@@ -24,17 +22,13 @@ import {
   LogOut,
   Navigation,
   Check,
-  RotateCcw,
   CheckCircle2,
   Building2,
   MapPin,
   Activity,
   Calendar as CalendarIcon,
-  Map as MapIcon,
-  AlertCircle,
   TrendingUp,
   DollarSign,
-  ShieldCheck,
   Briefcase,
 } from 'lucide-react';
 
@@ -45,30 +39,25 @@ import { PageLoading, EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { StatCard } from '@/components/stat-card';
 import { MyTasksCard } from './components/my-tasks-card';
-import { useToast } from '@/hooks/use-toast';
 import { WeeklyLogDialog } from './components/weekly-log-dialog';
 import { ReceiptUploadDialog } from './components/receipt-upload-dialog';
 import { CheckInDialog } from './components/check-in-dialog';
 import { LogSelectionDialog } from './components/log-selection-dialog';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { PortalSwitchButton } from '@/components/portal-switch-button';
-import { TERMINOLOGY } from '@/lib/constants';
 import { useRouter } from 'next/navigation';
-import { format, startOfWeek, parseISO } from 'date-fns';
-import { removeJobFromDraftLogs } from '@/lib/weekly-log';
+import { addWeeks, startOfWeek } from 'date-fns';
 import { useTechJobActions } from '@/hooks/use-tech-job-actions';
 import { ACTION_FOR_STATUS, type TechJobAction } from '@/lib/tech-job-actions';
-import { cn, getTacticalLocation, compareScheduleTime } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume } from '@/lib/trip-flow';
-import { NotificationService } from '@/lib/notification-service';
 import { useHelperLogSync } from '@/hooks/use-helper-log-sync';
 import { techDisplayName } from '@/lib/utils';
 
 export default function TechDashboardPage() {
-    const { hasPermission } = useAuth();
+    const { user: tech, hasPermission } = useAuth();
     const hasSiteWalks = hasPermission('tech.site_walks.create');
-    const [currentTechId, setCurrentTechId] = useState<string | null>(null);
-    const [tech, setTech] = useState<Technician | null>(null);
+    const currentTechId = tech?.id || null;
     // Files a completed job this tech helped on into their own weekly log —
     // mounted here too (not just tech/logs) so it fires as soon as a helper
     // lands on their dashboard, not only when they specifically open Logs.
@@ -85,73 +74,35 @@ export default function TechDashboardPage() {
     const [selectedJob, setSelectedJob] = useState<WorkOrder | null>(null);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     
-    const { toast } = useToast();
     const { run: runAction, weekDialog } = useTechJobActions(currentTechId, techDisplayName(tech));
     const router = useRouter();
 
     useEffect(() => {
-        const userId = sessionStorage.getItem('currentUserId');
-        if (!userId) {
-            router.push('/login');
-            return;
-        }
-        
-        setCurrentTechId(userId);
-
-        const unsubTech = onSnapshot(doc(db, 'users', userId), (d) => {
-            if (d.exists()) {
-                setTech({ ...d.data(), id: d.id } as Technician);
-            }
-        }, (err) => {
-            console.warn("Personnel registry handshake restricted:", err);
+        if (!currentTechId) return;
+        const unsubAssignments = subscribeTechAssignments(currentTechId, setAllWorkOrders);
+        const logQuery = query(collection(db, 'weeklyLogs'),
+            where('techId', '==', currentTechId), where('status', 'in', ['Draft', 'Rejected']));
+        const unsubLogs = onSnapshot(logQuery, snapshot => {
+            const logs = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as WeeklyLog));
+            setUnsubmittedLogs(logs.filter(log => log.status === 'Draft'));
+            setReturnedLogs(logs.filter(log => log.status === 'Rejected'));
         });
+        return () => { unsubAssignments(); unsubLogs(); };
+    }, [currentTechId]);
 
-        // Jobs they lead + jobs they help on (archived never resurface).
-        const unsubAsmt = subscribeTechAssignments(userId, setAllWorkOrders);
-
-        const logQ = query(collection(db, 'weeklyLogs'), where('techId', '==', userId), where('status', '==', 'Draft'));
-        const unsubReturned = onSnapshot(
-            query(collection(db, 'weeklyLogs'), where('techId', '==', userId), where('status', '==', 'Rejected')),
-            snap => setReturnedLogs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog))),
-            () => setReturnedLogs([]));
-        const unsubLogs = onSnapshot(logQ, (snap) => {
-            setUnsubmittedLogs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog)));
-        });
-
-        return () => {
-            unsubTech();
-            unsubAsmt();
-            unsubLogs(); unsubReturned();
-        };
-    }, [router]);
-
-    /**
-     * Intelligent Mission Selector.
-     * Prioritizes current sessions (En Route/On Site).
-     */
     const activeJob = useMemo(() => {
-        const onSite = allWorkOrders.find(wo => wo.status === 'in-progress');
-        if (onSite) return onSite;
+        const current = allWorkOrders.find(job => job.status === 'in-progress')
+            || allWorkOrders.find(canResume)
+            || allWorkOrders.find(job => job.status === 'on-my-way');
+        if (current) return current;
 
-        const inFlight = allWorkOrders.find(wo => wo.status === 'on-my-way' || wo.status === 'confirmed');
-        if (inFlight) return inFlight;
-
-        const upcoming = allWorkOrders
-            .filter(wo => wo.status === 'assigned')
-            .sort((a, b) => {
-                const dateA = a.scheduleDate || '9999-12-31';
-                const dateB = b.scheduleDate || '9999-12-31';
-                if (dateA !== dateB) return dateA.localeCompare(dateB);
-                return compareScheduleTime(a.scheduleTime, b.scheduleTime);
-            });
-            
-        return upcoming[0] || null;
+        const scheduleOrder = (job: WorkOrder) => parseLocalDate(job.scheduleDate)
+            ? jobDateTimeValue(job.scheduleDate, job.scheduleTime) : Infinity;
+        return allWorkOrders
+            .filter(job => job.status === 'assigned' || job.status === 'confirmed')
+            .sort((a, b) => scheduleOrder(a) - scheduleOrder(b))[0] ?? null;
     }, [allWorkOrders]);
 
-    /**
-     * System-wide Session Monitor.
-     * Ensures only one assignment can be "In Progress" at any time.
-     */
     const hasActiveSession = useMemo(() => {
         return allWorkOrders.some(wo => wo.status === 'in-progress');
     }, [allWorkOrders]);
@@ -169,7 +120,7 @@ export default function TechDashboardPage() {
 
     const weeklyJobCount = useMemo(() => {
         const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-        const weekEnd = weekStart.getTime() + 7 * 86_400_000;
+        const weekEnd = addWeeks(weekStart, 1).getTime();
         // parseLocalDate reads both 'yyyy-MM-dd' and 'MM-dd-yyyy' (imported jobs).
         return allWorkOrders.filter(wo => {
             const d = parseLocalDate(wo.scheduleDate);
@@ -220,15 +171,6 @@ export default function TechDashboardPage() {
                 </>}
             />
 
-            {/* Stat cards */}
-            <div className={cn("grid grid-cols-2 gap-3", seesPay && "md:grid-cols-3")}>
-                <StatCard label="Jobs this week" icon={Briefcase} value={weeklyJobCount} sub={`${allWorkOrders.length} assigned in total`} onClick={() => router.push('/tech/assignments')} />
-                {seesPay && <StatCard label="Expected pay" icon={DollarSign} tone="done" value={`≈ $${expectedEarnings.toFixed(0)}`} sub="From open logs" onClick={() => router.push('/tech/earnings')} />}
-                <StatCard label="Logs to submit" icon={TrendingUp} value={unsubmittedLogs.length} sub="Draft weekly logs" onClick={() => router.push('/tech/logs')} className={seesPay ? 'col-span-2 md:col-span-1' : undefined} />
-            </div>
-
-            <MyTasksCard techId={currentTechId} />
-
             {/* Two-column layout */}
             <div className="flex flex-col lg:flex-row gap-5 items-start">
 
@@ -243,7 +185,7 @@ export default function TechDashboardPage() {
                                 <div className="text-left space-y-2 flex-1 min-w-0">
                                     <div className="flex items-center gap-3">
                                         <span className="id-text">{(activeJob.id || '').toUpperCase()}</span>
-                                        <StatusBadge kind="job" value={activeJob.status} />
+                                        <StatusBadge kind="job" value={activeJob.status} label={canResume(activeJob) ? "On break" : undefined} />
                                     </div>
                                     <h2 className="text-[16px] font-semibold text-text-primary leading-snug">
                                         {activeJob.title || activeJob.description}
@@ -313,7 +255,8 @@ export default function TechDashboardPage() {
 
                     <ScheduleBox workOrders={allWorkOrders} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
 
-                    <ActiveProjectsCard techId={tech?.id || null} />
+                    <MyTasksCard techId={currentTechId} />
+                    <ActiveProjectsCard techId={currentTechId} />
                 </div>
 
                 {/* Right column — quick actions, reliability, earnings, pending logs */}
@@ -378,10 +321,17 @@ export default function TechDashboardPage() {
                 </div>
             </div>
 
+            {/* Stat cards */}
+            <div className={cn("grid grid-cols-2 gap-3", seesPay && "md:grid-cols-3")}>
+                <StatCard label="Jobs this week" icon={Briefcase} value={weeklyJobCount} onClick={() => router.push('/tech/assignments')} />
+                {seesPay && <StatCard label="Expected pay" icon={DollarSign} tone="done" value={`≈ ${expectedEarnings.toFixed(0)}`} sub="From open logs" onClick={() => router.push('/tech/earnings')} />}
+                <StatCard label="Draft logs" icon={TrendingUp} value={unsubmittedLogs.length} onClick={() => router.push('/tech/logs')} className={seesPay ? 'col-span-2 md:col-span-1' : undefined} />
+            </div>
+
             <LogSelectionDialog isOpen={isLogSelectionOpen} setIsOpen={setIsLogSelectionOpen} logs={unsubmittedLogs} jobsById={jobsById} onSelect={setSelectedLog} />
-            <ReceiptUploadDialog isOpen={isReceiptDialogOpen} setIsOpen={setIsReceiptDialogOpen} workOrders={allWorkOrders} projects={[]} techId={currentTechId || ''} techName={tech?.name || ''} />
-            <CheckInDialog isOpen={isCheckInDialogOpen} setIsOpen={setIsCheckInDialogOpen} workOrders={allWorkOrders.filter(w => w.status === 'assigned')} projects={[]} />
-            <JobDetailDialog isOpen={isDetailOpen} setIsOpen={setIsDetailOpen} mission={selectedJob} />
+            {isReceiptDialogOpen && <ReceiptUploadDialog isOpen={isReceiptDialogOpen} setIsOpen={setIsReceiptDialogOpen} workOrders={allWorkOrders} projects={[]} techId={currentTechId || ''} techName={tech?.name || ''} />}
+            {isCheckInDialogOpen && <CheckInDialog isOpen={isCheckInDialogOpen} setIsOpen={setIsCheckInDialogOpen} workOrders={allWorkOrders.filter(w => w.status === 'assigned')} projects={[]} />}
+            {isDetailOpen && <JobDetailDialog isOpen={isDetailOpen} setIsOpen={setIsDetailOpen} mission={selectedJob} />}
             {selectedLog && <WeeklyLogDialog isOpen={!!selectedLog} setIsOpen={() => setSelectedLog(null)} log={selectedLog} onSubmitted={() => setSelectedLog(null)} jobs={allWorkOrders} />}
 
             {weekDialog}

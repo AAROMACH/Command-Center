@@ -7,6 +7,7 @@ import type { Invoice } from './types';
 import { toInvoiceLines, type PriceLine } from './price-lines';
 import type { PriceDocResult, PriceDocValues } from '@/components/price-doc-editor';
 import { fromInvoiceLines } from './price-lines';
+import { jobIdsFromLines, orderLinesByJob } from './job-invoicing';
 
 /** Editor values for an existing invoice. */
 export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
@@ -20,6 +21,9 @@ export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
     dueDate: (inv.dueDate || '').slice(0, 10),
     ...(inv.paymentTerms ? { paymentTerms: inv.paymentTerms } : {}),
     relatedId: inv.projectId || inv.workOrderId || '',
+    // Carried so editing a batch keeps its jobs and the titles the PDF needs.
+    ...(inv.workOrderIds?.length ? { relatedIds: inv.workOrderIds } : {}),
+    ...(inv.jobRefs?.length ? { jobRefs: inv.jobRefs } : {}),
     status: inv.status,
     terms: inv.notes || '',
     lines: fromInvoiceLines(inv.lineItems),
@@ -50,8 +54,12 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     // move the due date on an invoice already sent. QuickBooks reads this
     // first and only falls back to issue → due arithmetic.
     paymentTerms: r.paymentTerms || existing?.paymentTerms || null,
+    // Snapshot: a job retitled later must not change an invoice already sent.
+    ...(r.jobRefs?.length ? { jobRefs: r.jobRefs } : {}),
     status: r.status,
-    lineItems: toInvoiceLines(r.lines as PriceLine[]),
+    // Saved in reading order: each job's labor, then the materials used on
+    // it. The PDF and the client portal both render lineItems as given.
+    lineItems: toInvoiceLines(orderLinesByJob(r.lines as PriceLine[], r.relatedIds || [])),
     notes: r.terms,
     subtotal: r.totals.subtotal,
     discountAmount: r.totals.discountAmount,
@@ -64,6 +72,18 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     ...(opts.editorCanApprove === false && existing?.status === 'draft' && existing.approval?.status === 'approved' ? { approval: null } : {}),
     ...extra,
   };
+
+  // The lines are the truth about which jobs this invoice bills. Removing a
+  // job's line detaches that job: it reappears as uninvoiced and can be
+  // billed again, which previously required editing the database by hand.
+  const billed = jobIdsFromLines(r.lines as { id: string }[]);
+  const hadJobLinks = !!(invoice.workOrderIds?.length || invoice.workOrderId || extra.workOrderIds?.length);
+  if (hadJobLinks) {
+    invoice.workOrderIds = billed;
+    invoice.workOrderId = billed.length === 1 ? billed[0] : undefined;
+    invoice.jobRefs = (invoice.jobRefs || []).filter(ref => billed.includes(ref.id));
+  }
+
   // Firestore rejects undefined fields.
   await setDoc(doc(db, 'invoices', id), JSON.parse(JSON.stringify(invoice)));
   return id;

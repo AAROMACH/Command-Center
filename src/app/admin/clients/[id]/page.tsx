@@ -56,6 +56,9 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
 };
 
 import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
+import { invoiceForJob, jobsAwaitingInvoice } from '@/lib/job-invoicing';
+import { BillJobsDialog } from '@/components/job-invoice';
+import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
@@ -109,10 +112,15 @@ export default function ClientWorkspacePage() {
 
     // Jobs filter
     const [jobsStatusFilter, setJobsStatusFilter] = useState<string>('all');
+    const [billOpen, setBillOpen] = useState(false);
 
     // Edit client
     const [editClientOpen, setEditClientOpen] = useState(false);
-    const [editClientForm, setEditClientForm] = useState({ name: '', company: '', email: '', phone: '', accountStatus: 'active' });
+    const [editClientForm, setEditClientForm] = useState({
+        name: '', company: '', email: '', phone: '', accountStatus: 'active',
+        businessType: '', billingContactName: '', billingEmail: '', billingPhone: '',
+        billingTerms: DEFAULT_PAYMENT_TERMS,
+    });
     const [editClientSaving, setEditClientSaving] = useState(false);
 
     useEffect(() => {
@@ -216,12 +224,20 @@ export default function ClientWorkspacePage() {
         });
     }, [allContacts, contactFilter, contactSiteFilter, contactSort, clientSites, meId]);
 
+    /** Finished work for this client that nobody has billed yet. */
+    const awaitingInvoice = useMemo(
+        () => jobsAwaitingInvoice(clientWOs, clientInvoices),
+        [clientWOs, clientInvoices]);
+
     const filteredJobs = useMemo(() => {
         if (jobsStatusFilter === 'all') return clientWOs;
         if (jobsStatusFilter === 'open') return clientWOs.filter(wo => wo.status !== 'completed');
         if (jobsStatusFilter === 'completed') return clientWOs.filter(wo => wo.status === 'completed');
+        // Finished work nobody has billed, and work already on an invoice.
+        if (jobsStatusFilter === 'to_invoice') return awaitingInvoice;
+        if (jobsStatusFilter === 'invoiced') return clientWOs.filter((wo: WorkOrder) => !!invoiceForJob(wo.id, clientInvoices));
         return clientWOs.filter(wo => wo.status === jobsStatusFilter);
-    }, [clientWOs, jobsStatusFilter]);
+    }, [clientWOs, jobsStatusFilter, awaitingInvoice, clientInvoices]);
     const jobsPager = usePaged(filteredJobs, PAGE_SIZES_LARGE, 'client-jobs', [jobsStatusFilter]);
 
     const stats = useMemo(() => ({
@@ -314,6 +330,11 @@ export default function ClientWorkspacePage() {
             email: client.email || '',
             phone: client.phone || '',
             accountStatus: client.accountStatus || 'active',
+            businessType: client.businessType || '',
+            billingContactName: client.billingDetails?.contactName || '',
+            billingEmail: client.billingEmail || client.billingDetails?.email || '',
+            billingPhone: client.billingDetails?.phone || '',
+            billingTerms: normalizeTerms(client.billingDetails?.terms) || DEFAULT_PAYMENT_TERMS,
         });
         setEditClientOpen(true);
     };
@@ -328,10 +349,30 @@ export default function ClientWorkspacePage() {
                 email: editClientForm.email,
                 phone: editClientForm.phone,
                 accountStatus: editClientForm.accountStatus,
+                businessType: editClientForm.businessType,
+                // The address money mail goes to, kept apart from the person
+                // we deal with: the manager on site rarely pays the bills.
+                billingEmail: editClientForm.billingEmail.trim(),
+                billingDetails: {
+                    ...(client?.billingDetails || {}),
+                    contactName: editClientForm.billingContactName.trim(),
+                    email: editClientForm.billingEmail.trim(),
+                    phone: editClientForm.billingPhone.trim(),
+                    terms: editClientForm.billingTerms,
+                },
                 updatedAt: new Date().toISOString(),
             });
             setClient(prev => prev ? {
                 ...prev,
+                businessType: editClientForm.businessType,
+                billingEmail: editClientForm.billingEmail.trim(),
+                billingDetails: {
+                    ...(prev.billingDetails || {}),
+                    contactName: editClientForm.billingContactName.trim(),
+                    email: editClientForm.billingEmail.trim(),
+                    phone: editClientForm.billingPhone.trim(),
+                    terms: editClientForm.billingTerms,
+                },
                 name: editClientForm.name,
                 clientCompany: editClientForm.company,
                 email: editClientForm.email,
@@ -399,15 +440,21 @@ export default function ClientWorkspacePage() {
                 </div>
                 <div className="flex flex-wrap md:flex-col gap-2 md:w-48 shrink-0">
                     {[
-                        { label: 'Open jobs', value: stats.openWOs, color: 'text-text-amber' },
-                        { label: 'Sites', value: clientSites.length, color: 'text-text-secondary' },
-                        { label: 'Outstanding', value: `$${stats.outstandingBalance.toFixed(0)}`, color: 'text-text-red' },
-                        { label: 'Revenue', value: `$${stats.totalRevenue.toFixed(0)}`, color: 'text-text-green' },
+                        { label: 'Open jobs', value: stats.openWOs, color: 'text-text-amber', tab: 'jobs', filter: 'open' },
+                        // Money sitting on finished work nobody has billed.
+                        { label: 'To invoice', value: awaitingInvoice.length, color: awaitingInvoice.length ? 'text-accent-gold' : 'text-text-muted', tab: 'jobs', filter: 'to_invoice' },
+                        { label: 'Outstanding', value: `$${stats.outstandingBalance.toFixed(0)}`, color: 'text-text-red', tab: 'invoices', filter: '' },
+                        { label: 'Revenue', value: `$${stats.totalRevenue.toFixed(0)}`, color: 'text-text-green', tab: 'invoices', filter: '' },
                     ].map(kpi => (
-                        <div key={kpi.label} className="flex-1 p-2.5 rounded-lg bg-bg-primary border border-border-sub text-center">
+                        <button
+                            key={kpi.label}
+                            type="button"
+                            onClick={() => { setActiveTab(kpi.tab); if (kpi.filter) setJobsStatusFilter(kpi.filter); }}
+                            className="flex-1 p-2.5 rounded-lg bg-bg-primary border border-border-sub text-center transition-colors hover:border-brand-red/40"
+                        >
                             <p className={cn('text-[16px] font-bold tabular-nums', kpi.color)}>{kpi.value}</p>
                             <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider">{kpi.label}</p>
-                        </div>
+                        </button>
                     ))}
                 </div>
             </div>
@@ -639,11 +686,22 @@ export default function ClientWorkspacePage() {
                 {/* Jobs */}
                 <TabsContent value="jobs" className="m-0">
                     <div className="flex flex-wrap items-center gap-2 mb-4">
+                        {/* Bill the finished work from here, rather than going
+                            to Financials and picking the client again. */}
+                        {awaitingInvoice.length > 0 && (
+                            <Button size="sm" className="order-last ml-auto h-8 bg-brand-red text-[10px] font-bold text-white hover:bg-brand-red/90"
+                                onClick={() => setBillOpen(true)}>
+                                <FileText size={11} className="mr-1.5" />
+                                Invoice {awaitingInvoice.length} job{awaitingInvoice.length === 1 ? '' : 's'}
+                            </Button>
+                        )}
                         {[
                             { value: 'all', label: 'All' },
                             { value: 'open', label: 'Open' },
                             { value: 'completed', label: 'Completed' },
                             { value: 'unassigned', label: 'Unassigned' },
+                            { value: 'to_invoice', label: `To invoice${awaitingInvoice.length ? ` (${awaitingInvoice.length})` : ''}` },
+                            { value: 'invoiced', label: 'Invoiced' },
                         ].map(f => (
                             <button
                                 key={f.value}
@@ -962,6 +1020,7 @@ export default function ClientWorkspacePage() {
                     </div>
                 </TabsContent>
             </Tabs>
+            <BillJobsDialog open={billOpen} onClose={() => setBillOpen(false)} initialClient={clientName} />
 
             {/* Add Contact Dialog */}
             <Dialog open={contactOpen} onOpenChange={setContactOpen}>
@@ -1076,7 +1135,7 @@ export default function ClientWorkspacePage() {
 
             {/* Edit Client Dialog */}
             <Dialog open={editClientOpen} onOpenChange={setEditClientOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <PenLine size={14} className="text-brand-red" /> Edit Client
@@ -1101,6 +1160,49 @@ export default function ClientWorkspacePage() {
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000" value={editClientForm.phone} onChange={e => setEditClientForm(f => ({ ...f, phone: e.target.value }))} />
                             </div>
                         </div>
+                        <div className="space-y-1">
+                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Business Type</Label>
+                            <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Property management, retail, healthcare…"
+                                value={editClientForm.businessType} onChange={e => setEditClientForm(f => ({ ...f, businessType: e.target.value }))} />
+                        </div>
+
+                        {/* Billing is its own thing. The person we deal with on
+                            site is rarely the one who pays the bills, and an
+                            invoice sent to them is an invoice that waits. */}
+                        <div className="space-y-3 rounded-lg border border-border-sub bg-bg-primary p-3">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing</p>
+                            <div className="space-y-1">
+                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Contact</Label>
+                                <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Accounts payable contact"
+                                    value={editClientForm.billingContactName} onChange={e => setEditClientForm(f => ({ ...f, billingContactName: e.target.value }))} />
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Email</Label>
+                                    <Input type="email" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="ap@acme.com"
+                                        value={editClientForm.billingEmail} onChange={e => setEditClientForm(f => ({ ...f, billingEmail: e.target.value }))} />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Phone</Label>
+                                    <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000"
+                                        value={editClientForm.billingPhone} onChange={e => setEditClientForm(f => ({ ...f, billingPhone: e.target.value }))} />
+                                </div>
+                            </div>
+                            <div className="space-y-1">
+                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Payment Terms</Label>
+                                <Select value={editClientForm.billingTerms} onValueChange={v => setEditClientForm(f => ({ ...f, billingTerms: v }))}>
+                                    <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
+                                    <SelectContent className="bg-bg-elevated border-border-main">
+                                        {PAYMENT_TERMS.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <p className="text-[10px] leading-relaxed text-text-muted">
+                                Invoices go here. Without a billing email they go to the primary
+                                contact instead; a contact marked accounts payable beats both.
+                            </p>
+                        </div>
+
                         <div className="space-y-1">
                             <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Account Status</Label>
                             <Select value={editClientForm.accountStatus} onValueChange={v => setEditClientForm(f => ({ ...f, accountStatus: v }))}>

@@ -1,5 +1,6 @@
 'use client';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
+import { InvoicePreviewButton } from '@/components/doc-preview-button';
 import { numberSortKey } from '@/lib/doc-number';
 import { renumberDraftInvoices } from '@/lib/doc-number-actions';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
@@ -9,7 +10,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Download, FileText, Plus, X } from "lucide-react";
+import { Download, FileText, Plus, RotateCcw, X } from "lucide-react";
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from '@/hooks/use-toast';
 import type { Invoice } from '@/lib/types';
@@ -28,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { statusLabel } from '@/lib/status-styles';
 import { invoiceBalance } from '@/lib/invoice-balance';
+import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 
 const INVOICE_SORTS = [
     { value: 'date', label: 'Due date' },
@@ -114,6 +118,21 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         }
     };
 
+    /**
+     * Put a voided invoice back to draft so it can be corrected and sent
+     * again. Its jobs become billed again with it, which is the point: the
+     * work was done and still has to be paid for.
+     */
+    const restoreInvoice = async (inv: Invoice) => {
+        if (!confirm(`Reopen invoice ${inv.invoiceNumber} as a draft?${inv.workOrderIds?.length ? ` Its ${inv.workOrderIds.length} job(s) count as invoiced again.` : ''}`)) return;
+        try {
+            await updateDoc(doc(db, 'invoices', inv.id), { status: 'draft' });
+            toast({ title: 'Invoice reopened', description: `${inv.invoiceNumber} is a draft again.` });
+        } catch (e) {
+            toast({ variant: 'destructive', title: 'Could not reopen it', description: (e as Error).message });
+        }
+    };
+
     const handleDeleteInvoice = async () => {
         const inv = selectedInvoice;
         if (!inv) return;
@@ -171,12 +190,19 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                 <TableHead>Due date</TableHead>
                                 <TableHead>Total</TableHead>
                                 <TableHead>Status</TableHead>
+                                <TableHead className="text-right">Actions</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
                             {invoicePager.items.map((invoice) => (
                                 <TableRow key={invoice.id} onClick={() => { setSelectedInvoice(invoice); setIsEditorOpen(true); }} className="cursor-pointer border-border-sub hover:bg-bg-tertiary transition-colors text-left">
-                                    <TableCell className="font-mono font-bold text-text-green text-xs pl-6 border-l-4 border-l-text-green">{invoice.invoiceNumber}</TableCell>
+                                    {/* The number carries the status: every invoice used to be
+                                        green, so the list said nothing about where anything was. */}
+                                    <TableCell className={cn('font-mono font-bold text-xs pl-6 border-l-4',
+                                        TONE_TEXT[statusTone('invoice', invoice.status)],
+                                        TONE_BORDER[statusTone('invoice', invoice.status)])}>
+                                        {invoice.invoiceNumber}
+                                    </TableCell>
                                     <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
                                     <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
@@ -189,12 +215,27 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         )}
                                     </TableCell>
                                     <TableCell>
-                                        <div className="flex items-center gap-2">
-                                            <StatusBadge kind="invoice" value={invoice.status} />
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <StatusBadge kind="invoice" value={invoice.status} className="h-6 px-2.5 text-[11px]" />
                                             {invoice.status === 'draft' && invoice.approval && invoice.approval.status !== 'approved' && (
                                                 <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap', invoice.approval.status === 'pending' ? 'bg-accent-gold/15 text-accent-gold' : 'bg-brand-red/10 text-brand-red')}
                                                     title={invoice.approval.note || undefined}>{approvalLabel(invoice.approval)}</span>
                                             )}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell onClick={e => e.stopPropagation()}>
+                                        <div className="flex items-center justify-end gap-1.5">
+                                            {/* A voided invoice is still the work that was
+                                                billed. Reopening it beats rebuilding the
+                                                whole thing line by line. */}
+                                            {invoice.status === 'void' && (
+                                                <Button size="sm" variant="outline"
+                                                    className="h-7 px-2 text-[12px] border-text-green/30 text-text-green hover:bg-text-green/5"
+                                                    onClick={() => restoreInvoice(invoice)}>
+                                                    <RotateCcw size={13} className="mr-1.5" />Reopen
+                                                </Button>
+                                            )}
+                                            <InvoicePreviewButton invoice={invoice} className="h-7 px-2 text-[12px]" />
                                             {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} className="h-7 px-2 text-[12px]" />}
                                             <InvoicePdfButton invoice={invoice} className="h-7 px-2 text-[12px]" />
                                         </div>

@@ -331,6 +331,8 @@ export type Technician = {
     contactName: string;
     /** Read through clientBillingEmail() in lib/recipients, never on its own. */
     email: string;
+    /** Accounts payable's own number, which is rarely the site contact's. */
+    phone?: string;
     /** A PAYMENT_TERMS value ('net_30'). Older records hold the label
      *  ('Net 30') — read through normalizeTerms() in lib/quote-deposit. */
     terms: string;
@@ -1106,6 +1108,13 @@ export type Invoice = {
   quoteId?: string | null;
   /** Weekly/monthly roll-up: every job this invoice bills (lib/job-invoicing). */
   workOrderIds?: string[];
+  /**
+   * The jobs this invoice bills, in words the customer can check: they never
+   * see our assignment numbers, so the PDF needs a title and the date the
+   * work was done. Snapshotted at save, because a job retitled later must not
+   * change what an invoice already sent says.
+   */
+  jobRefs?: { id: string; title: string; date?: string }[];
   sentAt?: string | null;
   paidAt?: string | null;
   /** How it was paid — written by the QuickBooks sync when a payment lands. */

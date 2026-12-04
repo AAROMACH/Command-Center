@@ -27,7 +27,8 @@ import {
   describeDiscount, discountLineLabel, lineAmount, materialPrice, planDiscountFor, priceTotals, unitLabel,
   type PlanDiscount, type PriceBookItem, type PriceLine, type PriceSection, type PriceTotals,
 } from '@/lib/price-lines';
-import type { Material, Project, QuoteOptionalGroup, QuoteOptionItem, Technician, WorkOrder } from '@/lib/types';
+import type { Invoice, Material, Project, Quote, QuoteOptionalGroup, QuoteOptionItem, Technician, WorkOrder } from '@/lib/types';
+import { invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
 
 /**
  * The one editor for quotes and invoices: centered dialog, customer, Labor
@@ -70,6 +71,8 @@ export type PriceDocValues = {
    * single-select that would show nothing useful.
    */
   relatedIds?: string[];
+  /** Job titles and dates for the PDF, carried through the editor untouched. */
+  jobRefs?: { id: string; title: string; date?: string }[];
   status: InvoiceStatus;
   lines: PriceLine[];
 };
@@ -180,6 +183,8 @@ export function PriceDocEditor({
   const [materials, setMaterials] = useState<Material[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [jobs, setJobs] = useState<WorkOrder[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
   useEffect(() => {
     if (!open) return;
     const subs = [
@@ -198,6 +203,8 @@ export function PriceDocEditor({
     if (kind === 'invoice' && !externalOnly) {
       subs.push(onSharedSnapshot('projects', snap => setProjects(snap.docs.map(d => ({ ...d.data(), id: d.id } as Project))), () => setProjects([])));
       subs.push(onSharedSnapshot('assignments', snap => setJobs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder))), () => setJobs([])));
+      subs.push(onSharedSnapshot('invoices', snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), () => setInvoices([])));
+      subs.push(onSharedSnapshot('quotes', snap => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => setQuotes([])));
     }
     return () => subs.forEach(u => u());
   }, [open, kind, externalOnly]);
@@ -213,6 +220,31 @@ export function PriceDocEditor({
     })),
   ], [settings, materials]);
   const bookById = useMemo(() => new Map(priceBook.map(i => [i.id, i])), [priceBook]);
+
+  /** Jobs already billed, so the same work cannot be invoiced twice. */
+  const billedJobIds = useMemo(() => invoicedJobIds(invoices), [invoices]);
+  /** Jobs with a live quote — worth flagging before invoicing them. */
+  const quotedJobIds = useMemo(() => new Set(
+    quotes.filter(q => q.status !== 'rejected' && q.status !== 'expired')
+      .map(q => (q as { workOrderId?: string }).workOrderId)
+      .filter(Boolean) as string[],
+  ), [quotes]);
+
+  /**
+   * What may be linked as the related job.
+   *
+   * Imported (Field Nation) jobs are left out: Field Nation bills those, so
+   * offering one here can only produce an invoice we must not send. Jobs
+   * already on an invoice are left out too — the whole reason the same work
+   * got billed twice. The job this doc already points at always stays, so
+   * editing an old invoice never silently drops its link.
+   */
+  const selectableJobs = useMemo(() => jobs
+    .filter(j => j.id === v.relatedId || (isBillableJob(j) && !billedJobIds.has(j.id)))
+    .filter(j => !v.clientId || (j as { clientId?: string }).clientId === v.clientId || j.id === v.relatedId)
+    .sort((a, b) => (b.scheduleDate || '').localeCompare(a.scheduleDate || ''))
+    .slice(0, 200),
+  [jobs, billedJobIds, v.relatedId, v.clientId]);
 
   // Super admins can make a price changed here the price-book price.
   const { user } = useAuth();
@@ -320,7 +352,9 @@ export function PriceDocEditor({
               <span>{isLabor ? 'Description' : 'Item'}</span>
               <span className="text-center">{isLabor ? 'Hours / unit' : 'Qty'}</span>
               <span className="text-center">{isLabor ? 'Rate' : 'Unit price'}</span>
-              <span className="text-center">{isLabor ? 'Multiplier' : kind === 'quote' ? '' : 'Taxable'}</span>
+              <span className="text-center">
+                {isLabor ? 'Multiplier' : (v.relatedIds?.length || 0) > 1 ? 'Job' : kind === 'quote' ? '' : 'Taxable'}
+              </span>
               <span className="text-right">Amount</span>
               <span />
             </div>
@@ -381,7 +415,23 @@ export function PriceDocEditor({
                   </div>
                   <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center font-mono" value={l.unitPrice}
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
-                  {isLabor ? (
+                  {!isLabor && (v.relatedIds?.length || 0) > 1 ? (
+                    // Which job this part was for. Without it a batch invoice
+                    // ends in a list of materials nobody can trace to a job.
+                    <Select value={l.jobId || 'none'} onValueChange={j => setLine(l.id, { jobId: j === 'none' ? undefined : j })}>
+                      <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Which job this material was used on">
+                        <SelectValue placeholder="Job…" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-bg-elevated border-border-main">
+                        <SelectItem value="none" className="text-[12px]">No job</SelectItem>
+                        {(v.relatedIds || []).map(rid => (
+                          <SelectItem key={rid} value={rid} className="text-[12px]">
+                            {v.jobRefs?.find(r => r.id === rid)?.title || rid.toUpperCase()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : isLabor ? (
                     <Select value={multiplierKey(l)} onValueChange={k => setLine(l.id, multiplierPatch(k))}>
                       <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Rate multiplier"><SelectValue /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main">
@@ -547,9 +597,24 @@ export function PriceDocEditor({
                         </SelectGroup>
                         <SelectGroup>
                           <SelectLabel className="text-[10px] font-bold uppercase tracking-wider text-text-muted px-2 py-1">Jobs</SelectLabel>
-                          {jobs.filter(j => !v.clientId || (j as { clientId?: string }).clientId === v.clientId || j.id === v.relatedId).slice(0, 200).map(j => (
-                            <SelectItem key={j.id} value={j.id} className="text-[12px]">{j.id.toUpperCase()} — {j.title || j.description}</SelectItem>
+                          {selectableJobs.map(j => (
+                            <SelectItem key={j.id} value={j.id} className="text-[12px]">
+                              <span className="flex flex-col items-start gap-0.5 py-0.5">
+                                <span className="font-semibold">
+                                  {j.id.toUpperCase()} — {j.title || j.description}
+                                  {quotedJobIds.has(j.id) && <span className="ml-1.5 text-[10px] font-normal text-accent-gold">has a quote</span>}
+                                </span>
+                                <span className="text-[10px] text-text-muted">
+                                  {[j.location, j.scheduleDate, j.scheduleTime].filter(Boolean).join(' · ')}
+                                </span>
+                              </span>
+                            </SelectItem>
                           ))}
+                          {selectableJobs.length === 0 && (
+                            <p className="px-3 py-2 text-[11px] text-text-muted">
+                              No uninvoiced client jobs{v.clientId ? ' for this client' : ''}.
+                            </p>
+                          )}
                         </SelectGroup>
                       </SelectContent>
                     </Select>
@@ -617,6 +682,29 @@ export function PriceDocEditor({
                     {v.depositPct > 0
                       ? <>Deposit due on approval: <span className="font-mono font-semibold text-text-primary">{formatMoney(depositAmountFor(totals.total, { kind: 'percent', value: v.depositPct }))}</span> ({v.depositPct}% of {formatMoney(totals.total)}). The customer gets a deposit invoice with a pay link; it’s taken off the final invoice.</>
                       : <>No deposit — the full amount is invoiced, {paymentTermsLabel(v.paymentTerms).toLowerCase()}.</>}
+                  </p>
+                </div>
+              )}
+              {kind === 'invoice' && (
+                <div className="space-y-1.5 pb-2">
+                  <Label className={labelCls}>Payment terms</Label>
+                  {/* The PDF prints these words under PAYMENT. Without a field
+                      here the invoice always went out on the default, whatever
+                      had actually been agreed. Changing it moves the due date. */}
+                  <select
+                    className={cn(inputCls, 'w-full rounded-md border px-2 text-text-primary')}
+                    value={v.paymentTerms}
+                    onChange={e => {
+                      const t = e.target.value;
+                      set('paymentTerms', t);
+                      set('dueDate', dueDateFor(v.issueDate, t));
+                    }}
+                    aria-label="Payment terms"
+                  >
+                    {PAYMENT_TERMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                  </select>
+                  <p className="text-[11px] text-text-muted">
+                    Shown on the invoice and its PDF. Due {v.dueDate || 'on the issue date'}.
                   </p>
                 </div>
               )}

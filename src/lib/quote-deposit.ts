@@ -22,6 +22,10 @@ export const PAYMENT_TERMS: { value: string; label: string; days: number }[] = [
   { value: 'net_30', label: 'Net 30', days: 30 },
   { value: 'net_45', label: 'Net 45', days: 45 },
   { value: 'net_60', label: 'Net 60', days: 60 },
+  // No fixed number of days: the due date is the issue date, and the words
+  // on the document say what was actually agreed.
+  { value: 'upon_completion', label: 'Upon completion', days: 0 },
+  { value: 'deposit_agreed', label: 'Deposit as agreed', days: 0 },
 ];
 export const DEFAULT_PAYMENT_TERMS = 'net_30';
 export const paymentTermsLabel = (v?: string | null) => PAYMENT_TERMS.find(t => t.value === v)?.label || 'Net 30';

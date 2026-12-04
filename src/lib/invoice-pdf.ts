@@ -282,43 +282,53 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
       const lines = data.lineItems.filter(line => line.jobId === job.id);
       return {
         title: job.title,
-        details: [job.notes?.trim(), [job.location, job.date && fmtDate(job.date)].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
+        headingDetails: [job.location?.trim(), job.date && fmtDate(job.date)].filter(Boolean).join(' · '),
+        notes: job.notes?.trim() || '',
         lines: [...lines.filter(line => line.category === 'labor'), ...lines.filter(line => line.category !== 'labor')],
         groupByCategory: true,
       };
     }).filter(section => section.lines.length || jobCount === 1);
     const shared = data.lineItems.filter(line => !line.jobId || !jobIds.has(line.jobId));
-    if (shared.length) sections.push({ title: 'Invoice-wide charges', details: '', lines: shared, groupByCategory: false });
+    if (shared.length) sections.push({ title: 'Invoice-wide charges', headingDetails: '', notes: '', lines: shared, groupByCategory: false });
 
     const sectionWidth = W - 2 * M;
     const headingInset = 10;
     const headingLineHeight = 14;
-    const drawSectionHeading = (lines: string[], fontSize: number) => {
+    const headingContentWidth = sectionWidth - 2 * headingInset;
+    const headingDetailsWidth = headingContentWidth * 0.4;
+    const drawSectionHeading = (lines: string[], fontSize: number, details: string[] = []) => {
+      const lineCount = Math.max(lines.length, details.length);
       doc.setDrawColor(150); doc.setFillColor(249, 249, 249); doc.setLineWidth(0.75);
-      doc.rect(M, y - 13, sectionWidth, lines.length * headingLineHeight + 9, 'FD');
+      doc.rect(M, y - 13, sectionWidth, lineCount * headingLineHeight + 9, 'FD');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(fontSize); doc.setTextColor(25);
-      for (const line of lines) {
-        doc.text(line, M + headingInset, y);
-        y += headingLineHeight;
+      lines.forEach((line, index) => doc.text(line, M + headingInset, y + index * headingLineHeight));
+      if (details.length) {
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(85);
+        details.forEach((line, index) => {
+          doc.text(line, W - M - headingInset, y + index * headingLineHeight, { align: 'right' });
+        });
       }
-      y += 8;
+      y += lineCount * headingLineHeight + 8;
     };
 
     for (const section of sections) {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
-      const title = doc.splitTextToSize(section.title, sectionWidth - 2 * headingInset) as string[];
+      const titleWidth = section.headingDetails ? headingContentWidth - headingDetailsWidth - headingInset : headingContentWidth;
+      const title = doc.splitTextToSize(section.title, titleWidth) as string[];
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-      const details = section.details ? doc.splitTextToSize(section.details, sectionWidth) as string[] : [];
+      const headingDetails = section.headingDetails ? doc.splitTextToSize(section.headingDetails, headingDetailsWidth) as string[] : [];
+      const notes = section.notes ? doc.splitTextToSize(section.notes, sectionWidth) as string[] : [];
       const continuation = () => {
         doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-        const continuedTitle = doc.splitTextToSize(title[0] + ' (continued)', sectionWidth - 2 * headingInset) as string[];
+        const continuedTitle = doc.splitTextToSize(section.title + ' (continued)', headingContentWidth) as string[];
         drawSectionHeading(continuedTitle, 9);
         y += 5;
       };
 
-      newPageIfNeeded(84 + title.length * headingLineHeight + Math.min(details.length, 3) * 12);
-      drawSectionHeading(title, 11);
-      for (const text of details) {
+      const headingHeight = Math.max(title.length, headingDetails.length) * headingLineHeight;
+      newPageIfNeeded(84 + headingHeight + Math.min(notes.length, 3) * 12);
+      drawSectionHeading(title, 11, headingDetails);
+      for (const text of notes) {
         if (newPageIfNeeded(12)) continuation();
         doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(85);
         doc.text(text, M, y);

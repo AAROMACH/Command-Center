@@ -70,7 +70,7 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
   const pdf = await buildInvoicePdf(invoicePdfData(inv({
     workOrderIds: ['a', 'b'],
     jobRefs: [
-      { id: 'a', title: 'North site refresh', location: 'North location', notes: 'Replaced wiring at the north site.' },
+      { id: 'a', title: 'North site refresh', location: 'North location', date: '2026-11-19', notes: 'Replaced wiring at the north site.' },
       { id: 'b', title: 'South site refresh', location: 'South location', notes: 'Tested devices at the south site.' },
     ],
     lineItems: [
@@ -83,8 +83,8 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
   })));
   const content = pdf.output();
   const readingOrder = [
-    'North site refresh', 'Replaced wiring at the north site.', 'North location', 'LABOR', 'North work', 'MATERIALS', 'North cable',
-    'South site refresh', 'Tested devices at the south site.', 'South location', 'South work', 'South devices',
+    'North site refresh', 'North location · November 19, 2026', 'Replaced wiring at the north site.', 'LABOR', 'North work', 'MATERIALS', 'North cable',
+    'South site refresh', 'South location', 'Tested devices at the south site.', 'South work', 'South devices',
     'Invoice-wide charges', 'Shared travel',
   ];
   let position = 0;

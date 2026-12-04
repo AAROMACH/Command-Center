@@ -2,7 +2,7 @@
 import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
-import { statusTone, TONE_BADGE } from '@/lib/status-styles';
+import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
 
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
@@ -692,20 +692,23 @@ export default function PayrollAuditPage() {
                 }
             />
 
-            {/* Summary chips */}
-            <div className="flex flex-wrap gap-3">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-text-green/10 border border-text-green/20">
-                    <CheckCircle size={12} className="text-text-green" />
-                    <span className="text-[12px] font-semibold text-text-green">${totals.approved.toFixed(2)} approved</span>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-text-amber/10 border border-text-amber/20">
-                    <Clock size={12} className="text-text-amber" />
-                    <span className="text-[12px] font-semibold text-text-amber">${totals.pending.toFixed(2)} pending</span>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-bg-secondary border border-border-sub">
-                    <DollarSign size={12} className="text-text-muted" />
-                    <span className="text-[12px] font-semibold text-text-muted">{totals.count} log{totals.count !== 1 ? 's' : ''} shown</span>
-                </div>
+            {/* Summary. One shape for all three — they were three different
+                hand-built chips, so the eye read them as unrelated things. */}
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+                {[
+                    { icon: CheckCircle, label: 'Approved', value: `$${totals.approved.toFixed(2)}`, tone: 'done' as const },
+                    { icon: Clock, label: 'Pending', value: `$${totals.pending.toFixed(2)}`, tone: 'progress' as const },
+                    { icon: DollarSign, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
+                    { icon: AlertTriangle, label: 'Needs a decision', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
+                ].map(c => (
+                    <div key={c.label} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border-sub bg-bg-secondary px-3 py-2 sm:flex-none">
+                        <c.icon size={13} className={cn('shrink-0', TONE_TEXT[c.tone])} />
+                        <div className="min-w-0">
+                            <p className={cn('text-[13px] font-bold tabular-nums leading-none', TONE_TEXT[c.tone])}>{c.value}</p>
+                            <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wider text-text-muted">{c.label}</p>
+                        </div>
+                    </div>
+                ))}
             </div>
 
             {/* Duplicate Drafts merge directly. An Approved original requires
@@ -894,8 +897,7 @@ export default function PayrollAuditPage() {
                         { value: 'projects', label: 'Project timesheets', short: 'Projects', count: 0 },
                         { value: 'history', label: 'Paystub history', short: 'Paystubs', count: approvedLogsByTech.length },
                         { value: 'staff', label: 'Staff pay', short: 'Staff', count: 0 },
-                        { value: 'adjustments', label: 'Adjustments', count: adjustments.length },
-                        { value: 'holds', label: 'Holds', count: heldCount },
+                        { value: 'corrections', label: 'Adjustments & holds', short: 'Corrections', count: adjustments.length + heldCount },
                     ].map(t => (
                         <TabsTrigger key={t.value} value={t.value} className="tab-underline">
                             {'short' in t ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}
@@ -1073,8 +1075,17 @@ export default function PayrollAuditPage() {
                     )}
                 </TabsContent>
 
-                {/* ── Adjustments ── */}
-                <TabsContent value="adjustments" className="m-0 space-y-4">
+                {/* ── Adjustments & holds: pay moved by hand, in one place ──
+                    They were separate tabs, so "is this person owed anything
+                    outside their logs?" meant checking two. Both are money
+                    payroll has moved deliberately, so they read together. */}
+                <TabsContent value="corrections" className="m-0 space-y-6">
+                    <section className="space-y-4">
+                    <div className="flex items-center gap-2 border-b border-border-sub pb-2">
+                        <Plus size={13} className="text-accent-gold" />
+                        <h3 className="text-[13px] font-semibold text-text-primary">Adjustments</h3>
+                        <span className="text-[11px] text-text-muted">Corrections paid on a later week</span>
+                    </div>
                     {adjustments.length > 0 && (
                         <SearchField className="max-w-md" placeholder="Search tech, week, reason, notes…" value={adjSearch} onChange={setAdjSearch} />
                     )}
@@ -1144,15 +1155,23 @@ export default function PayrollAuditPage() {
                     <PayrollAdjustmentDialog adj={editingAdj} techName={editingAdj ? (techNameOf(editingAdj.techId) || editingAdj.techId) : ''}
                         logs={weeklyLogs} jobsById={jobsById} by={currentUser?.name || 'Payroll'} canEdit={canEditAdjustments}
                         onClose={() => setEditingAdj(null)} />
-                </TabsContent>
+                    </section>
 
-                {/* ── Holds: jobs whose pay is held until the customer pays ── */}
-                <TabsContent value="holds" className="m-0 space-y-4">
-                    {heldCount > 0 ? (
-                        <HeldJobsPanel logs={weeklyLogs} technicians={technicians} jobsById={jobsById} by={currentUser?.name || 'Payroll'} canEdit={canEditAdjustments} />
-                    ) : (
-                        <EmptyState icon={Clock} title="No jobs on hold" description="Use Hold pay on a job in a weekly log to keep it out of that week's pay until the customer pays." />
-                    )}
+                    <section className="space-y-4">
+                        <div className="flex items-center gap-2 border-b border-border-sub pb-2">
+                            <Clock size={13} className="text-accent-gold" />
+                            <h3 className="text-[13px] font-semibold text-text-primary">Pay on hold</h3>
+                            <span className="text-[11px] text-text-muted">Kept back until the customer pays</span>
+                            {heldCount > 0 && (
+                                <span className="ml-auto rounded border border-border-sub bg-bg-tertiary px-1.5 py-0.5 text-[10px] font-bold text-text-muted">{heldCount}</span>
+                            )}
+                        </div>
+                        {heldCount > 0 ? (
+                            <HeldJobsPanel logs={weeklyLogs} technicians={technicians} jobsById={jobsById} by={currentUser?.name || 'Payroll'} canEdit={canEditAdjustments} />
+                        ) : (
+                            <EmptyState compact icon={Clock} title="No jobs on hold" description="Use Hold pay on a job in a weekly log to keep it out of that week's pay until the customer pays." />
+                        )}
+                    </section>
                 </TabsContent>
 
                 {/* ── Staff pay: weekly bonuses and installments outside job logs ── */}

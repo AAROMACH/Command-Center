@@ -1,5 +1,5 @@
 'use client';
-import { logDisplayStatus, pickPrimaryLog, pickStaffBankLog } from '@/lib/weekly-log-core';
+import { logDisplayStatus, pickPrimaryLog, staffBankLogForWeek } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
@@ -123,12 +123,7 @@ export default function PayrollAuditPage() {
     // Weekly-log audit review (moved here from the Accounting page).
     const [reviewLog, setReviewLog] = useState<WeeklyLog | null>(null);
     const staffBankLogId = useMemo(() => {
-        if (!reviewLog) return null;
-        const week = weekOfTime(reviewLog.weekOf);
-        const group = weeklyLogs.filter(log => log.techId === reviewLog.techId &&
-            (log.weekOf === reviewLog.weekOf || (week !== null && weekOfTime(log.weekOf) === week)));
-        if (!group.some(log => log.id === reviewLog.id)) group.push(reviewLog);
-        return pickStaffBankLog(group).id;
+        return reviewLog ? staffBankLogForWeek(weeklyLogs, reviewLog)?.id ?? null : null;
     }, [reviewLog, weeklyLogs]);
     const [reviewOpen, setReviewOpen] = useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);

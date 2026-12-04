@@ -9,7 +9,7 @@ import { WebSearchSource } from '@/lib/server/research-sources/web-search';
 import type { DiscoverySource, InaccessibleSource, SourceDocument } from '@/lib/server/research-sources/types';
 import {
   DEFAULT_TERRITORY, DEFAULT_TRACK_QUERIES, DEFAULT_WEIGHTS, TRACKS, TRACK_LABELS,
-  normalizeUrl, validateCandidate, type ScoreWeights, type TerritoryConfig,
+  normalizeUrl, validateCandidate, type ResearchSourceStatus, type ScoreWeights, type TerritoryConfig,
 } from '@/lib/sales-research';
 import { SERVICE_LINES } from '@/lib/crm';
 import type { ResearchTrack, SalesLeadCandidate, Technician } from '@/lib/types';
@@ -161,15 +161,19 @@ async function nextId(fs: FirebaseFirestore.Firestore, prefix: string): Promise<
 
 type Caller = { kind: 'schedule' } | { kind: 'user'; uid: string; name: string };
 
-async function authenticate(req: NextRequest, fs: FirebaseFirestore.Firestore): Promise<Caller | NextResponse> {
+async function authenticate(
+  req: NextRequest,
+  fs: FirebaseFirestore.Firestore,
+  permission: 'admin.crm.run_research' | 'admin.crm.review_research',
+): Promise<Caller | NextResponse> {
   const header = req.headers.get('authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const secret = process.env.SALES_AGENT_SECRET;
-  if (secret && token === secret) return { kind: 'schedule' };
+  if (permission === 'admin.crm.run_research' && secret && token === secret) return { kind: 'schedule' };
 
-  // Otherwise it must be a signed-in user holding admin.crm.run_research.
+  // Otherwise it must be a signed-in user with permission for this operation.
   let uid: string;
   try {
     uid = (await getAuth(adminApp).verifyIdToken(token)).uid;
@@ -178,16 +182,27 @@ async function authenticate(req: NextRequest, fs: FirebaseFirestore.Firestore): 
   }
   const userSnap = await fs.collection('users').doc(uid).get();
   const user = userSnap.exists ? ({ ...(userSnap.data() as Technician), id: uid }) : null;
-  if (!hasPermission(user, 'admin.crm.run_research')) {
+  if (!hasPermission(user, permission)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   return { kind: 'user', uid, name: (user?.name as string) || uid };
 }
 
+export async function GET(req: NextRequest) {
+  const caller = await authenticate(req, getFirestore(adminApp), 'admin.crm.review_research');
+  if (caller instanceof NextResponse) return caller;
+  const status: ResearchSourceStatus = {
+    ai: !!geminiKey(),
+    samGov: new SamGovSource().isConfigured(),
+    webSearch: new WebSearchSource().isConfigured(),
+  };
+  return NextResponse.json(status, { headers: { 'Cache-Control': 'private, no-store' } });
+}
+
 export async function POST(req: NextRequest) {
   const fs = getFirestore(adminApp);
 
-  const caller = await authenticate(req, fs);
+  const caller = await authenticate(req, fs, 'admin.crm.run_research');
   if (caller instanceof NextResponse) return caller;
 
   const body = await req.json().catch(() => null) as { track?: string } | null;

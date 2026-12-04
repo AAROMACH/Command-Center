@@ -71,7 +71,7 @@ export function PlanTotals({ plan, s }: { plan: StaffPayPlan; s: PlanSummary }) 
 }
 
 /**
- * Payroll Audit → Staff pay: weekly bonuses and installment payments outside
+ * Payroll Audit → Staff bank: weekly bonuses and installment payments outside
  * job logs. Each week payroll marks Paid (amount) or Skipped; skipped or
  * short weeks are banked as owed until caught up.
  */
@@ -137,8 +137,8 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[14px] font-semibold text-text-primary flex items-center gap-2"><PiggyBank size={15} className="text-brand-red" /> Staff pay</p>
-          <p className="text-[12px] text-text-muted">Weekly bonuses, installments and balances outside job logs — each payment can be edited or deleted. Tick Paid and Pay out each week; a week paid out unticked (or skipped) is banked as owed. Paused weeks owe nothing.</p>
+          <p className="text-[14px] font-semibold text-text-primary flex items-center gap-2"><PiggyBank size={15} className="text-brand-red" /> Staff bank</p>
+          <p className="text-[12px] text-text-muted">Recurring staff payments, installments and balances owed in either direction. Mark each weekly payment when it goes out. Skipped or short payments are banked as owed. Paused weeks owe nothing.</p>
         </div>
         {canEdit && <Button size="sm" className="h-9 bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setAdding(true)}><Plus size={14} className="mr-1.5" /> Add pay plan</Button>}
       </div>

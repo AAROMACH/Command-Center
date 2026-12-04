@@ -17,7 +17,7 @@ export const PAY_KIND_LABEL: Record<PayKind, string> = {
   job: 'Job pay',
   reimbursement: 'Reimbursement',
   adjustment: 'Adjustment / hold',
-  staff: 'Staff pay',
+  staff: 'Staff bank',
 };
 
 /** One line each, for a legend or a tooltip. */

@@ -901,7 +901,7 @@ export default function PayrollAuditPage() {
                         { value: 'weekly', label: 'Weekly', count: filteredLogs.length },
                         { value: 'projects', label: 'Project timesheets', short: 'Projects', count: 0 },
                         { value: 'history', label: 'Paystub history', short: 'Paystubs', count: approvedLogsByTech.length },
-                        { value: 'staff', label: 'Staff pay', short: 'Staff', count: 0 },
+                        { value: 'staff', label: 'Staff bank', short: 'Staff bank', count: 0 },
                         { value: 'corrections', label: 'Adjustments & holds', short: 'Corrections', count: adjustments.length + heldCount },
                     ].map(t => (
                         <TabsTrigger key={t.value} value={t.value} className="tab-underline">

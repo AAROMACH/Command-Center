@@ -86,7 +86,7 @@ export function StaffPayOnLog({
     <div className={cn('rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2 space-y-2 text-left', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-blue">
-          <Banknote size={12} /> Staff pay this week
+          <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
           ${totals.paid.toFixed(2)} of ${totals.scheduled.toFixed(2)}

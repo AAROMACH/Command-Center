@@ -33,6 +33,14 @@ export type PriceLine = {
   unit?: string;
   /** Quotes: false = the client may leave it out. */
   required?: boolean;
+  /**
+   * The job this line is for, on an invoice covering several. Labor lines get
+   * it when the batch is drafted; a material is assigned in the editor. The
+   * invoice then reads job by job — labor, then the materials used on it —
+   * rather than every material pooled at the end where nobody can tell which
+   * job they belonged to.
+   */
+  jobId?: string;
   /** The quote category it came from, kept so a round trip doesn't change it. */
   sourceCategory?: QuoteLineItem['category'];
 };
@@ -54,11 +62,15 @@ const lineExtras = (l: PriceLine) => ({
   ...(l.section === 'labor' && l.multiplier == null && l.emergency ? { emergency: true } : {}),
   ...(l.itemRef ? { itemRef: l.itemRef } : {}),
   ...(l.unit?.trim() ? { unit: l.unit.trim() } : {}),
+  // Which job this line belongs to on a batch invoice, so materials stay with
+  // the job they were used on instead of pooling at the bottom.
+  ...(l.jobId ? { jobId: l.jobId } : {}),
 });
 const readExtras = (i: Record<string, any>) => ({
   ...(typeof i.multiplier === 'number' ? { multiplier: i.multiplier, multiplierLabel: i.multiplierLabel || '' } : {}),
   ...(typeof i.itemRef === 'string' ? { itemRef: i.itemRef } : {}),
   ...(typeof i.unit === 'string' && i.unit ? { unit: i.unit } : {}),
+  ...(typeof i.jobId === 'string' && i.jobId ? { jobId: i.jobId } : {}),
 });
 
 export type PriceTotals = {

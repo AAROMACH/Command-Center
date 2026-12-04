@@ -352,7 +352,9 @@ export function PriceDocEditor({
               <span>{isLabor ? 'Description' : 'Item'}</span>
               <span className="text-center">{isLabor ? 'Hours / unit' : 'Qty'}</span>
               <span className="text-center">{isLabor ? 'Rate' : 'Unit price'}</span>
-              <span className="text-center">{isLabor ? 'Multiplier' : kind === 'quote' ? '' : 'Taxable'}</span>
+              <span className="text-center">
+                {isLabor ? 'Multiplier' : (v.relatedIds?.length || 0) > 1 ? 'Job' : kind === 'quote' ? '' : 'Taxable'}
+              </span>
               <span className="text-right">Amount</span>
               <span />
             </div>
@@ -413,7 +415,23 @@ export function PriceDocEditor({
                   </div>
                   <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center font-mono" value={l.unitPrice}
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
-                  {isLabor ? (
+                  {!isLabor && (v.relatedIds?.length || 0) > 1 ? (
+                    // Which job this part was for. Without it a batch invoice
+                    // ends in a list of materials nobody can trace to a job.
+                    <Select value={l.jobId || 'none'} onValueChange={j => setLine(l.id, { jobId: j === 'none' ? undefined : j })}>
+                      <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Which job this material was used on">
+                        <SelectValue placeholder="Job…" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-bg-elevated border-border-main">
+                        <SelectItem value="none" className="text-[12px]">No job</SelectItem>
+                        {(v.relatedIds || []).map(rid => (
+                          <SelectItem key={rid} value={rid} className="text-[12px]">
+                            {v.jobRefs?.find(r => r.id === rid)?.title || rid.toUpperCase()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : isLabor ? (
                     <Select value={multiplierKey(l)} onValueChange={k => setLine(l.id, multiplierPatch(k))}>
                       <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Rate multiplier"><SelectValue /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main">

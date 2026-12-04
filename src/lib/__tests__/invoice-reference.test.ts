@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { invoicePdfData } from '../invoice-pdf';
-import { invoicedJobIds, isBillableJob } from '../job-invoicing';
+import { invoicedJobIds, isBillableJob, jobIdsFromLines, orderLinesByJob } from '../job-invoicing';
 import type { Invoice, WorkOrder } from '../types';
 
 const inv = (over: Partial<Invoice> = {}): Invoice => ({
@@ -75,4 +75,59 @@ test('a job already on an invoice cannot be billed again', () => {
   assert.ok(billed.has('asmt-2'));
   assert.ok(billed.has('asmt-3'));
   assert.ok(!billed.has('asmt-4'));
+});
+
+// ── Detaching a job from a batch ──────────────────────────────────────────
+
+test('the lines decide which jobs an invoice bills', () => {
+  // Removing a job's line detaches it. Before, workOrderIds was written once
+  // at draft and never revisited, so the job stayed attached for ever.
+  assert.deepEqual(
+    jobIdsFromLines([{ id: 'job-asmt-1' }, { id: 'job-asmt-2' }, { id: 'ab12cd34' }]),
+    ['asmt-1', 'asmt-2'],
+  );
+  // The hand-added material line is not a job.
+  assert.deepEqual(jobIdsFromLines([{ id: 'ab12cd34' }]), []);
+  // A job listed twice is one job.
+  assert.deepEqual(jobIdsFromLines([{ id: 'job-asmt-1' }, { id: 'job-asmt-1' }]), ['asmt-1']);
+  assert.deepEqual(jobIdsFromLines([]), []);
+});
+
+test('a detached job becomes billable again', () => {
+  const before = invoicedJobIds([inv({ id: 'i1', workOrderIds: ['asmt-1', 'asmt-2'] })]);
+  assert.ok(before.has('asmt-2'));
+  // After saving with asmt-2's line removed, the invoice lists one job.
+  const after = invoicedJobIds([inv({ id: 'i1', workOrderIds: jobIdsFromLines([{ id: 'job-asmt-1' }]) })]);
+  assert.ok(after.has('asmt-1'));
+  assert.ok(!after.has('asmt-2'));
+});
+
+// ── Materials stay with the job they were used on ─────────────────────────
+
+test('a batch reads job by job, labor then its materials', () => {
+  const lines = [
+    { id: 'm2', section: 'material', jobId: 'b', name: 'Patch panel' },
+    { id: 'job-a', section: 'labor', jobId: 'a', name: 'Camera swap' },
+    { id: 'm1', section: 'material', jobId: 'a', name: 'Cat6' },
+    { id: 'job-b', section: 'labor', jobId: 'b', name: 'Rack cleanup' },
+  ];
+  const ordered = orderLinesByJob(lines, ['a', 'b']).map(l => l.id);
+  assert.deepEqual(ordered, ['job-a', 'm1', 'job-b', 'm2']);
+});
+
+test('lines tied to no job sit at the end, in the order they were added', () => {
+  const lines = [
+    { id: 'trip', section: 'material', name: 'Trip charge' },
+    { id: 'job-a', section: 'labor', jobId: 'a', name: 'Camera swap' },
+    { id: 'disc', section: 'labor', name: 'Goodwill credit' },
+  ];
+  assert.deepEqual(orderLinesByJob(lines, ['a']).map(l => l.id), ['job-a', 'trip', 'disc']);
+});
+
+test('a job not in the batch order still keeps labor before its materials', () => {
+  const lines = [
+    { id: 'm', section: 'material', jobId: 'z' },
+    { id: 'job-z', section: 'labor', jobId: 'z' },
+  ];
+  assert.deepEqual(orderLinesByJob(lines, []).map(l => l.id), ['job-z', 'm']);
 });

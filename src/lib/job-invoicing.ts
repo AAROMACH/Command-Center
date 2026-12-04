@@ -109,6 +109,7 @@ export function jobLaborLine(j: WorkOrder, minutes: number, rate: LaborRate | nu
       section: 'labor', taxable: false, required: true,
       // The editor shows "Fixed" for this unit instead of a quantity box.
       unit: 'fixed',
+      jobId: j.id,
     };
   }
 
@@ -119,6 +120,7 @@ export function jobLaborLine(j: WorkOrder, minutes: number, rate: LaborRate | nu
     id,
     name: `${jobName(j)}${when}`,
     quantity: hrs, unitPrice, section: 'labor', taxable: false, required: true, unit: 'hr',
+    jobId: j.id,
     ...(!usingJobRate && rate ? { itemRef: `rate:${rate.id}` } : {}),
   };
 }
@@ -198,3 +200,53 @@ export function formatLoggedTime(minutes: number): string {
 
 /** The labor line id this job's time belongs to (see jobLaborLine). */
 export const jobLineId = (jobId: string) => `job-${jobId}`.replace(/[^a-z0-9-]/gi, '');
+
+/**
+ * The jobs an invoice still bills, read back from its lines.
+ *
+ * `workOrderIds` used to be written once when the invoice was drafted and
+ * never revisited, so deleting a job's line left the job attached: it stayed
+ * out of every "uninvoiced" list and its assignment refused to start a new
+ * invoice, with nothing in the app explaining why. The lines are what the
+ * customer is actually billed for, so they decide.
+ */
+export function jobIdsFromLines(lines: { id: string }[]): string[] {
+  const ids = lines
+    .map(l => (l.id || '').startsWith('job-') ? l.id.slice(4) : '')
+    .filter(Boolean);
+  return [...new Set(ids)];
+}
+
+/**
+ * Lines in the order a customer can follow: each job's labor, then the
+ * materials used on that job, then the next job.
+ *
+ * Pooling every material at the bottom of a batch invoice meant nobody
+ * reading it could tell which job a part was for — including the customer
+ * questioning a charge. Lines not tied to a job (a trip charge, a discount a
+ * person added) keep their order and sit at the end.
+ */
+export function orderLinesByJob<T extends { section: string; jobId?: string }>(
+  lines: T[],
+  jobOrder: string[],
+): T[] {
+  const rank = new Map(jobOrder.map((id, i) => [id, i]));
+  const keyed = lines.map((l, i) => ({ l, i }));
+
+  return keyed
+    .sort((a, b) => {
+      const ja = a.l.jobId ? rank.get(a.l.jobId) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+      const jb = b.l.jobId ? rank.get(b.l.jobId) ?? Number.MAX_SAFE_INTEGER : Number.MAX_SAFE_INTEGER;
+      if (ja !== jb) return ja - jb;
+      // Within a job: labor first, then what it took to do it. Lines tied to
+      // no job are left exactly as the user arranged them — reordering a trip
+      // charge against a credit would be meddling, not grouping.
+      if (a.l.jobId && b.l.jobId) {
+        const sa = a.l.section === 'labor' ? 0 : 1;
+        const sb = b.l.section === 'labor' ? 0 : 1;
+        if (sa !== sb) return sa - sb;
+      }
+      return a.i - b.i;
+    })
+    .map(x => x.l);
+}

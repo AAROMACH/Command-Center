@@ -337,27 +337,33 @@ export function staffPayDueForWeek(
         if (!canPay && paidForEntry(entry) + paidFromBank === 0) return [];
         return [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank }];
       }
+      const remainingBalance = summary.remaining;
+      if (plan.kind === 'installment' && !entry && !week?.scheduled) {
+        const canCatchUp = (remainingBalance ?? 0) > 0 && plan.active &&
+          date >= toDate(plan.startWeek) && !isPausedWeek(plan, normalizedWeek);
+        return canCatchUp ? [{ plan, entry, scheduled: 0, remainingBalance, paidFromBank: 0 }] : [];
+      }
       if (!week || (week.paused && paidForEntry(entry) === 0)) return [];
       if (!entry && (week.scheduled <= 0 || (!plan.active && !plan.pauses?.length))) return [];
       const scheduled = week.paused ? paidForEntry(entry) : week.scheduled;
-      return [{ plan, entry, scheduled, remainingBalance: null, paidFromBank: 0 }];
+      return [{ plan, entry, scheduled, remainingBalance, paidFromBank: 0 }];
     });
 }
 
 export type WeekDueTotals = { scheduled: number; paid: number; outstanding: number; openCount: number };
 
 export function staffPayWeekTotals(due: WeekDue[]): WeekDueTotals {
-  const scheduledPlans = due.filter(d => d.remainingBalance === null);
+  const scheduledPlans = due.filter(d => d.plan.kind !== 'balance' && (d.entry || d.remainingBalance !== 0));
   const scheduled = r2(scheduledPlans.reduce((t, d) => t + d.scheduled, 0));
   const scheduledPaid = scheduledPlans.reduce((t, d) => t + paidForEntry(d.entry), 0);
   const paid = r2(due.reduce((t, d) =>
-    d.remainingBalance !== null && d.plan.direction === 'they_owe' ? t : t + paidForEntry(d.entry) + d.paidFromBank, 0));
+    d.plan.kind === 'balance' && d.plan.direction === 'they_owe' ? t : t + paidForEntry(d.entry) + d.paidFromBank, 0));
   return {
     scheduled,
     paid,
     outstanding: r2(Math.max(0, scheduled - scheduledPaid)),
     // A skipped week is settled for the log's purposes: payroll decided.
-    openCount: scheduledPlans.filter(d => !d.entry).length,
+    openCount: scheduledPlans.filter(d => d.scheduled > 0 && d.remainingBalance !== 0 && !d.entry).length,
   };
 }
 

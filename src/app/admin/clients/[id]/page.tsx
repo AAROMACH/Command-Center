@@ -55,6 +55,8 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
 };
 
 import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
+import { invoiceForJob, jobsAwaitingInvoice } from '@/lib/job-invoicing';
+import { BillJobsDialog } from '@/components/job-invoice';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
@@ -108,6 +110,7 @@ export default function ClientWorkspacePage() {
 
     // Jobs filter
     const [jobsStatusFilter, setJobsStatusFilter] = useState<string>('all');
+    const [billOpen, setBillOpen] = useState(false);
 
     // Edit client
     const [editClientOpen, setEditClientOpen] = useState(false);
@@ -215,12 +218,20 @@ export default function ClientWorkspacePage() {
         });
     }, [allContacts, contactFilter, contactSiteFilter, contactSort, clientSites, meId]);
 
+    /** Finished work for this client that nobody has billed yet. */
+    const awaitingInvoice = useMemo(
+        () => jobsAwaitingInvoice(clientWOs, clientInvoices),
+        [clientWOs, clientInvoices]);
+
     const filteredJobs = useMemo(() => {
         if (jobsStatusFilter === 'all') return clientWOs;
         if (jobsStatusFilter === 'open') return clientWOs.filter(wo => wo.status !== 'completed');
         if (jobsStatusFilter === 'completed') return clientWOs.filter(wo => wo.status === 'completed');
+        // Finished work nobody has billed, and work already on an invoice.
+        if (jobsStatusFilter === 'to_invoice') return awaitingInvoice;
+        if (jobsStatusFilter === 'invoiced') return clientWOs.filter((wo: WorkOrder) => !!invoiceForJob(wo.id, clientInvoices));
         return clientWOs.filter(wo => wo.status === jobsStatusFilter);
-    }, [clientWOs, jobsStatusFilter]);
+    }, [clientWOs, jobsStatusFilter, awaitingInvoice, clientInvoices]);
     const jobsPager = usePaged(filteredJobs, PAGE_SIZES_LARGE, 'client-jobs', [jobsStatusFilter]);
 
     const stats = useMemo(() => ({
@@ -396,15 +407,21 @@ export default function ClientWorkspacePage() {
                 </div>
                 <div className="flex flex-wrap md:flex-col gap-2 md:w-48 shrink-0">
                     {[
-                        { label: 'Open jobs', value: stats.openWOs, color: 'text-text-amber' },
-                        { label: 'Sites', value: clientSites.length, color: 'text-text-secondary' },
-                        { label: 'Outstanding', value: `$${stats.outstandingBalance.toFixed(0)}`, color: 'text-text-red' },
-                        { label: 'Revenue', value: `$${stats.totalRevenue.toFixed(0)}`, color: 'text-text-green' },
+                        { label: 'Open jobs', value: stats.openWOs, color: 'text-text-amber', tab: 'jobs', filter: 'open' },
+                        // Money sitting on finished work nobody has billed.
+                        { label: 'To invoice', value: awaitingInvoice.length, color: awaitingInvoice.length ? 'text-accent-gold' : 'text-text-muted', tab: 'jobs', filter: 'to_invoice' },
+                        { label: 'Outstanding', value: `$${stats.outstandingBalance.toFixed(0)}`, color: 'text-text-red', tab: 'invoices', filter: '' },
+                        { label: 'Revenue', value: `$${stats.totalRevenue.toFixed(0)}`, color: 'text-text-green', tab: 'invoices', filter: '' },
                     ].map(kpi => (
-                        <div key={kpi.label} className="flex-1 p-2.5 rounded-lg bg-bg-primary border border-border-sub text-center">
+                        <button
+                            key={kpi.label}
+                            type="button"
+                            onClick={() => { setActiveTab(kpi.tab); if (kpi.filter) setJobsStatusFilter(kpi.filter); }}
+                            className="flex-1 p-2.5 rounded-lg bg-bg-primary border border-border-sub text-center transition-colors hover:border-brand-red/40"
+                        >
                             <p className={cn('text-[16px] font-bold tabular-nums', kpi.color)}>{kpi.value}</p>
                             <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider">{kpi.label}</p>
-                        </div>
+                        </button>
                     ))}
                 </div>
             </div>
@@ -636,11 +653,22 @@ export default function ClientWorkspacePage() {
                 {/* Jobs */}
                 <TabsContent value="jobs" className="m-0">
                     <div className="flex flex-wrap items-center gap-2 mb-4">
+                        {/* Bill the finished work from here, rather than going
+                            to Financials and picking the client again. */}
+                        {awaitingInvoice.length > 0 && (
+                            <Button size="sm" className="order-last ml-auto h-8 bg-brand-red text-[10px] font-bold text-white hover:bg-brand-red/90"
+                                onClick={() => setBillOpen(true)}>
+                                <FileText size={11} className="mr-1.5" />
+                                Invoice {awaitingInvoice.length} job{awaitingInvoice.length === 1 ? '' : 's'}
+                            </Button>
+                        )}
                         {[
                             { value: 'all', label: 'All' },
                             { value: 'open', label: 'Open' },
                             { value: 'completed', label: 'Completed' },
                             { value: 'unassigned', label: 'Unassigned' },
+                            { value: 'to_invoice', label: `To invoice${awaitingInvoice.length ? ` (${awaitingInvoice.length})` : ''}` },
+                            { value: 'invoiced', label: 'Invoiced' },
                         ].map(f => (
                             <button
                                 key={f.value}
@@ -959,6 +987,7 @@ export default function ClientWorkspacePage() {
                     </div>
                 </TabsContent>
             </Tabs>
+            <BillJobsDialog open={billOpen} onClose={() => setBillOpen(false)} initialClient={clientName} />
 
             {/* Add Contact Dialog */}
             <Dialog open={contactOpen} onOpenChange={setContactOpen}>

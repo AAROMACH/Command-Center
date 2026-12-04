@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { invoicePdfData } from '../invoice-pdf';
-import { invoicedJobIds, isBillableJob, jobIdsFromLines, orderLinesByJob } from '../job-invoicing';
+import {
+  invoiceForJob, invoicedJobIds, isBillableJob, jobIdsFromLines, jobsAwaitingInvoice, orderLinesByJob,
+} from '../job-invoicing';
 import type { Invoice, WorkOrder } from '../types';
 
 const inv = (over: Partial<Invoice> = {}): Invoice => ({
@@ -130,4 +132,35 @@ test('a job not in the batch order still keeps labor before its materials', () =
     { id: 'job-z', section: 'labor', jobId: 'z' },
   ];
   assert.deepEqual(orderLinesByJob(lines, []).map(l => l.id), ['job-z', 'm']);
+});
+
+// ── Work waiting to be billed ─────────────────────────────────────────────
+
+const wo = (over: Partial<WorkOrder> = {}) =>
+  ({ id: 'j1', status: 'completed', source: 'Manual', ...over }) as WorkOrder;
+
+test('only finished, billable, unbilled work is waiting', () => {
+  const jobs = [
+    wo({ id: 'done' }),
+    wo({ id: 'open', status: 'in-progress' }),
+    wo({ id: 'fieldnation', source: 'Imported', isImported: true }),
+    wo({ id: 'billed' }),
+  ];
+  const waiting = jobsAwaitingInvoice(jobs, [inv({ workOrderId: 'billed' })]).map(j => j.id);
+  assert.deepEqual(waiting, ['done']);
+});
+
+test('voiding an invoice puts its jobs back in the queue', () => {
+  const jobs = [wo({ id: 'a' })];
+  assert.equal(jobsAwaitingInvoice(jobs, [inv({ workOrderId: 'a' })]).length, 0);
+  assert.equal(jobsAwaitingInvoice(jobs, [inv({ workOrderId: 'a', status: 'void' })]).length, 1);
+});
+
+test('a job can say which invoice it is on', () => {
+  const invoices = [inv({ id: 'i1', workOrderIds: ['a', 'b'] }), inv({ id: 'i2', workOrderId: 'c' })];
+  assert.equal(invoiceForJob('b', invoices)?.id, 'i1');
+  assert.equal(invoiceForJob('c', invoices)?.id, 'i2');
+  assert.equal(invoiceForJob('zz', invoices), null);
+  // A voided invoice no longer claims it.
+  assert.equal(invoiceForJob('a', [inv({ id: 'i1', workOrderIds: ['a'], status: 'void' })]), null);
 });

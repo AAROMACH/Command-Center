@@ -250,3 +250,25 @@ export function orderLinesByJob<T extends { section: string; jobId?: string }>(
     })
     .map(x => x.l);
 }
+
+/**
+ * Completed work that nobody has billed yet.
+ *
+ * The same question is asked on the dashboard, on a client's page and when
+ * drafting a batch, and three different answers would be three different
+ * numbers. Imported jobs are never included — Field Nation bills those.
+ */
+export function jobsAwaitingInvoice(jobs: WorkOrder[], invoices: Invoice[]): WorkOrder[] {
+  const billed = invoicedJobIds(invoices);
+  return jobs.filter(j =>
+    isBillableJob(j)
+    && j.status === 'completed'
+    && !billed.has(j.id));
+}
+
+/** The invoice a job is on, if any. */
+export function invoiceForJob(jobId: string, invoices: Invoice[]): Invoice | null {
+  return invoices.find(i =>
+    i.status !== 'void'
+    && (i.workOrderId === jobId || (i.workOrderIds || []).includes(jobId))) || null;
+}

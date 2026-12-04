@@ -19,8 +19,7 @@ import {
   MessageSquare,
   Banknote,
   TrendingUp,
-  Zap,
-} from 'lucide-react';
+  Zap, Receipt,} from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -34,6 +33,7 @@ import { PageHeader } from '@/components/page-header';
 import { TONE_DOT, statusTone } from '@/lib/status-styles';
 import { EmptyState } from '@/components/empty-state';
 import { StatCard, StatGrid } from '@/components/stat-card';
+import { jobsAwaitingInvoice } from '@/lib/job-invoicing';
 import { TERMINOLOGY } from '@/lib/constants';
 import { db, auth } from "@/lib/firebase";
 import { collection, onSnapshot, query, where, doc } from 'firebase/firestore';
@@ -162,6 +162,14 @@ export default function DashboardPage() {
             unsubLogs(); unsubSite(); unsubClientReq(); unsubTOR(); unsubDisputes(); unsubInv();
         };
     }, []);
+
+    /**
+     * Finished work nobody has billed. Money already earned and not yet
+     * asked for, so it belongs on the dashboard beside the other numbers.
+     */
+    const awaitingInvoice = useMemo(
+        () => jobsAwaitingInvoice(completedJobs, invoices),
+        [completedJobs, invoices]);
 
     // status === 'unassigned' alone isn't reliable — a job can be soft-archived
     // or already have a technician attached without its status field having
@@ -513,6 +521,8 @@ export default function DashboardPage() {
                     onClick={() => router.push('/admin/payroll/audit')} />
                 <StatCard icon={Clock} label="Open requests" value={pendingRequests.total} sub="Waiting for action" tone={pendingRequests.total ? 'progress' : undefined}
                     onClick={() => setIsPendingDialogOpen(true)} />
+                <StatCard icon={Receipt} label="To invoice" value={awaitingInvoice.length} sub="Finished jobs not yet billed" tone={awaitingInvoice.length ? 'progress' : 'done'}
+                    onClick={() => router.push('/admin/financials')} />
                 <StatCard icon={AlertCircle} label="Needs attention" value={attention.reduce((t, a) => t + a.n, 0)}
                     sub={attention.length === 0 ? 'Nothing urgent' : attention.length === 1 ? attention[0].text : `${attention.length} kinds of issue — tap to see`} tone={attention.length ? 'problem' : 'done'}
                     onClick={() => setIsAttentionOpen(true)} />

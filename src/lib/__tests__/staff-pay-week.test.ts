@@ -187,3 +187,18 @@ test('weekly log totals count a recorded Staff bank payment once and drop it whe
   const skipped = { ...decision, status: 'skipped' as const, paid: 0 };
   assert.equal(staffBankPaidByLog([extra, log], [coo], [skipped]).size, 0);
 });
+
+
+test('installment goals stay available for catch-up and preserve the final recorded payment', () => {
+  const installment = plan({ kind: 'installment', weeklyAmount: 100, total: 100 });
+  const later = '12-07-2026';
+  const skipped = entry({ id: entryId(installment.id, WEEK), status: 'skipped', scheduled: 100, paid: 0 });
+  const [catchUp] = staffPayDueForWeek([installment], [skipped], 'me', later);
+  assert.equal(catchUp.remainingBalance, 100);
+  assert.equal(catchUp.scheduled, 0);
+  const final = entry({ id: entryId(installment.id, later), weekOf: later, scheduled: 0, paid: 100 });
+  const due = staffPayDueForWeek([installment], [skipped, final], 'me', later);
+  assert.equal(due[0].remainingBalance, 0);
+  assert.equal(staffPayWeekTotals(due).paid, 100);
+  assert.deepEqual(staffPayDueForWeek([installment], [skipped, final], 'me', '12-14-2026'), []);
+});

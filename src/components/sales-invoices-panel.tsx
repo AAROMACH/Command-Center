@@ -115,7 +115,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
           {(canSend || (canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved')) && (
             <SendInvoiceButton invoice={i} salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 px-2.5 text-[12px]" />
           )}
-          <RequestInvoiceReview invoice={i} className="h-8 px-2.5 text-[12px]" />
+          <RequestInvoiceReview invoice={i} />
           <InvoicePdfButton invoice={i} className="h-8 px-2.5 text-[12px]" />
         </div>
       ))}

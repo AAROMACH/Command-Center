@@ -13,53 +13,48 @@ import {
   type StaffPayEntry, type StaffPayPlan,
 } from '@/lib/staff-pay';
 
-/**
- * Staff pay for the week, on the log payroll is already looking at.
- *
- * The plans and their weekly entries have always existed, but only in the
- * Payroll settings panel — so paying someone's weekly draw meant leaving the
- * log mid-approval, finding the person, and remembering which week. The same
- * records are written from here; this is a second door onto them, not a
- * second copy.
- *
- * Nothing here touches the log's job payout. Staff pay is not job pay, and
- * folding it into a total that feeds payroll maths would change figures that
- * have nothing to do with it.
- */
+export function useStaffPayOnLog(personId: string, weekOf: string) {
+  const [plans, setPlans] = useState<{ personId: string; rows: StaffPayPlan[] }>();
+  const [entries, setEntries] = useState<{ personId: string; rows: StaffPayEntry[] }>();
+
+  useEffect(() => {
+    if (!personId) return;
+    const unsubPlans = onSnapshot(
+      query(collection(db, 'staffPayPlans'), where('personId', '==', personId)),
+      s => setPlans({ personId, rows: s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayPlan)) }),
+      () => setPlans({ personId, rows: [] }));
+    const unsubEntries = onSnapshot(
+      query(collection(db, 'staffPayEntries'), where('personId', '==', personId)),
+      s => setEntries({ personId, rows: s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry)) }),
+      () => setEntries({ personId, rows: [] }));
+    return () => { unsubPlans(); unsubEntries(); };
+  }, [personId]);
+
+  return useMemo(() => {
+    const due = staffPayDueForWeek(
+      plans?.personId === personId ? plans.rows : [],
+      entries?.personId === personId ? entries.rows : [],
+      personId,
+      weekOf,
+    );
+    return { due, totals: staffPayWeekTotals(due) };
+  }, [plans, entries, personId, weekOf]);
+}
+
 export function StaffPayOnLog({
-  personId, personName, weekOf, by, canEdit, className,
+  staffPay, personName, weekOf, by, canEdit, className,
 }: {
-  personId: string;
+  staffPay: ReturnType<typeof useStaffPayOnLog>;
   personName: string;
-  /** 'MM-dd-yyyy', the log's own week. */
   weekOf: string;
   by: string;
   canEdit: boolean;
   className?: string;
 }) {
   const { toast } = useToast();
-  const [plans, setPlans] = useState<StaffPayPlan[]>([]);
-  const [entries, setEntries] = useState<StaffPayEntry[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [partial, setPartial] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    if (!personId) return;
-    const unsubPlans = onSnapshot(
-      query(collection(db, 'staffPayPlans'), where('personId', '==', personId)),
-      s => setPlans(s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayPlan))),
-      () => setPlans([]));
-    const unsubEntries = onSnapshot(
-      query(collection(db, 'staffPayEntries'), where('personId', '==', personId)),
-      s => setEntries(s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry))),
-      () => setEntries([]));
-    return () => { unsubPlans(); unsubEntries(); };
-  }, [personId]);
-
-  const due = useMemo(
-    () => staffPayDueForWeek(plans, entries, personId, weekOf),
-    [plans, entries, personId, weekOf]);
-  const totals = useMemo(() => staffPayWeekTotals(due), [due]);
+  const { due, totals } = staffPay;
 
   if (due.length === 0) return null;
 
@@ -86,7 +81,7 @@ export function StaffPayOnLog({
     <div className={cn('rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2 space-y-2 text-left', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-blue">
-          <Banknote size={12} /> Staff pay this week
+          <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
           ${totals.paid.toFixed(2)} of ${totals.scheduled.toFixed(2)}

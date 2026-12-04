@@ -567,6 +567,11 @@ export function PriceDocEditor({
                   <Input className={inputCls} value={v.title} onChange={e => set('title', e.target.value)}
                     placeholder={invoiceTitle({ jobRefs: v.jobRefs, lineItems: [] }) || 'Warehouse network upgrade'} />
                 </label>
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Notes</span>
+                  <textarea rows={3} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Scope notes or payment instructions…" />
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5"><Label className={labelCls}>Invoice #</Label>
                     {isNewInvoice && !numberUnlocked ? (
@@ -719,7 +724,7 @@ export function PriceDocEditor({
             </div>
           )}
 
-          {/* Notes + totals */}
+          {/* Terms + totals */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-sub pt-4">
             <div className="space-y-1.5">
               {kind === 'quote' && (
@@ -763,9 +768,13 @@ export function PriceDocEditor({
                   </p>
                 </div>
               )}
-              <Label className={labelCls}>{kind === 'quote' ? 'Terms' : 'Notes'}</Label>
-              <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
-                placeholder={kind === 'quote' ? 'Terms…' : 'Terms, scope notes or payment instructions…'} />
+              {kind === 'quote' && (
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Terms</span>
+                  <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Terms…" />
+                </label>
+              )}
             </div>
             <div className="rounded-lg bg-bg-secondary border border-border-sub p-4 space-y-2 text-[12px]">
               <div className="flex justify-between"><span className="text-text-muted">Labor</span><span className="font-mono">{formatMoney(totals.laborSubtotal)}</span></div>

@@ -53,7 +53,6 @@ import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { fieldNationUrl, displayWorkOrderNumber, externalWorkOrderId } from '@/lib/work-order-identity';
 import { WorkOrderId } from '@/components/work-order-id';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
@@ -1781,7 +1780,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
     return (
         <>
             <Dialog open={isOpen} onOpenChange={setIsOpen}>
-                <DialogContent className="w-full max-w-full h-[100dvh] rounded-none border-0 bg-bg-elevated flex flex-col p-0 overflow-y-auto sm:overflow-hidden shadow-xl text-left">
+                <DialogContent className="left-0 top-0 flex h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-y-auto rounded-none border-0 bg-bg-elevated p-0 text-left shadow-xl data-[state=open]:animate-none data-[state=closed]:animate-none sm:overflow-hidden">
                     <DialogHeader className="px-4 sm:px-8 pt-4 sm:pt-6 pb-4 border-b border-border-sub bg-bg-secondary text-left shrink-0 space-y-4">
                         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                             <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -1855,18 +1854,20 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 ))}
                             </div>
                         )}
-                        {/* Staff pay for this week, so payroll ticks it off on
-                            the log they are already approving. */}
+                        <LogApprovalHistory key={localLog.id} logId={localLog.id} submittedAt={localLog.submittedAt} />
+                    </DialogHeader>
+
+                    {showStaffBank && (
                         <StaffPayOnLog
                             key={localLog.id}
                             staffPay={staffPay}
-                            personName={allTechnicians.find(t => t.id === localLog.techId)?.name || 'this person'}
+                            personName={technician.name}
                             weekOf={localLog.weekOf}
                             by={auth.currentUser?.displayName || 'Payroll'}
                             canEdit={canOverrideDispute && !isLockedLog(localLog)}
+                            className="shrink-0 border-b border-border-sub px-4 py-3 sm:px-8"
                         />
-                        <LogApprovalHistory key={localLog.id} logId={localLog.id} submittedAt={localLog.submittedAt} />
-                    </DialogHeader>
+                    )}
 
                     {!isLogApproved && !isLockedLog(localLog as any) && canOverrideDispute && (
                         <div className="px-3 sm:px-4 py-2 border-b border-border-sub shrink-0 bg-bg-tertiary/30">
@@ -1972,7 +1973,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
 
                         <div className="relative sm:flex-1 sm:min-h-0 sm:overflow-hidden">
                             <TabsContent value="verified" className="m-0 h-full text-left">
-                                <ScrollArea className="p-3 sm:p-6 sm:h-full sm:min-h-0">
+                                <div className="p-3 sm:h-full sm:overflow-y-auto sm:p-6">
                                     <div className="space-y-3 max-w-6xl mx-auto">
                                         {localLog.unsubmitRequested && (
                                             <div className="p-3 rounded-xl border border-border-alert bg-brand-red-dim/40 flex items-start gap-3 mb-2">
@@ -2208,11 +2209,11 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             </div>
                                         )}
                                     </div>
-                                </ScrollArea>
+                                </div>
                             </TabsContent>
 
                             <TabsContent value="discrepancy" className="m-0 h-full text-left">
-                                <ScrollArea className="p-3 sm:p-6 text-left sm:h-full sm:min-h-0">
+                                <div className="p-3 text-left sm:h-full sm:overflow-y-auto sm:p-6">
                                     <div className="space-y-3 text-left max-w-6xl mx-auto">
                                         {flaggedCount > 0 && (
                                             <p className="text-[13px] text-text-secondary">
@@ -2229,12 +2230,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             <EmptyState icon={CheckCircle2} title="Nothing needs a decision" description="Jobs the tech flags (missing, duplicate, not theirs, or wrong pay or date) show up here." />
                                         )}
                                     </div>
-                                </ScrollArea>
+                                </div>
                             </TabsContent>
 
                             {payrollDisputes.length > 0 && (
                                 <TabsContent value="post-approval" className="m-0 h-full text-left">
-                                    <ScrollArea className="p-3 sm:p-6 text-left sm:h-full sm:min-h-0">
+                                    <div className="p-3 text-left sm:h-full sm:overflow-y-auto sm:p-6">
                                         <div className="space-y-3 text-left max-w-6xl mx-auto">
                                             {[...payrollDisputes].sort((a, b) => (a.status === b.status ? 0 : a.status === 'open' ? -1 : 1)).map(dispute => {
                                                 const reasonLabel = PAYROLL_TICKET_CARDS[dispute.reason]?.title || 'Pay is wrong';
@@ -2268,7 +2269,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                 );
                                             })}
                                         </div>
-                                    </ScrollArea>
+                                    </div>
                                 </TabsContent>
                             )}
                         </div>

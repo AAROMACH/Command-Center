@@ -1,4 +1,7 @@
 'use client';
+
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
@@ -226,6 +229,7 @@ export default function CRMPage() {
   const [currentUserId, setCurrentUserId] = useState('');
   const { user: currentUser } = useAuth();
   const currentUserName = currentUser?.name || '';
+  const salesOwner = salesOwnDocumentsOnly(currentUser) ? currentUser?.id : undefined;
   const canImportLeads = hasPermission(currentUser, 'admin.crm.import_leads');
   const canReviewResearch = hasPermission(currentUser, 'admin.crm.review_research');
   const researchCount = useResearchQueueCount();
@@ -250,9 +254,6 @@ export default function CRMPage() {
     const unsubActivities = onSharedSnapshot('leadActivities', (snap) => {
       setActivities(snap.docs.map(d => ({ ...d.data(), id: d.id } as LeadActivity)));
     });
-    const unsubQuotes = onSharedSnapshot('quotes', (snap) => {
-      setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)));
-    });
     const unsubCompanies = onSharedSnapshot('crmCompanies', (snap) => {
       setCompanies(snap.docs.map(d => ({ ...d.data(), id: d.id } as CrmCompany)));
     }, () => {});
@@ -260,9 +261,6 @@ export default function CRMPage() {
       setContacts(snap.docs.map(d => ({ ...d.data(), id: d.id } as CrmContact)));
     }, () => {});
 
-    const unsubSurveys = onSharedSnapshot('siteSurveys', (snap) => {
-      setSurveys(snap.docs.map(d => ({ ...d.data(), id: d.id } as SiteSurvey)));
-    }, () => {});
 
     // Deep links from the Accounts page: ?lead=<id> opens a deal, ?newDealFor=<companyId> starts one.
     const params = new URLSearchParams(window.location.search);
@@ -270,8 +268,20 @@ export default function CRMPage() {
     if (params.get('newDealFor')) setPendingLeadId(`company:${params.get('newDealFor')}`);
     if (params.toString()) window.history.replaceState(null, '', window.location.pathname);
 
-    return () => { unsubLeads(); unsubActivities(); unsubQuotes(); unsubCompanies(); unsubContacts(); unsubSurveys(); };
+    return () => { unsubLeads(); unsubActivities(); unsubCompanies(); unsubContacts(); };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    setQuotes([]); setSurveys([]);
+    const quotes = onSalesDocumentSnapshot('quotes', salesOwner, snap => {
+      setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)));
+    });
+    const surveys = onSalesDocumentSnapshot('siteSurveys', salesOwner, snap => {
+      setSurveys(snap.docs.map(d => ({ ...d.data(), id: d.id } as SiteSurvey)));
+    });
+    return () => { quotes(); surveys(); };
+  }, [currentUser?.id, salesOwner]);
 
   useEffect(() => {
     if (!pendingLeadId) return;

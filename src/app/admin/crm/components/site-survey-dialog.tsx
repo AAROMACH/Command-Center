@@ -106,10 +106,29 @@ export function SiteSurveyDialog({ open, lead, survey, currentUserId, currentUse
     setD(prev => prev && ({ ...prev, closets: prev.closets.map((x, j) => j === i ? { ...x, ...c } : x) }));
   }
 
+  function surveyRecord(draft: Draft, status: SiteSurvey['status']) {
+    const now = new Date().toISOString();
+    return {
+      ...draft, status, leadId: lead.id,
+      ...(lead.companyId ? { companyId: lead.companyId } : {}),
+      createdBy: draft.createdBy || currentUserId,
+      createdAt: draft.createdAt || now,
+      updatedAt: now,
+    };
+  }
+
   async function addPhotos(files: FileList | null) {
     if (!files?.length || !d) return;
     const list = Array.from(files);
     setUploading(n => n + list.length);
+    // Establish the owner before uploading to the survey's protected folder.
+    try {
+      if (!survey) await setDoc(doc(db, 'siteSurveys', d.id), surveyRecord(d, 'draft'), { merge: true });
+    } catch (error) {
+      setUploading(n => n - list.length);
+      toast({ variant: 'destructive', title: 'Could not save the survey draft', description: (error as Error).message });
+      return;
+    }
     for (const f of list) {
       try {
         if (f.size > 15 * 1024 * 1024) throw new Error(`${f.name} is over 15 MB`);
@@ -135,17 +154,8 @@ export function SiteSurveyDialog({ open, lead, survey, currentUserId, currentUse
     if (!d) return;
     setSaving(true);
     try {
-      const now = new Date().toISOString();
       const isNew = !survey;
-      await setDoc(doc(db, 'siteSurveys', d.id), {
-        ...d,
-        status,
-        leadId: lead.id,
-        ...(lead.companyId ? { companyId: lead.companyId } : {}),
-        createdBy: d.createdBy || currentUserId,
-        createdAt: d.createdAt || now,
-        updatedAt: now,
-      });
+      await setDoc(doc(db, 'siteSurveys', d.id), surveyRecord(d, status));
       if (isNew || (status === 'complete' && survey?.status !== 'complete')) {
         await logLeadActivity(lead.id, {
           type: 'site_walk',

@@ -1,4 +1,7 @@
 'use client';
+
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
 import { useSessionState } from '@/hooks/use-session-state';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
@@ -48,6 +51,7 @@ export default function AccountsPage() {
   const router = useRouter();
   const paths = useCrmPaths();
   const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   const [companies, setCompanies] = useState<CrmCompany[]>([]);
   const [contacts, setContacts] = useState<CrmContact[]>([]);
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -66,10 +70,17 @@ export default function AccountsPage() {
       onSharedSnapshot('crmCompanies', s => { setCompanies(s.docs.map(d => ({ ...d.data(), id: d.id } as CrmCompany))); setLoading(false); }, () => setLoading(false)),
       onSharedSnapshot('crmContacts', s => setContacts(s.docs.map(d => ({ ...d.data(), id: d.id } as CrmContact)))),
       onSharedSnapshot('leads', s => setLeads(s.docs.map(d => ({ ...d.data(), id: d.id } as Lead)))),
-      onSharedSnapshot('quotes', s => setQuotes(s.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => {}),
     ];
     return () => subs.forEach(u => u());
   }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    setQuotes([]);
+    return onSalesDocumentSnapshot('quotes', salesOwner, snap => {
+      setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)));
+    });
+  }, [user?.id, salesOwner]);
 
   const rows = useMemo(() => {
     const q = search.toLowerCase();

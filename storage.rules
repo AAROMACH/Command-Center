@@ -41,6 +41,22 @@ service firebase.storage {
       return d.get('roles', []).hasAny(['sales']) || d.get('role', '') == 'sales';
     }
 
+    function officeDocumentAccess() {
+      let d = userData();
+      return d.get('roles', []).hasAny(['super_admin']) || d.get('role', '') in ['admin', 'super_admin']
+          || (isAdmin() && !isSales());
+    }
+
+    function ownsSurvey(id) {
+      let survey = firestore.get(/databases/(default)/documents/siteSurveys/$(id)).data;
+      return survey.get('createdBy', '') == request.auth.uid;
+    }
+
+    function ownsWalk(id) {
+      let walk = firestore.get(/databases/(default)/documents/siteWalks/$(id)).data;
+      return walk.get('createdBy', '') == request.auth.uid || walk.get('assignedTechId', '') == request.auth.uid;
+    }
+
     // Profile avatars: user writes their own only; all signed-in users read
     match /avatars/{userId} {
       allow read: if isSignedIn();
@@ -111,24 +127,24 @@ service firebase.storage {
 
     // Site survey photos/plans: sales + admin capture, techs read for the job
     match /siteSurveys/{surveyId}/{fileName} {
-      allow read: if isSignedIn() && (isAdmin() || isSales() || isTech());
+      allow read: if isSignedIn() && (officeDocumentAccess() || (!isSales() && isTech()) || (isSales() && ownsSurvey(surveyId)));
       allow create: if isSignedIn()
-                    && (isAdmin() || isSales())
+                    && (officeDocumentAccess() || (isSales() && ownsSurvey(surveyId)))
                     && request.resource.size < 15 * 1024 * 1024
                     && (request.resource.contentType.matches('image/.*')
                         || request.resource.contentType == 'application/pdf');
-      allow delete: if isSignedIn() && (isAdmin() || isSales());
+      allow delete: if isSignedIn() && (officeDocumentAccess() || (isSales() && ownsSurvey(surveyId)));
     }
 
     // Site walk photos: whoever is walking the site (tech, sales, admin).
     match /siteWalks/{walkId}/{fileName} {
-      allow read: if isSignedIn() && (isAdmin() || isSales() || isTech());
+      allow read: if isSignedIn() && (officeDocumentAccess() || ((isSales() || isTech()) && ownsWalk(walkId)));
       allow create: if isSignedIn()
-                    && (isAdmin() || isSales() || isTech())
+                    && (officeDocumentAccess() || ((isSales() || isTech()) && ownsWalk(walkId)))
                     && request.resource.size < 15 * 1024 * 1024
                     && (request.resource.contentType.matches('image/.*')
                         || request.resource.contentType == 'application/pdf');
-      allow delete: if isSignedIn() && (isAdmin() || isSales());
+      allow delete: if isSignedIn() && (officeDocumentAccess() || (isSales() && ownsWalk(walkId)));
     }
 
     // Price book thumbnails: admins manage them (as with materials in

@@ -26,6 +26,8 @@ export function useSiteWalks(scope: { all: true } | { techId: string | null }) {
   const techId = 'techId' in scope ? scope.techId : null;
   const all = 'all' in scope;
   useEffect(() => {
+    setWalks([]);
+    setLoading(true);
     if (!all && !techId) return;
     const byId = new Map<string, Map<string, SiteWalk>>();
     const emit = () => {

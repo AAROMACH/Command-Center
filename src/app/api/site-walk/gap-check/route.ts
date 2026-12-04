@@ -3,6 +3,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { adminApp } from '@/lib/firebase-admin';
 import { hasPermission } from '@/lib/permissions';
+import { withinSalesDocumentScope } from '@/lib/sales-document-access';
 import { GEMINI_MODEL, gemini, geminiKey } from '@/lib/server/gemini';
 import {
   DEFAULT_ASSUMPTIONS, DEFAULT_SERVICES, walkScopeText,
@@ -65,16 +66,19 @@ export async function POST(req: NextRequest) {
   const db = getFirestore(adminApp);
   const userSnap = await db.collection('users').doc(uid).get();
   const user = userSnap.exists ? ({ ...(userSnap.data() as Technician), id: uid }) : null;
-  if (!hasPermission(user, 'admin.crm.review_site_walk')) {
+  if (!user || !hasPermission(user, 'admin.crm.review_site_walk')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   const body = await req.json().catch(() => null) as { walkId?: string; lines?: { code: string; qty: number }[] } | null;
   const walkId = typeof body?.walkId === 'string' ? body.walkId : '';
-  if (!walkId) return NextResponse.json({ error: 'No walk.' }, { status: 400 });
+  if (!walkId || walkId.includes('/')) return NextResponse.json({ error: 'No walk.' }, { status: 400 });
   const walkSnap = await db.collection('siteWalks').doc(walkId).get();
   if (!walkSnap.exists) return NextResponse.json({ error: 'Walk not found.' }, { status: 404 });
   const walk = { ...(walkSnap.data() as SiteWalk), id: walkId };
+  if (!withinSalesDocumentScope(user, uid, walk.createdBy, walk.assignedTechId)) {
+    return NextResponse.json({ error: 'Walk not found.' }, { status: 404 });
+  }
 
   // Same catalog merge as useEstimatingSettings: saved services + built-ins added since.
   const saved = (await db.collection('adminConfig').doc('estimating').get()).data() as Partial<EstimatingSettings> | undefined;

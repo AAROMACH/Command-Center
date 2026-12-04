@@ -1,5 +1,5 @@
 import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import { createDocId } from './generateId';
 import { docNumber, newInvoiceNumber } from './doc-number';
 import { ID_PREFIXES } from './constants';
@@ -48,6 +48,7 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     title: r.title.trim() || undefined,
     clientId: r.customerType === 'in_app_client' ? r.clientId : '',
     clientName,
+    createdBy: existing ? existing.createdBy : auth.currentUser?.uid,
     customerEmail: r.customerType === 'external_customer' ? (r.customerEmail || null) : null,
     projectId: r.relatedId && isProject ? r.relatedId : undefined,
     workOrderId: r.relatedId && !isProject ? r.relatedId : undefined,

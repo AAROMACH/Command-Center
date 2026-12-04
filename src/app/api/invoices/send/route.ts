@@ -6,6 +6,8 @@ import { randomBytes } from 'crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { adminApp } from '@/lib/firebase-admin';
+import { withinSalesDocumentScope } from '@/lib/sales-document-access';
+import type { RoleLike } from '@/lib/permissions';
 import { getSubroles, hasPermission, isAdmin } from '@/lib/permissions';
 import { emailConfigured, emailDeliveryStatus, sendEmail } from '@/lib/server/notify-delivery';
 import { syncInvoiceById } from '@/lib/server/qbo-sync';
@@ -30,7 +32,7 @@ async function caller(req: NextRequest) {
     if (!u || !(isAdmin(u as any) || hasPermission(u as any, 'admin.crm.send_invoice'))) return null;
     // Only Super / Payroll Admins approve invoices (lib/approvals).
     const approver = getSubroles(u as any).some(r => r === 'super_admin' || r === 'payroll_admin');
-    return { uid, name: (u.name as string) || 'Aaromach', approver, email: String(u.email || '') };
+    return { uid, user: u as RoleLike, name: (u.name as string) || 'Aaromach', approver, email: String(u.email || '') };
   } catch { return null; }
 }
 
@@ -62,10 +64,12 @@ export async function GET(req: NextRequest) {
   const who = await caller(req);
   if (!who) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const id = req.nextUrl.searchParams.get('invoiceId') || '';
+  if (id.includes('/')) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
   const ref = id ? getFirestore(adminApp).doc(`invoices/${id}`) : null;
   const snap = ref ? await ref.get() : null;
   if (!snap?.exists) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
   const inv = snap.data() || {};
+  if (!withinSalesDocumentScope(who.user, who.uid, inv.createdBy)) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
   // Refresh the latest sends' delivery status from Resend (sent → delivered / bounced).
   const log: SendRecord[] = Array.isArray(inv.sendLog) ? inv.sendLog : [];
   let changed = false;
@@ -84,11 +88,14 @@ export async function POST(req: NextRequest) {
   const who = await caller(req);
   if (!who) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   const body = await req.json().catch(() => ({}));
+  const id = body.invoiceId;
+  if (typeof id !== 'string' || !id || id.includes('/')) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
   const fs = getFirestore(adminApp);
-  const ref = fs.doc(`invoices/${String(body.invoiceId || '')}`);
+  const ref = fs.doc(`invoices/${id}`);
   const snap = await ref.get();
   if (!snap.exists) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
   const inv = snap.data() || {};
+  if (!withinSalesDocumentScope(who.user, who.uid, inv.createdBy)) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 });
   if (inv.status === 'void') return NextResponse.json({ error: 'This invoice is void.' }, { status: 409 });
   const approved = inv.approval?.status === 'approved';
   if (inv.status === 'draft' && !approved && !who.approver) {
@@ -103,6 +110,7 @@ export async function POST(req: NextRequest) {
   }
   const locked = await fs.runTransaction(async tx => {
     const cur = (await tx.get(ref)).data() || {};
+    if (!withinSalesDocumentScope(who.user, who.uid, cur.createdBy)) return false;
     if (cur.sendingAt && Date.now() - Date.parse(cur.sendingAt) < 60000) return false;
     tx.update(ref, { sendingAt: new Date().toISOString() });
     return true;

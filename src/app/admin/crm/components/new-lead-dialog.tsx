@@ -12,7 +12,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { AlertTriangle, Loader2, Target, Trash2 } from 'lucide-react';
@@ -196,8 +195,8 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="bg-bg-secondary border-border-main sm:max-w-2xl max-h-[90vh] flex flex-col p-0">
-        <DialogHeader className="p-6 pb-3">
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden border-border-main bg-bg-secondary p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 p-4 pb-3 pr-10 sm:px-6">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold text-text-primary">
             <Target size={16} className="text-brand-red" />
             {editing ? 'Edit lead' : 'New lead'}
@@ -207,7 +206,7 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="flex-1 px-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6">
           <div className="space-y-5 pb-4">
             {dupes.length > 0 && (
               <div className="flex gap-2 p-3 rounded-lg border border-accent-gold/30 bg-accent-gold/10 text-[10px] text-accent-gold">
@@ -350,9 +349,9 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
               </div>
             </section>
           </div>
-        </ScrollArea>
+        </div>
 
-        <DialogFooter className="gap-2 p-6 pt-3 border-t border-border-sub">
+        <DialogFooter className="shrink-0 gap-2 border-t border-border-sub p-4 sm:px-6">
           {editing && (
             <Button
               variant="ghost"

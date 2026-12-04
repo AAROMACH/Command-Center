@@ -4,7 +4,9 @@ import { InvoicePreviewButton } from '@/components/doc-preview-button';
 import { numberSortKey } from '@/lib/doc-number';
 import { renumberDraftInvoices } from '@/lib/doc-number-actions';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
-import { onSharedSnapshot } from '@/lib/shared-snapshot';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 
 import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
@@ -64,17 +66,19 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     const { toast } = useToast();
     // Firestore rules: only a super admin can delete an invoice.
     const { user } = useAuth();
+    const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
     const canDelete = isSuperAdmin(user);
 
     // One-time: older draft invoices get the date + running number.
     useEffect(() => { if (invoices.length) renumberDraftInvoices(invoices); }, [invoices]);
 
     useEffect(() => {
-        const subs = [
-            onSharedSnapshot('invoices', snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)))),
-        ];
-        return () => subs.forEach(u => u());
-    }, []);
+        if (!user?.id) return;
+        setInvoices([]);
+        return onSalesDocumentSnapshot('invoices', salesOwner, snap => {
+            setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)));
+        });
+    }, [user?.id, salesOwner]);
 
 
     // Status options come from the invoices that exist, with counts.
@@ -226,7 +230,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         </div>
                                     </TableCell>
                                     <TableCell onClick={e => e.stopPropagation()}>
-                                        <div className="flex items-center justify-end gap-1.5">
+                                        <div className="flex flex-wrap items-center justify-end gap-1.5">
                                             {/* A voided invoice is still the work that was
                                                 billed. Reopening it beats rebuilding the
                                                 whole thing line by line. */}
@@ -238,6 +242,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                                 </Button>
                                             )}
                                             <InvoicePreviewButton invoice={invoice} className="h-7 px-2 text-[12px]" />
+                                            <RequestInvoiceReview invoice={invoice} className="h-7 px-2 text-[12px]" />
                                             {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} className="h-7 px-2 text-[12px]" />}
                                             <InvoicePdfButton invoice={invoice} className="h-7 px-2 text-[12px]" />
                                         </div>

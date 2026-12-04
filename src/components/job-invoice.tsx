@@ -21,6 +21,7 @@ import { billableHours, isBillableJob, jobLineId, jobsInvoiceDraft, minutesOnSit
 import type { Invoice, Technician, TripLog, WorkOrder } from '@/lib/types';
 import { PriceDocEditor, type PriceDocResult, type PriceDocValues } from '@/components/price-doc-editor';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -96,7 +97,11 @@ export function JobInvoicePanel({ job }: { job: WorkOrder }) {
         )}
       </div>
       {invoice ? (
-        <div className="flex gap-1.5"><InvoicePdfButton invoice={invoice} />{invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} />}</div>
+        <div className="flex flex-wrap gap-1.5">
+          <RequestInvoiceReview invoice={invoice} />
+          <InvoicePdfButton invoice={invoice} />
+          {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} />}
+        </div>
       ) : (
         <Button size="sm" disabled={!done} onClick={() => setDraft(jobsInvoiceDraft([job], minutes, pricing, clients))}>
           <Receipt size={13} className="mr-1.5" /> Create invoice

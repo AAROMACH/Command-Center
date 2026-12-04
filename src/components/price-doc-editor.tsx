@@ -1,5 +1,8 @@
 'use client';
 
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+
 import { DEFAULT_PAYMENT_TERMS, DEPOSIT_PERCENTS, PAYMENT_TERMS, clientTerms, depositAmountFor, dueDateFor, paymentTermsLabel } from '@/lib/quote-deposit';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -177,6 +180,8 @@ export function PriceDocEditor({
   }, [open, isNewInvoice]);
   const previewNumber = nextInvoiceSeq == null ? '' : docNumber(`inv-${String(nextInvoiceSeq).padStart(3, '0')}`, v.issueDate || new Date());
 
+  const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   // ── Data: clients, plans, price book, jobs ──
   const { settings } = usePricingSettings();
   const { plans } = useServicePlans();
@@ -205,11 +210,11 @@ export function PriceDocEditor({
     if (kind === 'invoice' && !externalOnly) {
       subs.push(onSharedSnapshot('projects', snap => setProjects(snap.docs.map(d => ({ ...d.data(), id: d.id } as Project))), () => setProjects([])));
       subs.push(onSharedSnapshot('assignments', snap => setJobs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder))), () => setJobs([])));
-      subs.push(onSharedSnapshot('invoices', snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), () => setInvoices([])));
-      subs.push(onSharedSnapshot('quotes', snap => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => setQuotes([])));
+      subs.push(onSalesDocumentSnapshot('invoices', salesOwner, snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), () => setInvoices([])));
+      subs.push(onSalesDocumentSnapshot('quotes', salesOwner, snap => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => setQuotes([])));
     }
     return () => subs.forEach(u => u());
-  }, [open, kind, externalOnly]);
+  }, [open, kind, externalOnly, salesOwner]);
 
   const priceBook = useMemo<PriceBookItem[]>(() => [
     ...settings.laborRates.map(r => ({
@@ -249,7 +254,7 @@ export function PriceDocEditor({
   [jobs, billedJobIds, v.relatedId, v.clientId]);
 
   // Super admins can make a price changed here the price-book price.
-  const { user } = useAuth();
+
   const { toast } = useToast();
   const canSetBookPrice = isSuperAdmin(user);
   const [bookSaving, setBookSaving] = useState<string | null>(null);

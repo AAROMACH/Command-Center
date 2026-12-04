@@ -1,7 +1,9 @@
 'use client';
 
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+
 import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
 import { FileText, Pencil, Plus, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/auth-context';
@@ -11,11 +13,11 @@ import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-edit
 import { invoiceToEditor, saveInvoiceFromEditor } from '@/lib/invoice-actions';
 import { newInvoiceNumber } from '@/lib/doc-number';
 import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
-import { db } from '@/lib/firebase';
 import { EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { numberSortKey } from '@/lib/doc-number';
 import type { Invoice } from '@/lib/types';
 
@@ -34,6 +36,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   canSend?: boolean;
 }) {
   const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   const { toast } = useToast();
   const [editing, setEditing] = useState<Invoice | 'new' | null>(null);
   const [billOpen, setBillOpen] = useState(false);
@@ -53,9 +56,13 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  useEffect(() => onSnapshot(collection(db, 'invoices'),
-    s => { setInvoices(s.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))); setLoading(false); setError(''); },
-    e => { setLoading(false); setError(e.code === 'permission-denied' ? 'Your account can’t read invoices yet — the office needs to publish the updated database rules.' : e.message); }), []);
+  useEffect(() => {
+    if (!user?.id) return;
+    setInvoices([]); setLoading(true); setError('');
+    return onSalesDocumentSnapshot('invoices', salesOwner,
+      snap => { setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))); setLoading(false); },
+      error => { setLoading(false); setError(error.code === 'permission-denied' ? 'Your account can’t read invoices.' : error.message); });
+  }, [user?.id, salesOwner]);
 
   const rows = useMemo(() => {
     return invoices
@@ -108,6 +115,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
           {(canSend || (canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved')) && (
             <SendInvoiceButton invoice={i} salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 px-2.5 text-[12px]" />
           )}
+          <RequestInvoiceReview invoice={i} className="h-8 px-2.5 text-[12px]" />
           <InvoicePdfButton invoice={i} className="h-8 px-2.5 text-[12px]" />
         </div>
       ))}

@@ -299,7 +299,7 @@ export function PriceDocEditor({
   // ── Lines ──
   const batchJobIds = kind === 'invoice' && (v.batch || (v.relatedIds?.length || 0) > 1) ? v.relatedIds || [] : [];
   const isBatch = batchJobIds.length > 0;
-  const batchJobRef = (id: string) => {
+  const invoiceJobRef = (id: string) => {
     const saved = v.jobRefs?.find(ref => ref.id === id);
     const job = jobs.find(item => item.id === id);
     return { id, title: job?.title || job?.description || id.toUpperCase(), location: job?.location, date: job?.scheduleDate, ...saved };
@@ -459,7 +459,7 @@ export function PriceDocEditor({
                         <SelectTrigger aria-label="Job for material" className="h-6 w-44 bg-bg-primary border-border-sub text-[11px]"><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-bg-elevated border-border-main">
                           <SelectItem value="none">Invoice-wide</SelectItem>
-                          {batchJobIds.map(id => <SelectItem key={id} value={id}>{batchJobRef(id).title}</SelectItem>)}
+                          {batchJobIds.map(id => <SelectItem key={id} value={id}>{invoiceJobRef(id).title}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </label>
@@ -586,7 +586,7 @@ export function PriceDocEditor({
                       <ul aria-label="Jobs on this invoice" tabIndex={batchJobIds.length > 3 ? 0 : undefined}
                         className="mt-1 max-h-[4.5rem] overflow-y-auto">
                         {batchJobIds.map(id => {
-                          const { title, location } = batchJobRef(id);
+                          const { title, location } = invoiceJobRef(id);
                           return <li key={id} title={[title, location].filter(Boolean).join(' · ')}
                             className="h-6 truncate px-1 text-[11px] leading-6 text-text-muted">{title}{location ? ` · ${location}` : ''}</li>;
                         })}
@@ -636,7 +636,7 @@ export function PriceDocEditor({
             {isBatch ? (
               <>
                 {batchJobIds.map(id => {
-                  const job = batchJobRef(id);
+                  const job = invoiceJobRef(id);
                   return (
                     <section key={id} className="space-y-4 rounded-lg border border-border-sub p-3">
                       <div>
@@ -802,7 +802,16 @@ export function PriceDocEditor({
             )}
             <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
             <Button size="sm" disabled={saving || !canSave} className="bg-brand-red hover:bg-brand-red/90 text-white"
-              onClick={() => onSave({ ...v, ...(isBatch ? { jobRefs: batchJobIds.map(batchJobRef) } : {}), ...(kind === 'quote' ? { lines: v.lines.map(l => ({ ...l, taxable: false })) } : {}), discount, totals, client })}>
+              onClick={() => {
+                const linkedJob = kind === 'invoice' &&
+                  (jobs.some(job => job.id === v.relatedId) || v.jobRefs?.some(job => job.id === v.relatedId));
+                const jobRefs = isBatch ? batchJobIds.map(invoiceJobRef) : linkedJob ? [invoiceJobRef(v.relatedId)] : undefined;
+                onSave({
+                  ...v,
+                  ...(kind === 'invoice' ? { jobRefs } : { lines: v.lines.map(line => ({ ...line, taxable: false })) }),
+                  discount, totals, client,
+                });
+              }}>
               {saving && <Loader2 size={12} className="animate-spin mr-1.5" />}{saveLabel}
             </Button>
           </div>

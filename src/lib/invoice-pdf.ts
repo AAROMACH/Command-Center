@@ -55,7 +55,12 @@ export type InvoicePdfData = {
 };
 
 export function invoicePdfData(inv: Invoice): InvoicePdfData {
-  const jobIds = [...new Set([...(inv.workOrderIds || []), ...(inv.jobRefs || []).map(job => job.id)])];
+  const jobIds = [...new Set([...(inv.workOrderIds || []), ...(inv.jobRefs || []).map(job => job.id), ...(inv.workOrderId ? [inv.workOrderId] : [])])];
+  const singleJobId = !inv.projectId && jobIds.length === 1 ? jobIds[0] : undefined;
+  const jobs: InvoicePdfJob[] = inv.projectId ? [] : jobIds.map(id => inv.jobRefs?.find(job => job.id === id) ?? { id, title: 'Job ' + id.toUpperCase() });
+  // Single-job invoices already use the invoice notes for the scope of work.
+  // Batch invoices keep their shared notes separate from each job's notes.
+  const singleJobUsesInvoiceNotes = !!singleJobId && !inv.batch && !jobs[0]?.notes?.trim();
   return {
     invoiceNumber: inv.invoiceNumber,
     clientName: inv.clientName,
@@ -64,16 +69,17 @@ export function invoicePdfData(inv: Invoice): InvoicePdfData {
     dueDate: inv.dueDate,
     status: inv.status,
     reference: jobReference(inv),
-    jobs: inv.batch || jobIds.length > 1
-      ? jobIds.map(id => inv.jobRefs?.find(job => job.id === id) ?? { id, title: 'Job ' + id.toUpperCase() })
-      : undefined,
-    lineItems: (inv.lineItems || []).map(line => ({ ...line, jobId: invoiceLineJobId(line) })),
+    jobs: singleJobUsesInvoiceNotes ? [{ ...jobs[0], notes: inv.notes }] : jobs,
+    lineItems: (inv.lineItems || []).map(line => ({
+      ...line,
+      jobId: invoiceLineJobId(line) || (!inv.batch ? singleJobId : undefined),
+    })),
     subtotal: Number(inv.subtotal ?? inv.total) || 0,
     discountAmount: Number(inv.discountAmount) || 0,
     discountLabel: inv.planDiscount ? discountLineLabel(inv.planDiscount) : null,
     tax: Number(inv.tax) || 0,
     total: Number(inv.total) || 0,
-    notes: inv.notes,
+    notes: singleJobUsesInvoiceNotes ? undefined : inv.notes,
     // The terms actually agreed, not the shop default. The PDF prints this
     // under PAYMENT; before, it printed the default whatever was saved.
     paymentTerms: inv.paymentTerms ? paymentTermsLabel(inv.paymentTerms) : undefined,
@@ -197,7 +203,8 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   y += 20;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(120);
   doc.text(isQuote ? 'PREPARED FOR' : 'BILL TO', M, y);
-  const reference = (data.jobs?.length || 0) > 1 ? data.jobs!.length + ' jobs' : data.reference;
+  const jobCount = data.jobs?.length || 0;
+  const reference = jobCount > 1 ? jobCount + ' jobs' : jobCount === 1 ? null : data.reference;
   if (reference) doc.text('FOR', W / 2, y);
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20);
   doc.text(data.clientName || '—', M, y + 15);
@@ -257,17 +264,17 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
     doc.setDrawColor(238); doc.line(M, y - 10, W - M, y - 10);
   };
 
-  if (data.jobs?.length && data.lineItems.length) {
+  if (data.jobs?.length) {
     const jobIds = new Set(data.jobs.map(job => job.id));
     const sections = data.jobs.map(job => {
       const lines = data.lineItems.filter(line => line.jobId === job.id);
       return {
         title: job.title,
-        details: [[job.location, job.date && fmtDate(job.date)].filter(Boolean).join(' · '), job.notes?.trim()].filter(Boolean).join('\n'),
+        details: [job.notes?.trim(), [job.location, job.date && fmtDate(job.date)].filter(Boolean).join(' · ')].filter(Boolean).join('\n'),
         lines: [...lines.filter(line => line.category === 'labor'), ...lines.filter(line => line.category !== 'labor')],
         groupByCategory: true,
       };
-    }).filter(section => section.lines.length);
+    }).filter(section => section.lines.length || jobCount === 1);
     const shared = data.lineItems.filter(line => !line.jobId || !jobIds.has(line.jobId));
     if (shared.length) sections.push({ title: 'Invoice-wide charges', details: '', lines: shared, groupByCategory: false });
 
@@ -297,7 +304,7 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
       }
       y += 10;
       if (newPageIfNeeded(42)) continuation();
-      header();
+      if (section.lines.length) header();
       let previousCategory: string | undefined;
       for (const line of section.lines) {
         const category = line.category === 'labor' ? 'LABOR' : 'MATERIALS';
@@ -370,7 +377,14 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   const blocks: [string, string][] = [];
   if (isQuote && data.paymentTerms) blocks.push(['PAYMENT TERMS', data.paymentTerms]);
   if (data.notes?.trim()) blocks.push([isQuote ? 'TERMS' : 'NOTES', data.notes.trim()]);
-  if (!isQuote) blocks.push(['PAYMENT', opts.paymentTerms || data.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms]);
+  if (!isQuote) {
+    const terms = opts.paymentTerms || data.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms;
+    // The attachment is generated before QuickBooks supplies the email link.
+    const paymentLinkNote = data.status === 'paid' || data.status === 'void'
+      ? ''
+      : '\nSee the invoice email for the online payment link, if available.';
+    blocks.push(['PAYMENT TERMS', terms + paymentLinkNote]);
+  }
   y += 14;
   for (const [title, text] of blocks) {
     const lines = doc.splitTextToSize(text, W - 2 * M) as string[];

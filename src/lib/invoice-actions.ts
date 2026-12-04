@@ -56,7 +56,7 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
     // first and only falls back to issue → due arithmetic.
     paymentTerms: r.paymentTerms || existing?.paymentTerms || null,
     // Snapshot: a job retitled later must not change an invoice already sent.
-    ...(r.jobRefs?.length ? { jobRefs: r.jobRefs } : {}),
+    jobRefs: r.jobRefs,
     ...(r.batch || (r.relatedIds?.length || 0) > 1 ? { batch: true } : {}),
     status: r.status,
     // Save job links and keep each job's labor ahead of its materials.

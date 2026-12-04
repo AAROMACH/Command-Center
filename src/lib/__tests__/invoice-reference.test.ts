@@ -61,8 +61,8 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
   })));
   const content = pdf.output();
   const readingOrder = [
-    'North site refresh', 'North location', 'Replaced wiring at the north site.', 'LABOR', 'North work', 'MATERIALS', 'North cable',
-    'South site refresh', 'South location', 'Tested devices at the south site.', 'South work', 'South devices',
+    'North site refresh', 'Replaced wiring at the north site.', 'North location', 'LABOR', 'North work', 'MATERIALS', 'North cable',
+    'South site refresh', 'Tested devices at the south site.', 'South location', 'South work', 'South devices',
     'Invoice-wide charges', 'Shared travel',
   ];
   let position = 0;
@@ -71,6 +71,27 @@ test('the PDF puts each job’s notes, labor and materials together', async () =
     assert.ok(next >= position, text);
     position = next + text.length + 2;
   }
+});
+
+test('a single-job invoice follows the quote layout with payment terms and no signature', async () => {
+  const input = inv({
+    workOrderId: 'a',
+    jobRefs: [{ id: 'a', title: 'Temple site installation' }],
+    notes: 'Ran and tested new cabling.',
+    paymentTerms: 'net_30',
+    lineItems: [{ id: 'labor', category: 'labor', description: 'Installation labor', quantity: 2, unitPrice: 100 }],
+  });
+  const content = (await buildInvoicePdf(invoicePdfData(input))).output();
+  const title = content.indexOf('(Temple site installation)');
+  const notes = content.indexOf('(Ran and tested new cabling.)');
+  const labor = content.indexOf('(Installation labor)');
+  const terms = content.indexOf('(PAYMENT TERMS)');
+  assert.ok(title >= 0 && title < notes && notes < labor && labor < terms);
+  assert.match(content, /Net 30/);
+  assert.match(content, /invoice email for the online payment link/);
+  assert.doesNotMatch(content, /Signature|ACCEPTANCE|Invoice-wide charges/);
+  const settled = (await buildInvoicePdf(invoicePdfData({ ...input, status: 'paid' }))).output();
+  assert.doesNotMatch(settled, /online payment link/);
 });
 
 test('a project invoice still says project', () => {

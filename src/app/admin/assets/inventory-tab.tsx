@@ -200,7 +200,7 @@ const REASON_LABEL: Record<InventoryMovement['reason'], string> = {
 /** Invoices sent before stock tracking began are left out of the list. */
 const STOCK_TRACKING_FROM = '2026-11-13';
 const isMaterialLine = (l: InvoiceLineItem) => l.category !== 'labor';
-const OUT_STATUSES: Invoice['status'][] = ['sent', 'overdue', 'paid'];
+const OUT_STATUSES: Invoice['status'][] = ['sent', 'partial', 'overdue', 'paid'];
 
 function InvoicesToPull({ items, actorName }: { items: InventoryItem[]; actorName: string }) {
     const [invoices, setInvoices] = useState<Invoice[]>([]);

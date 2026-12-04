@@ -40,7 +40,7 @@ import { invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
  */
 
 export type PriceDocKind = 'quote' | 'invoice';
-export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'void';
+export type InvoiceStatus = 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void';
 
 export type PriceDocValues = {
   customerType: 'in_app_client' | 'external_customer';

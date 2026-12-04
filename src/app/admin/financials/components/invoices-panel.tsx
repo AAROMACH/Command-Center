@@ -29,6 +29,8 @@ import { StatusBadge } from '@/components/status-badge';
 import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
+import { statusLabel } from '@/lib/status-styles';
+import { invoiceBalance } from '@/lib/invoice-balance';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 
 const INVOICE_SORTS = [
@@ -203,10 +205,15 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     </TableCell>
                                     <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
                                     <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
-                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${(Number(invoice.total) || 0).toFixed(2)}</TableCell>
-                                    {/* Status on its own, and big enough to read down the
-                                        column; the buttons sat beside it before, so neither
-                                        read as what it was. */}
+                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
+                                        ${(Number(invoice.total) || 0).toFixed(2)}
+                                        {/* Part paid: the total alone would read as what's owed. */}
+                                        {invoice.status === 'partial' && (
+                                            <span className="block text-[11px] font-semibold text-accent-gold">
+                                                ${invoiceBalance(invoice).toFixed(2)} left
+                                            </span>
+                                        )}
+                                    </TableCell>
                                     <TableCell>
                                         <div className="flex flex-wrap items-center gap-1.5">
                                             <StatusBadge kind="invoice" value={invoice.status} className="h-6 px-2.5 text-[11px]" />

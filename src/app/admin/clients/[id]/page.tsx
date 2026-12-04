@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/page-header';
 import { PageLoading, EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { statusLabel } from '@/lib/status-styles';
+import { invoicePaid, outstandingTotal } from '@/lib/invoice-balance';
 import { AccountStatusBadge } from '@/app/admin/clients/account-status';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -242,8 +243,10 @@ export default function ClientWorkspacePage() {
     const stats = useMemo(() => ({
         openWOs: clientWOs.filter(wo => wo.status !== 'completed').length,
         completedWOs: clientWOs.filter(wo => wo.status === 'completed').length,
-        outstandingBalance: clientInvoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').reduce((s, inv) => s + money(inv.total), 0),
-        totalRevenue: clientInvoices.filter(inv => inv.status === 'paid').reduce((s, inv) => s + money(inv.total), 0),
+        // Owed and received, both at what's actually been collected — a
+        // part-paid invoice owes its balance and has paid the rest.
+        outstandingBalance: outstandingTotal(clientInvoices),
+        totalRevenue: clientInvoices.reduce((s, inv) => s + invoicePaid(inv), 0),
         lastJobDate: clientWOs.filter(wo => wo.status === 'completed' && wo.scheduleDate).sort((a, b) => jobDateTimeValue(b.scheduleDate, b.scheduleTime) - jobDateTimeValue(a.scheduleDate, a.scheduleTime))[0]?.scheduleDate || null,
     }), [clientWOs, clientInvoices]);
 

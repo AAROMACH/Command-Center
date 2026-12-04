@@ -2,8 +2,7 @@
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useEffect, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db, auth } from '@/lib/firebase';
+import { auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/auth-context';
 import type { Technician } from '@/lib/types';
 
@@ -15,9 +14,10 @@ import type { Technician } from '@/lib/types';
  * those screens used to show no contacts and raw ids instead of names.
  *
  * Directory entries carry only id, name, preferredName, avatarUrl, roles,
- * role and clientCompany, typed as Technician for drop-in use.
+ * role and clientCompany, typed as Technician for drop-in use. Messages can
+ * request the inactive marker for contacts in the user's existing threads.
  */
-export function useDirectory(): Technician[] {
+export function useDirectory(includeInactive = false): Technician[] {
     const { user, isAdmin, loading } = useAuth();
     const [people, setPeople] = useState<Technician[]>([]);
 
@@ -33,7 +33,8 @@ export function useDirectory(): Technician[] {
             try {
                 const idToken = await auth.currentUser?.getIdToken();
                 if (!idToken) return;
-                const res = await fetch('/api/directory', { headers: { Authorization: `Bearer ${idToken}` } });
+                const path = includeInactive ? '/api/directory?includeInactive=1' : '/api/directory';
+                const res = await fetch(path, { headers: { Authorization: `Bearer ${idToken}` } });
                 if (!res.ok) return;
                 const { entries } = await res.json();
                 if (!cancelled && Array.isArray(entries)) setPeople(entries as Technician[]);
@@ -51,7 +52,7 @@ export function useDirectory(): Technician[] {
         };
         document.addEventListener('visibilitychange', onFocus);
         return () => { cancelled = true; document.removeEventListener('visibilitychange', onFocus); };
-    }, [loading, user?.id, isAdmin]);
+    }, [loading, user?.id, isAdmin, includeInactive]);
 
     return people;
 }

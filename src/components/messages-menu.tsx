@@ -11,6 +11,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useDirectory } from '@/hooks/use-directory';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
+import { InactiveContactIcon, MessageContactIcon } from '@/components/conversation-list-controls';
 import { cn } from '@/lib/utils';
 import { invoiceReviewHref } from '@/lib/invoice-review';
 
@@ -88,22 +89,26 @@ export function MessagesMenu() {
 
 // Mounted only while the menu is open, so the name lookup isn't loaded on every page.
 function RecentList({ recent, isUnread, href, portal, onPick }: { recent: DM[]; isUnread: (m: DM) => boolean; href: string; portal: string; onPick: () => void }) {
-  const people = useDirectory();
-  const nameOf = (id: string) => people.find(p => p.id === id)?.name || 'Someone';
+  const people = useDirectory(true);
   if (recent.length === 0) {
     return <p className="px-4 py-8 text-center text-[13px] text-text-muted">No messages yet.</p>;
   }
   return (
     <div className="divide-y divide-border-sub">
       {recent.map(m => {
+        const sender = people.find(person => person.id === m.senderId);
         const reviewLink = m.invoiceReviewId && (portal === 'admin' || portal === 'sales') ? invoiceReviewHref(m.invoiceReviewId, portal) : '';
         const MessageLink = reviewLink ? 'a' : Link;
         return (
           <MessageLink key={m.id} href={reviewLink || `${href}?dm=${encodeURIComponent(m.senderId)}`} onClick={onPick} className="flex gap-3 px-4 py-2.5 hover:bg-bg-tertiary">
             <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', isUnread(m) ? 'bg-brand-red' : 'bg-transparent')} />
+            <MessageContactIcon contact={sender} staffChannel={m.senderId === 'admin'} />
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline justify-between gap-2">
-                <span className={cn('truncate text-[13px]', isUnread(m) ? 'font-semibold text-text-primary' : 'text-text-secondary')}>{nameOf(m.senderId)}</span>
+                <span className="flex min-w-0 items-center gap-1">
+                  <span className={cn('truncate text-[13px]', isUnread(m) ? 'font-semibold text-text-primary' : 'text-text-secondary')}>{sender?.name || 'Someone'}</span>
+                  <InactiveContactIcon contact={sender} />
+                </span>
                 <span className="shrink-0 text-[11px] text-text-muted">{ago(m.timestamp)}</span>
               </span>
               <span className="block truncate text-[12px] text-text-muted">{m.body || (m.imageUrls?.length ? 'Photo' : '')}</span>

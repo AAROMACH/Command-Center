@@ -1865,7 +1865,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             weekOf={localLog.weekOf}
                             by={auth.currentUser?.displayName || 'Payroll'}
                             canEdit={canOverrideDispute && !isLockedLog(localLog)}
-                            className="shrink-0 border-b border-border-sub px-4 py-3 sm:px-8"
+                            className="mx-4 my-3 shrink-0 sm:mx-8"
                         />
                     )}
 

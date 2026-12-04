@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entryId, staffPayDueForWeek, staffPayWeekTotals, summarizePlan, type StaffPayEntry, type StaffPayPlan } from '../staff-pay';
-import { pickPrimaryLog, pickStaffBankLog } from '../weekly-log-core';
+import { pickPrimaryLog, pickStaffBankLog, staffBankLogForWeek } from '../weekly-log-core';
 import type { WeeklyLog } from '../types';
 
 const WEEK = '11-30-2026';
@@ -141,10 +141,10 @@ test('a skipped week counts as settled, not outstanding work for payroll', () =>
 
 test('the current weekly decision wins over a duplicate legacy entry regardless of date format', () => {
   const staffPlan = plan({});
-  const oldPayment = entry({ weekOf: '2026-11-30', at: '2026-11-30T12:00:00Z' });
+  const oldPayment = entry({ weekOf: '2026-12-02', at: '2026-11-30T12:00:00Z' });
   const skipped = entry({ id: entryId(staffPlan.id, WEEK), status: 'skipped', paid: 0 });
   for (const entries of [[skipped, oldPayment], [oldPayment, skipped]]) {
-    const due = staffPayDueForWeek([staffPlan], entries, 'me', '2026-11-30');
+    const due = staffPayDueForWeek([staffPlan], entries, 'me', '2026-12-02');
     assert.equal(due.length, 1);
     assert.equal(due[0].entry, skipped);
     assert.equal(staffPayWeekTotals(due).paid, 0);
@@ -161,4 +161,17 @@ test('Staff bank belongs to one log when the person has other logs for the same 
   assert.equal(pickStaffBankLog([extra, submitted]), pickPrimaryLog([extra, submitted]));
   assert.equal(pickStaffBankLog([extra, submitted]), submitted);
   assert.equal(pickStaffBankLog([extra, submitted, paid]), paid);
+});
+
+
+test('legacy log dates share one Staff bank card per person and payroll week', () => {
+  const monday = { id: 'monday', techId: 'me', weekOf: WEEK, status: 'Submitted' } as WeeklyLog;
+  const extra = { ...monday, id: 'extra', weekOf: '2026-12-02', status: 'Draft' as const };
+  const next = { ...monday, id: 'next', weekOf: '12-07-2026', status: 'Approved' as const, paid: true };
+  const other = { ...next, id: 'other', techId: 'someone', weekOf: WEEK };
+  const logs = [extra, next, other, monday];
+  assert.equal(staffBankLogForWeek(logs, extra), monday);
+  assert.equal(staffBankLogForWeek(logs, monday), monday);
+  assert.equal(staffBankLogForWeek(logs, next), next);
+  assert.equal(staffBankLogForWeek(logs, other), other);
 });

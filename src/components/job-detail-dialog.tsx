@@ -53,14 +53,15 @@ import { invoiceBalance, isOpenInvoice } from '@/lib/invoice-balance';
 import { hasPermission } from '@/lib/permissions';
 import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import { statusLabel as statusLabelText, statusTone, TONE_TEXT } from '@/lib/status-styles';
+import { PayHistorySection, useAssignmentPayHistory } from '@/app/admin/assignments/[id]/pay-history';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const TABS = ['Overview', 'Scope', 'Activity Ledger', 'Admin Review'] as const;
+const TABS = ['Overview', 'Scope', 'Activity Ledger', 'Pay history', 'Admin Review'] as const;
 type Tab = typeof TABS[number];
 // Visible labels (the keys above stay as internal tab ids).
-const TAB_LABELS: Record<Tab, string> = { Overview: 'Overview', Scope: 'Scope', 'Activity Ledger': 'Timeline', 'Admin Review': 'Admin review' };
+const TAB_LABELS: Record<Tab, string> = { Overview: 'Overview', Scope: 'Scope', 'Activity Ledger': 'Timeline', 'Pay history': 'Pay history', 'Admin Review': 'Admin review' };
 
 const FIELD_NATION_BASE = 'https://app.fieldnation.com/workorders/';
 const getFieldNationUrl = (wo: WorkOrder) => {
@@ -154,6 +155,11 @@ type JobDetailDialogProps = {
   /** Mask pay amounts (for viewers who aren't super / payroll admins). */
   hidePay?: boolean;
 };
+
+function AssignmentPayHistoryPanel({ job, technicians }: { job: WorkOrder; technicians: Technician[] }) {
+  const history = useAssignmentPayHistory(job, job.id, technicians);
+  return <PayHistorySection history={history} />;
+}
 
 const invoiceCurrency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
@@ -644,7 +650,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
 
           {/* Tab bar */}
           <div className="flex flex-wrap gap-x-5 border-b border-border-main mt-4">
-            {TABS.map(tab => (
+            {TABS.filter(tab => tab !== 'Pay history' || (isAdminUser && !hidePay)).map(tab => (
               <button
                 key={tab}
                 type="button"
@@ -842,6 +848,12 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                 )}
               </div>
             </TabsContent>
+
+            {isOpen && activeTab === 'Pay history' && isAdminUser && !hidePay && (
+              <TabsContent value="Pay history" className="m-0 p-6">
+                <AssignmentPayHistoryPanel key={mission.id} job={mission} technicians={technicians} />
+              </TabsContent>
+            )}
 
             {/* ADMIN REVIEW */}
             <TabsContent value="Admin Review" className="m-0 p-6 space-y-6 animate-in fade-in duration-200">

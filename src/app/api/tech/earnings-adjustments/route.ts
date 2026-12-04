@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { waitingAdjustmentDetails, type WaitingAdjustment } from '@/lib/earnings-overview';
+import { assignmentAdjustmentDetails, waitingAdjustmentDetails } from '@/lib/earnings-overview';
 import { adminApp } from '@/lib/firebase-admin';
 import { hasPermission } from '@/lib/permissions';
 import type { PayAdjustment, Technician } from '@/lib/types';
@@ -21,10 +21,13 @@ export async function GET(request: NextRequest) {
     }
 
     const records = await firestore.collection('payrollAdjustments').where('techId', '==', caller.uid).get();
-    const adjustments = records.docs
-      .map(doc => waitingAdjustmentDetails({ ...doc.data(), id: doc.id } as PayAdjustment))
-      .filter((adjustment): adjustment is WaitingAdjustment => adjustment !== null)
+    const assignmentId = request.nextUrl.searchParams.get('assignmentId');
+    const rows = records.docs
+      .map(doc => ({ ...doc.data(), id: doc.id } as PayAdjustment))
       .sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+    const adjustments = assignmentId
+      ? rows.filter(row => row.workOrderId === assignmentId).map(assignmentAdjustmentDetails)
+      : rows.map(waitingAdjustmentDetails).filter(adjustment => adjustment !== null);
     return NextResponse.json({ adjustments }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('[earnings-adjustments] Could not load adjustments', error);

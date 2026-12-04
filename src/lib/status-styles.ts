@@ -23,6 +23,11 @@ export const TONE_HEX: Record<Tone, string> = {
 export const TONE_TEXT: Record<Tone, string> = {
     done: 'text-text-green', progress: 'text-accent-gold', scheduled: 'text-text-muted', problem: 'text-text-red', info: 'text-brand-blue', neutral: 'text-text-muted',
 };
+/** Left-edge accent, for a row whose colour should carry its status. */
+export const TONE_BORDER: Record<Tone, string> = {
+    done: 'border-l-text-green', progress: 'border-l-accent-gold', scheduled: 'border-l-text-muted',
+    problem: 'border-l-brand-red', info: 'border-l-brand-blue', neutral: 'border-l-border-main',
+};
 export const TONE_DOT: Record<Tone, string> = {
     done: 'bg-text-green', progress: 'bg-accent-gold', scheduled: 'bg-text-muted', problem: 'bg-brand-red', info: 'bg-brand-blue', neutral: 'bg-border-main',
 };

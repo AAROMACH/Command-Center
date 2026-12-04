@@ -16,7 +16,7 @@ import type { Invoice, Quote } from '@/lib/types';
  * (materials, labor rates, service catalog). Best effort — anything that
  * can't be read (e.g. a client's browser) falls back to the PDF's guess.
  */
-async function withPriceBookUnits(d: InvoicePdfData): Promise<InvoicePdfData> {
+export async function withPriceBookUnits(d: InvoicePdfData): Promise<InvoicePdfData> {
   const missing = d.lineItems.filter(l => !l.unit && l.itemRef);
   if (!missing.length) return d;
   const units = new Map<string, string>();

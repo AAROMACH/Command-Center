@@ -5,7 +5,8 @@ import { flagRemovedHelperEntries } from '@/lib/helper-progress';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { helperProgressOf } from '@/lib/helper-progress';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { db, auth } from '@/lib/firebase';
@@ -14,7 +15,9 @@ import {
   doc, getDoc, collection, onSnapshot,
   updateDoc, arrayUnion, arrayRemove, setDoc, deleteDoc, deleteField,
 } from 'firebase/firestore';
-import type { WorkOrder, Technician } from '@/lib/types';
+import type { Invoice, WorkOrder, Technician } from '@/lib/types';
+import { invoiceForJob } from '@/lib/job-invoicing';
+import { formatMoney } from '@/lib/crm';
 import { StatusBadge } from '@/components/status-badge';
 import { PolishWriting } from '@/components/polish-writing';
 import { PageHeader } from '@/components/page-header';
@@ -168,6 +171,21 @@ export default function AssignmentDetailPage() {
   // Pay history: every weekly-log line (lead + helpers), approvals, holds,
   // disputes and pay adjustments for this job (lib/assignment-pay-history).
   const payHistory = useAssignmentPayHistory(assignment, assignmentId, allTechs);
+
+  // Invoices are read only to answer "was this job billed, and with what?".
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
+  useEffect(() => onSharedSnapshot('invoices',
+    snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))),
+    () => setInvoices([])), []);
+  const linkedInvoice = useMemo(() => invoiceForJob(assignmentId, invoices), [assignmentId, invoices]);
+  /** The other jobs on that invoice, named rather than numbered. */
+  const invoiceSiblings = useMemo(() => {
+    if (!linkedInvoice) return [];
+    const refs = linkedInvoice.jobRefs?.length
+      ? linkedInvoice.jobRefs
+      : (linkedInvoice.workOrderIds || []).map(id => ({ id, title: id.toUpperCase(), date: '' }));
+    return refs.filter(r => r.id !== assignmentId);
+  }, [linkedInvoice, assignmentId]);
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const handleSwapTech = async () => {
@@ -687,6 +705,44 @@ export default function AssignmentDetailPage() {
           <p className="text-[12px] text-text-muted">No pay logs linked</p>
         ) : (
           <LoadingState rows={1} label="Loading pay…" />
+        )}
+
+        {/* The invoice this job went out on, and what else was on it. Admins
+            were opening Financials and reading job ids to answer "was this
+            billed, and with what?" — the answer belongs on the job. */}
+        {linkedInvoice && (
+          <div className="mt-4 rounded-lg border border-border-sub bg-bg-primary p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] font-semibold text-text-primary">
+                Billed on {linkedInvoice.invoiceNumber}
+              </p>
+              <div className="flex items-center gap-2">
+                <StatusBadge kind="invoice" value={linkedInvoice.status} />
+                <Link href="/admin/financials" className="text-[11px] font-medium text-brand-blue hover:underline">
+                  Open in Financials
+                </Link>
+              </div>
+            </div>
+            <p className="mt-0.5 text-[11px] text-text-muted">
+              {linkedInvoice.issueDate} · {formatMoney(Number(linkedInvoice.total) || 0)}
+            </p>
+            {invoiceSiblings.length > 0 && (
+              <>
+                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                  Also on this invoice ({invoiceSiblings.length})
+                </p>
+                <ul className="mt-1 space-y-0.5">
+                  {invoiceSiblings.map(ref => (
+                    <li key={ref.id} className="truncate text-[11px]">
+                      <Link href={`/admin/assignments/${ref.id}`} className="text-text-secondary hover:text-brand-red hover:underline">
+                        {ref.title}{ref.date ? ` · ${ref.date}` : ''}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         )}
       </section>
 

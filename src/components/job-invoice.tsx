@@ -128,10 +128,12 @@ function periodRange(p: Period): [Date, Date] | null {
  * Roll-up: one invoice for a client's completed, not-yet-invoiced manual jobs
  * in a period (one line per job). For clients billed weekly or monthly.
  */
-export function BillJobsDialog({ open, onClose, salesMode = false }: {
+export function BillJobsDialog({ open, onClose, salesMode = false, initialClient }: {
   open: boolean; onClose: () => void;
   /** Sales "Create invoices": the invoice is a draft that goes for approval. */
   salesMode?: boolean;
+  /** Opened from a client's own page: start on them rather than an empty picker. */
+  initialClient?: string;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -168,7 +170,9 @@ export function BillJobsDialog({ open, onClose, salesMode = false }: {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
   }, [unbilled]);
 
-  const [client, setClient] = useState('');
+  const [client, setClient] = useState(initialClient || '');
+  // Reopening from a different client's page must not keep the last one.
+  useEffect(() => { if (open && initialClient) setClient(initialClient); }, [open, initialClient]);
   const [period, setPeriod] = useState<Period>('last_week');
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const shown = useMemo(() => {

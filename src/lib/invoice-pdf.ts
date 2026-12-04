@@ -1,6 +1,6 @@
 // Type only: the library (~350 KB) loads when a PDF is made, not with the page.
 import type jsPDF from 'jspdf';
-import { depositAmountFor, paymentTermsText } from './quote-deposit';
+import { depositAmountFor, paymentTermsLabel, paymentTermsText } from './quote-deposit';
 import { DEFAULT_ASSUMPTIONS } from './estimating';
 import { discountLineLabel, formatQty, lineUnit } from './price-lines';
 import type { Invoice, Quote } from './types';
@@ -57,9 +57,7 @@ export function invoicePdfData(inv: Invoice): InvoicePdfData {
     issueDate: inv.issueDate,
     dueDate: inv.dueDate,
     status: inv.status,
-    reference: inv.projectId ? `Project ${inv.projectId.toUpperCase()}`
-      : (inv.workOrderIds?.length || 0) > 1 ? `${inv.workOrderIds!.length} jobs: ${inv.workOrderIds!.map(i => i.toUpperCase()).join(', ')}`
-      : inv.workOrderId ? `Job ${inv.workOrderId.toUpperCase()}` : null,
+    reference: jobReference(inv),
     lineItems: inv.lineItems || [],
     subtotal: Number(inv.subtotal ?? inv.total) || 0,
     discountAmount: Number(inv.discountAmount) || 0,
@@ -67,7 +65,36 @@ export function invoicePdfData(inv: Invoice): InvoicePdfData {
     tax: Number(inv.tax) || 0,
     total: Number(inv.total) || 0,
     notes: inv.notes,
+    // The terms actually agreed, not the shop default. The PDF prints this
+    // under PAYMENT; before, it printed the default whatever was saved.
+    paymentTerms: inv.paymentTerms ? paymentTermsLabel(inv.paymentTerms) : undefined,
   };
+}
+
+/**
+ * What the invoice says it is for.
+ *
+ * "Job ASMT-655" means nothing to the customer reading it — they never see
+ * our assignment numbers. Titles and the date the work was done are what they
+ * can check against their own records, so those are used when the invoice
+ * carries them, and the ids are the fallback for invoices saved before that.
+ */
+function jobReference(inv: Invoice): string | null {
+  if (inv.projectId) return `Project ${inv.projectId.toUpperCase()}`;
+
+  const refs = inv.jobRefs || [];
+  if (refs.length === 1) {
+    const r = refs[0];
+    return `For: ${r.title}${r.date ? ` (${r.date})` : ''}`;
+  }
+  if (refs.length > 1) {
+    return `For ${refs.length} jobs: ${refs.map((r: { title: string; date?: string }) => `${r.title}${r.date ? ` (${r.date})` : ''}`).join('; ')}`;
+  }
+
+  // Older invoices: the ids are all there is.
+  const ids = inv.workOrderIds?.length ? inv.workOrderIds : (inv.workOrderId ? [inv.workOrderId] : []);
+  if (ids.length > 1) return `${ids.length} jobs: ${ids.map(i => i.toUpperCase()).join(', ')}`;
+  return ids.length === 1 ? `Job ${ids[0].toUpperCase()}` : null;
 }
 
 /** A quote as PDF data (line prices only — never cost or margin). */
@@ -271,7 +298,7 @@ export async function buildInvoicePdf(data: InvoicePdfData, opts: { paymentTerms
   const blocks: [string, string][] = [];
   if (isQuote && data.paymentTerms) blocks.push(['PAYMENT TERMS', data.paymentTerms]);
   if (data.notes?.trim()) blocks.push([isQuote ? 'TERMS' : 'NOTES', data.notes.trim()]);
-  if (!isQuote) blocks.push(['PAYMENT', opts.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms]);
+  if (!isQuote) blocks.push(['PAYMENT', opts.paymentTerms || data.paymentTerms || DEFAULT_ASSUMPTIONS.paymentTerms]);
   y += 14;
   for (const [title, text] of blocks) {
     const lines = doc.splitTextToSize(text, W - 2 * M) as string[];

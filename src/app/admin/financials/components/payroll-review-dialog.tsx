@@ -75,6 +75,10 @@ import { useAuth } from '@/contexts/auth-context';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { PayrollTicketDecision } from '@/components/payroll-ticket-decision';
 import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
+import { toggleVerified, unverifiedItems } from '@/lib/payroll-verify';
+import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
+import { PayKindLegend } from '@/components/pay-kind-legend';
+import { StaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
 
 type PayrollReviewDialogProps = {
@@ -527,6 +531,8 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
 
 export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, technician, missions, allTechnicians = [], allWeeklyLogs = [], onStatusChange }: PayrollReviewDialogProps) {
     const [localLog, setLocalLog] = useState<WeeklyLog | null>(null);
+    // Approving pays money out. The last step is a deliberate one.
+    const [confirmApprove, setConfirmApprove] = useState(false);
     const [selectedJobForDetail, setSelectedJobForDetail] = useState<WorkOrder | null>(null);
     const [isJobDetailOpen, setIsJobDetailOpen] = useState(false);
     const { toast } = useToast();
@@ -776,11 +782,11 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                 onStatusChange(localLog.id, status, finalTotal);
                 toast({
                     title: status === 'Approved' ? 'Log approved' : status === 'Rejected' ? 'Returned to tech' : 'Log updated',
-                    description: status === 'Approved' ? `${technician?.name ?? 'Tech'} · week of ${localLog.weekOf} · $${finalTotal.toFixed(2)}` : undefined,
+                    description: status === 'Approved' ? `${technician?.name ?? 'Tech'} · week of ${localLog.weekOf} · $${calculatedTotalPayout.toFixed(2)}` : undefined,
                 });
                 if (localLog.techId && status !== localLog.status) {
                     const msg = status === 'Approved'
-                        ? { title: 'Weekly log approved', body: `Your log for ${localLog.weekOf} was approved — $${finalTotal.toFixed(2)}.` }
+                        ? { title: 'Weekly log approved', body: `Your log for ${localLog.weekOf} was approved — $${calculatedTotalPayout.toFixed(2)}.` }
                         : status === 'Rejected'
                             ? { title: 'Weekly log rejected', body: `Your log for ${localLog.weekOf} was rejected. Check it under Logs and talk to payroll.` }
                             : { title: 'Weekly log returned', body: `Your log for ${localLog.weekOf} was sent back to Draft for corrections. Fix it and submit again.` };
@@ -795,7 +801,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     adminId,
                     adminName,
                     `payroll_${status.toLowerCase()}`,
-                    `Log for week of ${localLog.weekOf} (tech: ${technician?.name ?? localLog.techId}) ${status.toLowerCase()} by ${adminName}. Total payout: $${finalTotal.toFixed(2)}`
+                    `Log for week of ${localLog.weekOf} (tech: ${technician?.name ?? localLog.techId}) ${status.toLowerCase()} by ${adminName}. Total payout: $${calculatedTotalPayout.toFixed(2)}`
                 ).catch(() => {});
             } catch (e: any) {
                 toast({ variant: 'destructive', title: 'Could not save', description: e.message });
@@ -990,12 +996,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         if (!localLog) return;
 
         const item = (localLog.items || []).find(i => i.id === itemId);
-        if (!item || item.confirmationStatus === 'disputed') return;
+        if (!item) return;
+        const toggled = toggleVerified(item);
+        if (!toggled) return; // disputed: settled elsewhere, never by this tick
 
-        const nextStatus: 'confirmed' | null = item.confirmationStatus === 'confirmed' ? null : 'confirmed';
-        const updatedItems = (localLog.items || []).map(i =>
-            i.id === itemId ? { ...i, confirmationStatus: nextStatus, isAdminReviewed: !!nextStatus } : i
-        );
+        const nextStatus = toggled.isAdminReviewed;
+        const updatedItems = (localLog.items || []).map(i => i.id === itemId ? toggled : i);
 
         // Flip it on screen right away; save behind it and undo if the save fails.
         const before = localLog;
@@ -1825,8 +1831,13 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             </div>
                         </div>
                         {(localLog.payAdjustments || []).some(a => a.kind !== 'held_job') && (
-                            <div className="rounded-xl border border-accent-gold/40 bg-accent-gold/5 px-3 py-2 space-y-1.5 text-left">
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-gold">Pay adjustments paid on this log</p>
+                            <div className={cn('rounded-xl border px-3 py-2 space-y-1.5 text-left', PAY_KIND_SOFT.adjustment)}>
+                                {/* Work from another week, paid on this one. The job
+                                    stays on its own week; this is where the money moved. */}
+                                <p className={cn('flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider', PAY_KIND_TEXT.adjustment)}>
+                                    <span className={cn('h-2 w-2 rounded-full', PAY_KIND_DOT.adjustment)} />
+                                    Paid on this log, worked another week
+                                </p>
                                 {(localLog.payAdjustments || []).filter(a => a.kind !== 'held_job').map(a => (
                                     <div key={a.id} className="flex items-start justify-between gap-3 text-[12px]">
                                         <div className="min-w-0">
@@ -1835,11 +1846,22 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                 {a.paidAmount != null && a.correctAmount != null ? `Paid $${a.paidAmount.toFixed(2)} → should be $${a.correctAmount.toFixed(2)}. ` : ''}{a.reason}
                                             </p>
                                         </div>
-                                        <span className={cn('font-mono font-bold shrink-0', a.amount >= 0 ? 'text-text-green' : 'text-text-red')}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
+                                        {/* Gold says what this money is — a correction —
+                                            and the sign says which way it goes. */}
+                                        <span className={cn('font-mono font-bold shrink-0', a.amount >= 0 ? PAY_KIND_TEXT.adjustment : 'text-text-red')}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
                                     </div>
                                 ))}
                             </div>
                         )}
+                        {/* Staff pay for this week, so payroll ticks it off on
+                            the log they are already approving. */}
+                        <StaffPayOnLog
+                            personId={localLog.techId}
+                            personName={allTechnicians.find(t => t.id === localLog.techId)?.name || 'this person'}
+                            weekOf={localLog.weekOf}
+                            by={auth.currentUser?.displayName || 'Payroll'}
+                            canEdit={canOverrideDispute}
+                        />
                         <LogApprovalHistory key={localLog.id} logId={localLog.id} submittedAt={localLog.submittedAt} />
                     </DialogHeader>
 
@@ -2296,7 +2318,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             "w-full sm:w-auto order-1 sm:order-4 h-10 px-6 sm:px-8 shadow-sm transition-all",
                                             canApproveNow ? "bg-brand-red hover:bg-brand-red-hover" : "bg-bg-tertiary text-text-muted cursor-not-allowed border border-border-sub"
                                         )}
-                                        onClick={() => handleStatusChange('Approved')}
+                                        onClick={() => setConfirmApprove(true)}
                                     >
                                         {statusBusy === 'Approved' ? <Loader2 size={16} className="mr-2 animate-spin"/> : <Check size={16} className="mr-2"/>}
                                         {statusBusy === 'Approved' ? 'Approving…' : undecidedCount > 0
@@ -2317,6 +2339,59 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 <Button variant="outline" className="h-10 px-6 shrink-0" onClick={() => setIsOpen(false)}>Close</Button>
                             </div>
                         )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Approving releases money and locks the log. One deliberate
+                step before that, with the figures restated so the check is
+                against the numbers rather than from memory. */}
+            <Dialog open={confirmApprove} onOpenChange={setConfirmApprove}>
+                <DialogContent className="max-w-md bg-bg-elevated border-border-main">
+                    <DialogHeader>
+                        <DialogTitle className="text-[15px] flex items-center gap-2">
+                            <ShieldCheck size={15} className="text-text-green" />
+                            Approve this log?
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-3 py-1 text-[12px]">
+                        <p className="text-text-secondary">
+                            Check the figures are right before approving — this releases the pay
+                            and locks the log.
+                        </p>
+                        <div className="rounded-lg border border-border-sub bg-bg-primary p-3 space-y-1.5">
+                            <div className="flex justify-between gap-3">
+                                <span className="text-text-muted">Tech</span>
+                                <span className="font-semibold text-text-primary">{technician?.name || 'Unknown'}</span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-text-muted">Week of</span>
+                                <span className="font-semibold text-text-primary">{localLog?.weekOf}</span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-text-muted">Jobs verified</span>
+                                <span className="font-semibold text-text-primary">{auditCompleteCount} of {totalJobsCount}</span>
+                            </div>
+                            <div className="flex justify-between gap-3 border-t border-border-sub pt-1.5">
+                                <span className="text-text-muted">Total payout</span>
+                                <span className="font-mono text-sm font-bold text-text-green">${calculatedTotalPayout.toFixed(2)}</span>
+                            </div>
+                        </div>
+                        <p className="text-[11px] text-text-muted">
+                            Reopening an approved log needs a Super Admin, and a paid one cannot be reopened at all.
+                        </p>
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setConfirmApprove(false)}>Go back and check</Button>
+                        <Button
+                            size="sm"
+                            className="bg-text-green text-white hover:bg-text-green/90"
+                            disabled={!!statusBusy}
+                            onClick={() => { setConfirmApprove(false); handleStatusChange('Approved'); }}
+                        >
+                            {statusBusy === 'Approved' ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Check size={14} className="mr-1.5" />}
+                            Yes, approve ${calculatedTotalPayout.toFixed(2)}
+                        </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

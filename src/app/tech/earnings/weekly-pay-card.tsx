@@ -33,12 +33,16 @@ export function WeeklyPayCard({ log, jobsById, hasOpenDispute, expanded, onToggl
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={onToggle}
-          className="flex min-w-0 flex-1 basis-52 items-center gap-2 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue"
+          className="flex min-w-0 flex-1 basis-64 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue"
         >
-          <ChevronRight size={16} aria-hidden="true" className={cn('shrink-0 text-brand-blue transition-transform', expanded && 'rotate-90')} />
-          <span className="min-w-0 flex-1 text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</span>
-          <span className="shrink-0 text-right" title={approved ? undefined : 'Estimated until payroll approves'}>
-            <span className="block text-[10px] font-medium text-text-muted">{approved ? 'Total' : 'Estimate'}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ChevronRight size={16} aria-hidden="true" className={cn('shrink-0 text-brand-blue transition-transform', expanded && 'rotate-90')} />
+            <span className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</span>
+            <StatusBadge as="span" kind="log" value={logDisplayStatus(log)} className="shrink-0" />
+          </span>
+          <WeeklyPayBreakdown pay={pay} className="order-last basis-full gap-y-1 pl-[22px] md:order-none md:flex-1 md:basis-32 md:pl-0" />
+          <span className="ml-auto flex shrink-0 items-baseline gap-1.5 text-right" title={approved ? undefined : 'Estimated until payroll approves'}>
+            <span className="text-[10px] font-medium text-text-muted">{approved ? 'Total' : 'Estimate'}</span>
             <span className="whitespace-nowrap font-mono text-sm font-semibold text-text-primary">{total}</span>
           </span>
         </button>
@@ -47,13 +51,11 @@ export function WeeklyPayCard({ log, jobsById, hasOpenDispute, expanded, onToggl
             <Download size={12} aria-hidden="true" /> Pay stub
           </Button>
         )}
-        <div className="basis-full space-y-1.5 pl-6">
-          <div className="flex flex-wrap items-center gap-1">
-            <StatusBadge kind="log" value={logDisplayStatus(log)} />
-            {hasOpenDispute && <Badge variant="destructive" className="text-[10px]">Dispute under review</Badge>}
+        {hasOpenDispute && (
+          <div className="basis-full pl-[22px]">
+            <Badge variant="destructive" className="text-[10px]">Dispute under review</Badge>
           </div>
-          <WeeklyPayBreakdown pay={pay} />
-        </div>
+        )}
       </div>
       <div id={detailsId} hidden={!expanded}>
         {expanded && <WeeklyPayDetails log={log} jobsById={jobsById} approved={approved} total={total} />}

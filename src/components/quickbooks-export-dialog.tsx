@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { ISSUED_INVOICE_STATUSES } from '@/lib/invoice-balance';
 
 /**
  * Export for QuickBooks: pick what to send and get one QuickBooks import CSV
@@ -108,7 +109,7 @@ function QuickBooksExportDialog({ preselect, onClose }: { preselect?: QbSection[
     const catalog = useMemo(() => resolveCatalog(estimating.rawServices, pricing.laborRates), [estimating.rawServices, pricing.laborRates]);
     const activeMaterials = materials.filter(m => m.status !== 'inactive');
     const activeInventory = inventory.filter(i => i.status !== 'inactive');
-    const outInvoices = useMemo(() => invoices.filter(i => ['sent', 'overdue', 'paid'].includes(i.status)
+    const outInvoices = useMemo(() => invoices.filter(i => ISSUED_INVOICE_STATUSES.includes(i.status)
         && (i.issueDate || '') >= from && (i.issueDate || '').slice(0, 10) <= to), [invoices, from, to]);
     const productCount = (pLabor ? pricing.laborRates.length : 0) + (pMaterials ? activeMaterials.length : 0)
         + (pCatalog ? catalog.filter(s => s.active !== false).length : 0) + (pInventory ? activeInventory.length : 0);

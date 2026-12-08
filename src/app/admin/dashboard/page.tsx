@@ -4,7 +4,6 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import Link from 'next/link';
 import {
   LayoutDashboard,
-  MonitorUp,
   Wrench,
   FolderKanban,
   Clock,
@@ -25,7 +24,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { getAvailablePortals, getSubroles, isTech } from '@/lib/permissions';
+import { useAuth } from '@/contexts/auth-context';
+import { getSubroles } from '@/lib/permissions';
 import { heldJobs } from '@/lib/pay-holds';
 import { useRouter } from 'next/navigation';
 import { PortalSwitchButton } from '@/components/portal-switch-button';
@@ -52,10 +52,11 @@ import { cn, compareScheduleTime, isInactiveTechnician } from '@/lib/utils';
 import type { WorkOrder, Technician, Project, WeeklyLog, SiteRequest, ServiceRequest, TimeOffRequest, Invoice, PayrollDispute } from '@/lib/types';
 import { isArchivedJob, jobTechId, parseLocalDate, mergeJobs } from '@/lib/jobs';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
-import { money, computeFinancialSummary } from '@/lib/financial-summary';
+import { computeFinancialSummary } from '@/lib/financial-summary';
 import { computeSla, slaStatusColor, SLA_DEFAULTS } from '@/lib/sla';
 import { Timer, AlertTriangle as SlaAlertIcon } from 'lucide-react';
-import { format, parseISO, isSameDay, startOfMonth } from 'date-fns';
+import { isSameDay } from 'date-fns';
+import { isOpenInvoice } from '@/lib/invoice-balance';
 
 export default function DashboardPage() {
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -68,7 +69,7 @@ export default function DashboardPage() {
     const [clientRequests, setClientRequests] = useState<ServiceRequest[]>([]);
     const [timeOffRequests, setTimeOffRequests] = useState<TimeOffRequest[]>([]);
     const [invoices, setInvoices] = useState<Invoice[]>([]);
-    const [currentUser, setCurrentUser] = useState<Technician | null>(null);
+    const { user: currentUser } = useAuth();
     const [isPendingDialogOpen, setIsPendingDialogOpen] = useState(false);
     const [isAttentionOpen, setIsAttentionOpen] = useState(false);
     const [openDisputes, setOpenDisputes] = useState<PayrollDispute[]>([]);
@@ -76,14 +77,6 @@ export default function DashboardPage() {
     const router = useRouter();
 
     useEffect(() => {
-        const userId = sessionStorage.getItem('currentUserId');
-
-        const unsubUser = userId
-            ? onSnapshot(doc(db, 'users', userId), (d) => {
-                if (d.exists()) setCurrentUser({ ...d.data(), id: d.id } as Technician);
-              })
-            : () => {};
-
         const unsubWO = onSnapshot(
             query(collection(db, 'workOrders'), where('status', 'in', ['unassigned', 'assigned', 'confirmed', 'on-my-way', 'in-progress', 'checked-out'])),
             (snap) => setWorkOrders(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder)))
@@ -158,7 +151,7 @@ export default function DashboardPage() {
         );
 
         return () => {
-            unsubUser(); unsubWO(); unsubAsmt(); unsubTech(); unsubProj(); unsubDone(); unsubDoneWO();
+            unsubWO(); unsubAsmt(); unsubTech(); unsubProj(); unsubDone(); unsubDoneWO();
             unsubLogs(); unsubSite(); unsubClientReq(); unsubTOR(); unsubDisputes(); unsubInv();
         };
     }, []);
@@ -246,25 +239,20 @@ export default function DashboardPage() {
         [workOrders, assignments, completedJobs],
     );
 
-    // Live settlement — same figure as Financials' Pending Payouts card and
-    // Payroll Audit (stored totalPayout goes stale after pay corrections).
-    const pendingPay = useMemo(() =>
-        pendingLogs.reduce((acc, l) => acc + computeWeeklyLogSettlement(l, jobsById), 0),
-    [pendingLogs, jobsById]);
-
-    const workloadData = useMemo(() =>
-        technicians
-            .filter(t => !isInactiveTechnician(t))
-            .map(tech => ({
-                id: tech.id,
-                name: tech.name,
-                avatarUrl: tech.avatarUrl,
-                assigned: assignments.filter(wo => jobTechId(wo) === tech.id && wo.status !== 'completed' && wo.status !== 'cancelled' && !isArchivedJob(wo)).length
-            }))
-            .filter(t => t.assigned > 0)
-            .sort((a, b) => b.assigned - a.assigned)
-            .slice(0, 5),
-    [technicians, assignments]);
+    const techniciansById = useMemo(() => new Map(technicians.map(tech => [tech.id, tech])), [technicians]);
+    const workloadData = useMemo(() => {
+        const activeByTechnician = new Map<string, number>();
+        for (const job of assignments) {
+            const techId = jobTechId(job);
+            if (techId && job.status !== 'completed' && job.status !== 'cancelled' && !isArchivedJob(job)) {
+                activeByTechnician.set(techId, (activeByTechnician.get(techId) || 0) + 1);
+            }
+        }
+        return technicians.filter(tech => !isInactiveTechnician(tech))
+            .map(tech => ({ id: tech.id, name: tech.name, avatarUrl: tech.avatarUrl, assigned: activeByTechnician.get(tech.id) || 0 }))
+            .filter(tech => tech.assigned > 0)
+            .sort((a, b) => b.assigned - a.assigned).slice(0, 5);
+    }, [technicians, assignments]);
 
     const maxLoad = useMemo(() => Math.max(...workloadData.map(d => d.assigned), 1), [workloadData]);
 
@@ -281,8 +269,8 @@ export default function DashboardPage() {
     }, [clientRequests, siteRequests, timeOffRequests, weeklyLogs, inactiveTechIds]);
 
     const slaAlerts = useMemo(() => {
-        const active = [...workOrders, ...assignments].filter(wo =>
-            wo.status !== 'completed' && !belongsToInactiveTech(wo) && (wo.priority === 'critical' || wo.priority === 'high' || wo.priority === 'medium')
+        const active = mergeJobs(workOrders, assignments).filter(wo =>
+            wo.status !== 'completed' && !isArchivedJob(wo) && !belongsToInactiveTech(wo) && (wo.priority === 'critical' || wo.priority === 'high' || wo.priority === 'medium')
         );
         return active
             .map(wo => ({ wo, sla: computeSla(wo) }))
@@ -297,24 +285,11 @@ export default function DashboardPage() {
 
     const todayJobs = useMemo(() => {
         const today = new Date();
-        return [...workOrders, ...assignments].filter(wo => {
-            if (!wo.scheduleDate) return false;
-            try { return isSameDay(parseISO(wo.scheduleDate), today); } catch { return false; }
+        return mergeJobs(workOrders, assignments).filter(job => {
+            const date = parseLocalDate(job.scheduleDate);
+            return !!date && isSameDay(date, today) && !isArchivedJob(job);
         }).sort((a, b) => compareScheduleTime(a.scheduleTime, b.scheduleTime));
     }, [workOrders, assignments]);
-
-    // Same calculation as the Financials cards (lib/financial-summary.ts):
-    // revenue = pay on jobs completed this month (or their paid invoice) +
-    // paid invoices not tied to a job; profit = Aaromach portion.
-    const financialKpis = useMemo(() => {
-        const summary = computeFinancialSummary({ invoices, expenses: [], weeklyLogs, jobsById });
-        return {
-            mtdRevenue: Math.round(summary.month.revenue),
-            mtdProfit: Math.round(summary.month.profit),
-            outstanding: Math.round(summary.receivableTotal),
-            upcomingPayroll: Math.round(pendingPay),
-        };
-    }, [invoices, weeklyLogs, jobsById, pendingPay]);
 
     // ── Role focus ────────────────────────────────────────────────────────
     // Each admin sees the dashboard for their job: Dispatch Admins the jobs
@@ -380,7 +355,7 @@ export default function DashboardPage() {
 
     // Payroll: approved weeks not paid out yet (oldest first), weeks waiting for
     // approval, and jobs on hold.
-    const techName = (id: string) => technicians.find(t => t.id === id)?.name || id;
+    const techName = (id: string) => techniciansById.get(id)?.name || id;
     const weekAge = (weekOf: string) => { const [m, d, y] = (weekOf || '').split('-').map(Number); return y ? Math.floor((Date.now() - new Date(y, m - 1, d).getTime()) / 86_400_000) : 0; };
     const readyToPay = useMemo(() => weeklyLogs
         .filter(l => l.status === 'Approved' && !l.paid && !(l as WeeklyLog & { archived?: boolean }).archived && !inactiveTechIds.has(l.techId))
@@ -393,6 +368,19 @@ export default function DashboardPage() {
     const holds = useMemo(() => heldJobs(weeklyLogs), [weeklyLogs]);
     const sum = (rows: { total: number }[]) => rows.reduce((t, r) => t + r.total, 0);
 
+    // Same calculation as the Financials cards (lib/financial-summary.ts):
+    // revenue = pay on jobs completed this month (or their paid invoice) +
+    // paid invoices not tied to a job; profit = Aaromach portion.
+    const financialKpis = useMemo(() => {
+        if (!showMoney) return null;
+        const summary = computeFinancialSummary({ invoices, expenses: [], weeklyLogs, jobsById });
+        return {
+            mtdRevenue: Math.round(summary.month.revenue),
+            mtdProfit: Math.round(summary.month.profit),
+            outstanding: Math.round(summary.receivableTotal),
+            upcomingPayroll: Math.round(sum(awaitingApproval)),
+        };
+    }, [showMoney, invoices, weeklyLogs, jobsById, awaitingApproval]);
 
     return (
         <div className="animate-in fade-in duration-500 text-left">
@@ -419,64 +407,20 @@ export default function DashboardPage() {
                 </div>
             )}
 
-            {/* Financial KPIs — even 2×2 box on phones/tablets, one row on desktop */}
-            {showMoney && <div className="grid grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 mb-4 px-1">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
-                    <Banknote size={11} className="text-text-green shrink-0" />
-                    <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Revenue this month</p>
-                        <p className="text-[12px] font-bold font-mono text-text-green">${financialKpis.mtdRevenue.toLocaleString()}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
-                    <TrendingUp size={11} className="text-text-green shrink-0" />
-                    <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Profit this month</p>
-                        <p className={cn('text-[12px] font-bold font-mono', financialKpis.mtdProfit >= 0 ? 'text-text-green' : 'text-text-red')}>${financialKpis.mtdProfit.toLocaleString()}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
-                    <TrendingUp size={11} className="text-accent-gold shrink-0" />
-                    <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Outstanding</p>
-                        <p className="text-[12px] font-bold font-mono text-accent-gold">${financialKpis.outstanding.toLocaleString()}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
-                    <Zap size={11} className="text-brand-red shrink-0" />
-                    <div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Upcoming payroll</p>
-                        <p className="text-[12px] font-bold font-mono text-text-primary">${financialKpis.upcomingPayroll.toLocaleString()}</p>
-                    </div>
-                </div>
-            </div>}
-
             {/* Quick Actions */}
             <div className="flex flex-wrap items-center gap-2 mb-4">
-                {showDispatch && <Link href="/admin/dispatch">
-                    <Button size="sm" className="gap-1.5">
-                        <Plus size={11} /> New job
-                    </Button>
-                </Link>}
-                {showDispatch && <Link href="/admin/projects?action=new">
-                    <Button size="sm" variant="outline" className="gap-1.5">
-                        <FolderKanban size={11} /> New project
-                    </Button>
-                </Link>}
-                {focus === 'payroll' && <Link href="/admin/payroll/audit">
-                    <Button size="sm" className="gap-1.5">
-                        <Banknote size={11} /> Payroll audit
-                    </Button>
-                </Link>}
-                <Link href="/admin/messaging">
-                    <Button size="sm" variant="outline" className="gap-1.5">
-                        <MessageSquare size={11} /> Send announcement
-                    </Button>
-                </Link>
-            </div>
-
-            {/* Quick status chips */}
-            <div className="flex flex-wrap items-center gap-2 mb-6">
+                {showDispatch && <Button asChild size="sm" className="gap-1.5">
+                    <Link href="/admin/dispatch"><Plus size={11} /> New job</Link>
+                </Button>}
+                {showDispatch && <Button asChild size="sm" variant="outline" className="gap-1.5">
+                    <Link href="/admin/projects?action=new"><FolderKanban size={11} /> New project</Link>
+                </Button>}
+                {focus === 'payroll' && <Button asChild size="sm" className="gap-1.5">
+                    <Link href="/admin/payroll/audit"><Banknote size={11} /> Payroll audit</Link>
+                </Button>}
+                <Button asChild size="sm" variant="outline" className="gap-1.5">
+                    <Link href="/admin/messaging"><MessageSquare size={11} /> Send announcement</Link>
+                </Button>
                 {showDispatch && slaAlerts.length > 0 && (
                     <button
                         onClick={() => slaRef.current?.scrollIntoView({ behavior: 'smooth' })}
@@ -490,7 +434,7 @@ export default function DashboardPage() {
 
             {/* Stat tiles */}
             {focus === 'dispatch' && (
-                <StatGrid className="mb-8 grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+                <StatGrid className="mb-5 grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
                     <StatCard icon={Users} label="Unassigned" value={unassignedJobs.length} sub="Need a technician" tone={unassignedJobs.length ? 'progress' : 'done'}
                         onClick={() => router.push('/admin/dispatch')} />
                     <StatCard icon={AlertCircle} label={`Due in ${ops.dueSoonDays} day${ops.dueSoonDays === 1 ? '' : 's'}`} value={dueSoonUnassigned} sub="Unassigned and coming up" tone={dueSoonUnassigned ? 'problem' : 'done'}
@@ -502,7 +446,7 @@ export default function DashboardPage() {
                 </StatGrid>
             )}
             {focus === 'payroll' && (
-                <StatGrid className="mb-8 grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+                <StatGrid className="mb-5 grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
                     <StatCard icon={Banknote} label="Ready to pay out" value={`$${Math.round(sum(readyToPay)).toLocaleString()}`} sub={`${readyToPay.length} approved week${readyToPay.length === 1 ? '' : 's'} not paid`} tone={readyToPay.length ? 'problem' : 'done'}
                         onClick={() => document.getElementById('ready-to-pay')?.scrollIntoView({ behavior: 'smooth' })} />
                     <StatCard icon={ClipboardList} label="Waiting approval" value={`$${Math.round(sum(awaitingApproval)).toLocaleString()}`} sub={`${awaitingApproval.length} submitted log${awaitingApproval.length === 1 ? '' : 's'}`} tone={awaitingApproval.length ? 'progress' : 'done'}
@@ -514,16 +458,16 @@ export default function DashboardPage() {
                         onClick={() => setIsAttentionOpen(true)} />
                 </StatGrid>
             )}
-            {focus === 'overview' && <StatGrid className="mb-8 grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+            {focus === 'overview' && <StatGrid className="mb-5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
                 <StatCard icon={Wrench} label="Active jobs" value={activeAssignmentsCount} sub="Assigned and in progress" tone="done"
                     onClick={() => router.push('/admin/dispatch?subtab=assignments')} />
                 <StatCard icon={ClipboardList} label="Pending logs" value={pendingLogs.length} sub="Waiting for review" tone={pendingLogs.length ? 'progress' : undefined}
                     onClick={() => router.push('/admin/payroll/audit')} />
                 <StatCard icon={Clock} label="Open requests" value={pendingRequests.total} sub="Waiting for action" tone={pendingRequests.total ? 'progress' : undefined}
                     onClick={() => setIsPendingDialogOpen(true)} />
-                <StatCard icon={Receipt} label="To invoice" value={awaitingInvoice.length} sub="Finished jobs not yet billed" tone={awaitingInvoice.length ? 'progress' : 'done'}
+                <StatCard icon={Receipt} label="To invoice" value={awaitingInvoice.length} sub="Finished, unbilled" tone={awaitingInvoice.length ? 'progress' : 'done'}
                     onClick={() => router.push('/admin/financials')} />
-                <StatCard icon={AlertCircle} label="Needs attention" value={attention.reduce((t, a) => t + a.n, 0)}
+                <StatCard icon={AlertCircle} label="Needs attention" value={attention.reduce((t, a) => t + a.n, 0)} className="col-span-2 md:col-span-1"
                     sub={attention.length === 0 ? 'Nothing urgent' : attention.length === 1 ? attention[0].text : `${attention.length} kinds of issue — tap to see`} tone={attention.length ? 'problem' : 'done'}
                     onClick={() => setIsAttentionOpen(true)} />
             </StatGrid>}
@@ -566,7 +510,7 @@ export default function DashboardPage() {
                     <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-thin">
                         {todayJobs.map(wo => {
                             const techId = wo.assignedTechnicianId || (wo as any).techId;
-                            const tech = technicians.find(t => t.id === techId);
+                            const tech = techId ? techniciansById.get(techId) : undefined;
                             const statusDot = TONE_DOT[statusTone('job', wo.status)];
                             return (
                                 <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="shrink-0">
@@ -846,7 +790,7 @@ export default function DashboardPage() {
                                 { label: 'Jobs completed this week', value: completedThisWeek },
                                 { label: 'Active projects', value: projects.filter(p => p.status === 'active').length },
                                 { label: 'Projects on hold', value: projects.filter(p => p.status === 'on-hold').length },
-                                { label: 'Invoices sent, not paid', value: invoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').length },
+                                { label: 'Invoices sent, not paid', value: invoices.filter(isOpenInvoice).length },
                             ].map(({ label, value }) => (
                                 <div key={label} className="flex items-center justify-between py-2.5 border-b border-border-sub last:border-0">
                                     <span className="text-[13px] text-text-secondary">{label}</span>
@@ -858,7 +802,40 @@ export default function DashboardPage() {
                 </div>
             </div>}
 
-            {/* OPEN REQUESTS DIALOG */}
+            {/* Financial KPIs — even 2×2 box on phones/tablets, one row on desktop */}
+            {financialKpis && <div className="grid grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 mb-4 px-1">
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
+                    <Banknote size={11} className="text-text-green shrink-0" />
+                    <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Revenue this month</p>
+                        <p className="text-[12px] font-bold font-mono text-text-green">${financialKpis.mtdRevenue.toLocaleString()}</p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
+                    <TrendingUp size={11} className="text-text-green shrink-0" />
+                    <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Profit this month</p>
+                        <p className={cn('text-[12px] font-bold font-mono', financialKpis.mtdProfit >= 0 ? 'text-text-green' : 'text-text-red')}>${financialKpis.mtdProfit.toLocaleString()}</p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
+                    <TrendingUp size={11} className="text-accent-gold shrink-0" />
+                    <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Outstanding</p>
+                        <p className="text-[12px] font-bold font-mono text-accent-gold">${financialKpis.outstanding.toLocaleString()}</p>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border-sub bg-bg-secondary min-w-0">
+                    <Zap size={11} className="text-brand-red shrink-0" />
+                    <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Upcoming payroll</p>
+                        <p className="text-[12px] font-bold font-mono text-text-primary">${financialKpis.upcomingPayroll.toLocaleString()}</p>
+                    </div>
+                </div>
+            </div>}
+
+
+            {/* Open requests */}
             <Dialog open={isPendingDialogOpen} onOpenChange={setIsPendingDialogOpen}>
                 <DialogContent className="sm:max-w-[800px] bg-bg-elevated border-border-default p-0 flex flex-col max-h-[90vh] shadow-2xl">
                     <DialogHeader className="p-6 border-b border-border-sub bg-bg-tertiary/30 text-left">

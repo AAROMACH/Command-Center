@@ -186,7 +186,7 @@ export function IntegrationsPanel() {
 }
 
 type SyncPlan = { push: number; newInvoices: number; voids: number; checkPaid: number; newCustomers: number; newVendors?: string[]; skippedEmpty?: string[] };
-type SyncResult = { pushed: number; voided: number; markedPaid: number; vendors?: number; failed: { invoice: string; error: string }[] };
+type SyncResult = { pushed: number; voided: number; markedPaid: number; markedPartial?: number; vendors?: number; failed: { invoice: string; error: string }[] };
 
 /**
  * Sync to QuickBooks: preview what it will do, then run it. Sends sent
@@ -211,7 +211,7 @@ function QboSyncBox() {
       const r: SyncResult = await authed('/api/quickbooks/sync', { method: 'POST' });
       setResult(r); setPlan(null);
       toast({ variant: r.failed.length ? 'destructive' : undefined, title: r.failed.length ? 'Synced with problems' : 'QuickBooks synced',
-        description: `${r.vendors ? `${r.vendors} vendor${r.vendors === 1 ? '' : 's'} added, ` : ''}${r.pushed} invoice${r.pushed === 1 ? '' : 's'} sent, ${r.markedPaid} marked paid${r.voided ? `, ${r.voided} voided` : ''}${r.failed.length ? `, ${r.failed.length} failed` : ''}.` });
+        description: `${r.vendors ? `${r.vendors} vendor${r.vendors === 1 ? '' : 's'} added, ` : ''}${r.pushed} invoice${r.pushed === 1 ? '' : 's'} sent, ${r.markedPaid} marked paid${r.markedPartial ? `, ${r.markedPartial} part paid` : ''}${r.voided ? `, ${r.voided} voided` : ''}${r.failed.length ? `, ${r.failed.length} failed` : ''}.` });
     } catch (e: any) { toast({ variant: 'destructive', title: 'Sync failed', description: e.message }); }
     finally { setBusy(null); }
   };

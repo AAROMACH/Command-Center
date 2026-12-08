@@ -1,7 +1,9 @@
 'use client';
 
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+
 import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
 import { FileText, Pencil, Plus, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/auth-context';
@@ -10,11 +12,12 @@ import { BillJobsDialog } from '@/components/job-invoice';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
 import { invoiceToEditor, saveInvoiceFromEditor } from '@/lib/invoice-actions';
 import { newInvoiceNumber } from '@/lib/doc-number';
-import { db } from '@/lib/firebase';
+import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { numberSortKey } from '@/lib/doc-number';
 import { shortDate } from '@/lib/doc-list-info';
 import { cn } from '@/lib/utils';
@@ -38,6 +41,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   canSend?: boolean;
 }) {
   const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   const { toast } = useToast();
   const [editing, setEditing] = useState<Invoice | 'new' | null>(null);
   const [billOpen, setBillOpen] = useState(false);
@@ -57,22 +61,25 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  useEffect(() => onSnapshot(collection(db, 'invoices'),
-    s => { setInvoices(s.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))); setLoading(false); setError(''); },
-    e => { setLoading(false); setError(e.code === 'permission-denied' ? 'Your account can’t read invoices yet — the office needs to publish the updated database rules.' : e.message); }), []);
+  useEffect(() => {
+    if (!user?.id) return;
+    setInvoices([]); setLoading(true); setError('');
+    return onSalesDocumentSnapshot('invoices', salesOwner,
+      snap => { setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))); setLoading(false); },
+      error => { setLoading(false); setError(error.code === 'permission-denied' ? 'Your account can’t read invoices.' : error.message); });
+  }, [user?.id, salesOwner]);
 
   const rows = useMemo(() => {
-    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return invoices
       .filter(i => i.status !== 'void' && i.status !== 'paid')
-      .filter(i => words.every(w => `${i.invoiceNumber} ${i.clientName}`.toLowerCase().includes(w)))
+      .filter(i => invoiceMatchesSearch(i, search))
       .sort((a, b) => numberSortKey(b.invoiceNumber, b.id) - numberSortKey(a.invoiceNumber, a.id));
   }, [invoices, search]);
 
   const toolbar = canCreate && (
     <div className="flex flex-wrap gap-2">
       <Button size="sm" className="h-9" onClick={() => setEditing('new')}><Plus size={14} className="mr-1.5" /> New invoice</Button>
-      <Button size="sm" variant="outline" className="h-9" onClick={() => setBillOpen(true)}><Receipt size={14} className="mr-1.5" /> Bill completed jobs</Button>
+      <Button size="sm" variant="outline" className="h-9" onClick={() => setBillOpen(true)}><Receipt size={14} className="mr-1.5" /> Batch invoice</Button>
     </div>
   );
   const dialogs = canCreate && (
@@ -91,7 +98,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
   if (!rows.length) return (
     <div className="space-y-3">
       {toolbar}
-      <EmptyState icon={FileText} title="No open invoices" description={canCreate ? 'Create one, or bill completed jobs.' : 'Invoices the office approves show up here to send.'} />
+      <EmptyState icon={FileText} title="No open invoices" description={canCreate ? 'Create a single invoice or a batch invoice.' : 'Invoices the office approves show up here to send.'} />
       {dialogs}
     </div>
   );
@@ -105,23 +112,25 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
         return (
         <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5">
           <div className="min-w-0 flex-1 basis-[200px]">
-            <p className="text-[13px] font-semibold text-text-primary truncate">{i.clientName || 'Client'}</p>
+            <p className="text-[13px] font-semibold text-text-primary truncate">{invoiceTitle(i) || 'Untitled invoice'}</p>
             {/* Issued as well as due: "due the 15th" means nothing without
                 knowing when the clock started. */}
             <p className="text-[12px] text-text-muted truncate">
               <span className="font-mono">{i.invoiceNumber}</span>
+              {i.clientName ? ` · ${i.clientName}` : ''}
               {shortDate(i.issueDate) ? ` · issued ${shortDate(i.issueDate)}` : ''}
               {shortDate(i.dueDate) ? ` · due ${shortDate(i.dueDate)}` : ''}
             </p>
           </div>
           <span className="font-mono text-[13px] font-bold">{money(i.total)}</span>
           <StatusBadge kind="invoice" value={i.status} />
-          {/* Fixed columns, so Edit / Review / Send / Download sit in the same
-              places down the list however long each label happens to be. The
-              four columns are wider than a phone, so they scroll rather than
-              squash — the alignment is the point. */}
+          {/* Fixed columns, so each action sits in the same place down the
+              list however long its label happens to be. The columns are wider
+              than a phone, so they scroll rather than squash — the alignment
+              is the point. Approval-review and Send are never the same
+              invoice, so one of those two is always blank. */}
           <div className="-mx-1 max-w-full overflow-x-auto px-1">
-          <div className="grid w-fit grid-cols-[78px_150px_94px_34px] items-center gap-1.5">
+          <div className="grid w-fit grid-cols-[78px_34px_150px_94px_34px] items-center gap-1.5">
             <div>
               {canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved' && (
                 <Button size="sm" variant="outline" className="h-8 w-full px-2 text-[12px]" onClick={() => setEditing(i)}>
@@ -129,6 +138,8 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
                 </Button>
               )}
             </div>
+            {/* Ask a colleague to look it over — not the approval step. */}
+            <RequestInvoiceReview invoice={i} className="h-8 w-full" />
             <div>{mayAct && <SendInvoiceButton invoice={i} slot="review" salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 w-full px-2 text-[12px]" />}</div>
             <div>{mayAct && <SendInvoiceButton invoice={i} slot="send" salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 w-full px-2 text-[12px]" />}</div>
             <InvoicePdfButton invoice={i} label={null} className="h-8 w-full px-0" />

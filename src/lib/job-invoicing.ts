@@ -153,11 +153,11 @@ export function jobsInvoiceDraft(jobs: WorkOrder[], minutes: Map<string, number>
     // instead of offering a single-select that cannot express a batch.
     relatedIds: jobs.map(j => j.id),
     // Titles and dates for the PDF: the customer cannot read an assignment id.
-    jobRefs: jobs.map(j => ({ id: j.id, title: jobName(j), date: j.scheduleDate || '' })),
+    jobRefs: jobs.map(j => ({ id: j.id, title: jobName(j), date: j.scheduleDate || '', location: j.location || '' })),
     status: 'draft',
     terms: jobs.length === 1
       ? `Service: ${jobName(first)}${first.location ? ` at ${first.location}` : ''}.`
-      : `Service for ${jobs.length} jobs: ${jobs.map(j => j.id.toUpperCase()).join(', ')}.`,
+      : '',
     lines: jobs.map(j => jobLaborLine(j, minutes.get(j.id) || 0, rate)),
   };
 }
@@ -213,6 +213,11 @@ export function formatLoggedTime(minutes: number): string {
 /** The labor line id this job's time belongs to (see jobLaborLine). */
 export const jobLineId = (jobId: string) => `job-${jobId}`.replace(/[^a-z0-9-]/gi, '');
 
+/** Older labor lines encoded the job in the line ID. */
+export function invoiceLineJobId(line: { id?: string; jobId?: string }): string | undefined {
+  return line.jobId || (line.id?.startsWith('job-') ? line.id.slice(4) : undefined);
+}
+
 /**
  * The jobs an invoice still bills, read back from its lines.
  *
@@ -222,10 +227,8 @@ export const jobLineId = (jobId: string) => `job-${jobId}`.replace(/[^a-z0-9-]/g
  * invoice, with nothing in the app explaining why. The lines are what the
  * customer is actually billed for, so they decide.
  */
-export function jobIdsFromLines(lines: { id: string }[]): string[] {
-  const ids = lines
-    .map(l => (l.id || '').startsWith('job-') ? l.id.slice(4) : '')
-    .filter(Boolean);
+export function jobIdsFromLines(lines: { id: string; jobId?: string }[]): string[] {
+  const ids = lines.map(invoiceLineJobId).filter((id): id is string => !!id);
   return [...new Set(ids)];
 }
 

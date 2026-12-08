@@ -8,71 +8,74 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { PAY_KIND_TEXT } from '@/lib/pay-kinds';
 import {
-  recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals,
+  recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals, updateStaffPayEntry,
   type StaffPayEntry, type StaffPayPlan,
 } from '@/lib/staff-pay';
 
-/**
- * Staff pay for the week, on the log payroll is already looking at.
- *
- * The plans and their weekly entries have always existed, but only in the
- * Payroll settings panel — so paying someone's weekly draw meant leaving the
- * log mid-approval, finding the person, and remembering which week. The same
- * records are written from here; this is a second door onto them, not a
- * second copy.
- *
- * Nothing here touches the log's job payout. Staff pay is not job pay, and
- * folding it into a total that feeds payroll maths would change figures that
- * have nothing to do with it.
- */
+export function useStaffPayOnLog(personId: string, weekOf: string) {
+  const [plans, setPlans] = useState<{ personId: string; rows: StaffPayPlan[] }>();
+  const [entries, setEntries] = useState<{ personId: string; rows: StaffPayEntry[] }>();
+
+  useEffect(() => {
+    if (!personId) return;
+    const unsubPlans = onSnapshot(
+      query(collection(db, 'staffPayPlans'), where('personId', '==', personId)),
+      s => setPlans({ personId, rows: s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayPlan)) }),
+      () => setPlans({ personId, rows: [] }));
+    const unsubEntries = onSnapshot(
+      query(collection(db, 'staffPayEntries'), where('personId', '==', personId)),
+      s => setEntries({ personId, rows: s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry)) }),
+      () => setEntries(undefined));
+    return () => { unsubPlans(); unsubEntries(); };
+  }, [personId]);
+
+  return useMemo(() => {
+    const due = plans?.personId === personId && entries?.personId === personId
+      ? staffPayDueForWeek(plans.rows, entries.rows, personId, weekOf)
+      : [];
+    return { due, totals: staffPayWeekTotals(due) };
+  }, [plans, entries, personId, weekOf]);
+}
+
 export function StaffPayOnLog({
-  personId, personName, weekOf, by, canEdit, className,
+  staffPay, personName, weekOf, by, canEdit, className,
 }: {
-  personId: string;
+  staffPay: ReturnType<typeof useStaffPayOnLog>;
   personName: string;
-  /** 'MM-dd-yyyy', the log's own week. */
   weekOf: string;
   by: string;
   canEdit: boolean;
   className?: string;
 }) {
   const { toast } = useToast();
-  const [plans, setPlans] = useState<StaffPayPlan[]>([]);
-  const [entries, setEntries] = useState<StaffPayEntry[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [partial, setPartial] = useState<Record<string, string>>({});
+  const { due, totals } = staffPay;
 
-  useEffect(() => {
-    if (!personId) return;
-    const unsubPlans = onSnapshot(
-      query(collection(db, 'staffPayPlans'), where('personId', '==', personId)),
-      s => setPlans(s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayPlan))),
-      () => setPlans([]));
-    const unsubEntries = onSnapshot(
-      query(collection(db, 'staffPayEntries'), where('personId', '==', personId)),
-      s => setEntries(s.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry))),
-      () => setEntries([]));
-    return () => { unsubPlans(); unsubEntries(); };
-  }, [personId]);
-
-  const due = useMemo(
-    () => staffPayDueForWeek(plans, entries, personId, weekOf),
-    [plans, entries, personId, weekOf]);
-  const totals = useMemo(() => staffPayWeekTotals(due), [due]);
-
-  if (due.length === 0) return null;
+  const openPlans = due.filter(({ remainingBalance }) => remainingBalance !== 0);
+  if (openPlans.length === 0) return null;
 
   const record = async (
-    plan: StaffPayPlan, scheduled: number, status: 'paid' | 'skipped', paid: number,
+    plan: StaffPayPlan, scheduled: number, status: 'paid' | 'skipped', paid: number, entry: StaffPayEntry | null,
   ) => {
+    if (busyId) return;
     setBusyId(plan.id);
     try {
-      await recordStaffPayWeek(plan, weekOf, scheduled, status, paid, by);
+      if (entry) {
+        await updateStaffPayEntry(plan, entry, { paid: status === 'skipped' ? 0 : paid, note: entry.note }, by);
+      } else {
+        await recordStaffPayWeek(plan, weekOf, scheduled, status, paid, by);
+      }
+      setEditingId(null);
       toast({
-        title: status === 'skipped' ? 'Marked skipped' : 'Recorded as paid',
+        title: status === 'skipped' ? 'Marked skipped' : plan.direction === 'they_owe' ? 'Payment received' : 'Recorded as paid',
         description: status === 'skipped'
-          ? `${plan.label} — the week goes to the plan's bank, still owed.`
+          ? scheduled > 0
+            ? `${plan.label} — the week goes to the plan's bank, still owed.`
+            : `${plan.label} — the balance stays open.`
           : `${plan.label} — $${paid.toFixed(2)}.`,
       });
     } catch (e) {
@@ -83,39 +86,61 @@ export function StaffPayOnLog({
   };
 
   return (
-    <div className={cn('rounded-xl border border-brand-blue/40 bg-brand-blue/5 px-3 py-2 space-y-2 text-left', className)}>
+    <div className={cn('space-y-2 rounded-xl border border-brand-purple/40 bg-brand-purple/5 p-3 text-left', className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-brand-blue">
-          <Banknote size={12} /> Staff pay this week
+        <p className={cn('flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider', PAY_KIND_TEXT.staff)}>
+          <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
-          ${totals.paid.toFixed(2)} of ${totals.scheduled.toFixed(2)}
+          ${totals.paid.toFixed(2)} paid
           {totals.openCount > 0 && <span className="ml-1.5 font-semibold text-accent-gold">{totals.openCount} not recorded</span>}
         </p>
       </div>
 
-      {due.map(({ plan, scheduled, entry }) => {
+      {openPlans.map(({ plan, scheduled, entry, remainingBalance, paidFromBank }) => {
         const busy = busyId === plan.id;
+        const editing = editingId === plan.id;
         const key = plan.id;
+        const isBalance = plan.kind === 'balance';
+        const remaining = remainingBalance ?? 0;
+        const receivesPayment = isBalance && plan.direction === 'they_owe';
+        const recorded = entry?.status === 'paid' ? entry.paid : 0;
+        const paidThisWeek = recorded + paidFromBank;
+        const maxPayment = (remainingBalance ?? 0) + recorded;
+        const typed = partial[key]?.trim();
+        const defaultAmount = isBalance ? 0 : scheduled || Math.min(remaining, plan.weeklyAmount);
+        const amount = typed ? Number(typed) : defaultAmount;
+        const canRecord = canEdit && (!isBalance || !!entry || maxPayment > 0);
         return (
-          <div key={key} className="flex flex-wrap items-center justify-between gap-2 border-t border-border-sub pt-1.5 first:border-0 first:pt-0">
+          <div key={key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-purple/40 bg-brand-purple/10 px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[12px] font-semibold text-text-primary">{plan.label}</p>
               <p className="text-[11px] text-text-muted">
-                {entry
+                {isBalance ? (
+                  <>
+                    {paidThisWeek > 0 && <>{receivesPayment ? 'Received' : 'Paid'} ${paidThisWeek.toFixed(2)} this week · </>}
+                    {entry?.status === 'skipped' && 'Skipped · '}
+                    ${remaining.toFixed(2)} remaining
+                  </>
+                ) : entry
                   ? entry.status === 'skipped'
-                    ? `Skipped — $${scheduled.toFixed(2)} still owed, in the plan's bank`
+                    ? scheduled > 0 ? `Skipped — ${scheduled.toFixed(2)} still owed, in the plan's bank` : 'Skipped'
                     : `Paid $${(entry.paid || 0).toFixed(2)}${entry.paid < scheduled ? ` of $${scheduled.toFixed(2)} — the rest is banked` : ''}`
-                  : `$${scheduled.toFixed(2)} due`}
+                  : scheduled > 0 ? `${scheduled.toFixed(2)} due` : 'Banked amount available'}
+                {!isBalance && remainingBalance !== null && ` · ${remaining.toFixed(2)} remaining`}
                 {entry?.by ? ` · ${entry.by}` : ''}
               </p>
             </div>
 
-            {!canEdit ? null : entry ? (
-              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={busy}
-                onClick={() => record(plan, scheduled, 'paid', scheduled)}
-                title="Record it again at the full scheduled amount">
-                {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Undo2 size={12} className="mr-1" />}
+            {!canRecord ? null : entry && !editing ? (
+              <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                onClick={() => {
+                  const initial = entry.status === 'paid' ? entry.paid.toFixed(2) : isBalance ? '' : defaultAmount.toFixed(2);
+                  setPartial(p => ({ ...p, [key]: initial }));
+                  setEditingId(key);
+                }}
+                title="Edit this week's Staff bank decision">
+                <Undo2 size={12} className="mr-1" />
                 Redo
               </Button>
             ) : (
@@ -125,25 +150,27 @@ export function StaffPayOnLog({
                 <Input
                   value={partial[key] ?? ''}
                   onChange={e => setPartial(p => ({ ...p, [key]: e.target.value }))}
-                  placeholder={scheduled.toFixed(2)}
+                  placeholder={defaultAmount.toFixed(2)}
                   inputMode="decimal"
                   className="h-7 w-20 text-[11px]"
-                  aria-label={`Amount paid for ${plan.label}`}
+                  aria-label={`Amount ${receivesPayment ? 'received' : 'paid'} for ${plan.label}`}
+                  disabled={!!busyId}
                 />
-                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90" disabled={busy}
-                  onClick={() => {
-                    const typed = parseFloat(partial[key] ?? '');
-                    const paid = Number.isFinite(typed) ? Math.max(0, typed) : scheduled;
-                    record(plan, scheduled, paid > 0 ? 'paid' : 'skipped', paid);
-                  }}>
+                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90"
+                  disabled={!!busyId || !Number.isFinite(amount) || amount <= 0 || (isBalance && amount > maxPayment + 0.004)}
+                  onClick={() => record(plan, scheduled, 'paid', amount, entry)}>
                   {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Check size={12} className="mr-1" />}
-                  Paid
+                  {receivesPayment ? 'Received' : 'Paid'}
                 </Button>
-                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={busy}
-                  onClick={() => record(plan, scheduled, 'skipped', 0)}
-                  title="Not paid this week — it stays owed in the plan's bank">
+                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                  onClick={() => record(plan, scheduled, 'skipped', 0, entry)}
+                  title={isBalance ? 'No payment toward this balance this week' : "Not paid this week — it stays owed in the plan's bank"}>
                   Skip
                 </Button>
+                {editing && (
+                  <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!!busyId}
+                    onClick={() => setEditingId(null)}>Cancel</Button>
+                )}
               </div>
             )}
           </div>

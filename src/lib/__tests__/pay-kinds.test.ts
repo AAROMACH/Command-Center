@@ -16,8 +16,10 @@ test('each kind is a different colour, or the coding says nothing', () => {
   assert.equal(new Set(colours).size, colours.length);
 });
 
-test('job pay stays green — it is what people already read as the pay', () => {
+test('audit amounts use the payroll category colours', () => {
   assert.equal(PAY_KIND_TEXT.job, 'text-text-green');
+  assert.equal(PAY_KIND_TEXT.reimbursement, 'text-accent-gold');
+  assert.equal(PAY_KIND_TEXT.adjustment, 'text-brand-blue');
 });
 
 test('a legend lists only what is actually there', () => {

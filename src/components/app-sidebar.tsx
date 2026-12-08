@@ -51,6 +51,7 @@ import {
   FileSearch,
   ClipboardCheck,
   CheckCircle2,
+  MapPinned,
 } from "lucide-react";
 import { isAssignedTo } from '@/lib/jobs';
 
@@ -121,6 +122,7 @@ const salesNavGroups: NavGroup[] = [
       { href: "/sales/my-day",   label: "My Day",   icon: CalendarDays, permission: "admin.crm.view" },
       { href: "/sales/pipeline",           label: "Pipeline", icon: Target,       permission: "admin.crm.view" },
       { href: "/sales/accounts",           label: "Accounts", icon: Users,        permission: "admin.crm.view" },
+      { href: "/sales/client-finder",      label: "Client Finder", icon: MapPinned, permission: "admin.crm.view" },
       { href: "/sales/quotes",             label: "Quotes",   icon: FileSearch,   permission: "admin.crm.view" },
     ],
   },

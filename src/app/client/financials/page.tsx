@@ -34,8 +34,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { money } from '@/lib/financial-summary';
+import { invoicePaid, outstandingTotal } from '@/lib/invoice-balance';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
+import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { FiltersPopover, FilterSection, CheckboxFilter } from '@/components/list-toolbar';
 import { StatCard } from '@/components/stat-card';
 import { StatusBadge } from '@/components/status-badge';
@@ -69,14 +71,10 @@ export default function ClientFinancialsPage() {
     }, [myInvoices]);
 
     const filteredInvoices = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
         return myInvoices
             .filter(inv =>
                 (!statusFilter.length || statusFilter.includes((inv.status || '').toLowerCase())) &&
-                (!q ||
-                    (inv.invoiceNumber || '').toLowerCase().includes(q) ||
-                    (inv.projectId || '').toLowerCase().includes(q) ||
-                    (inv.workOrderId || '').toLowerCase().includes(q))
+                invoiceMatchesSearch(inv, searchQuery)
             )
             .sort((a, b) => jobDateTimeValue(b.issueDate) - jobDateTimeValue(a.issueDate));
     }, [myInvoices, searchQuery, statusFilter]);
@@ -86,27 +84,31 @@ export default function ClientFinancialsPage() {
 
     // Totals cover every invoice on the account, not just the filtered rows.
     const metrics = useMemo(() => {
-        const outstanding = myInvoices.filter(inv => inv.status === 'sent' || inv.status === 'overdue').reduce((acc, inv) => acc + money(inv.total), 0);
-        const paid = myInvoices.filter(inv => inv.status === 'paid').reduce((acc, inv) => acc + money(inv.total), 0);
+        // Owed and received, at what's actually been collected: a part-paid
+        // invoice owes its balance and has paid the rest (lib/invoice-balance).
+        const outstanding = outstandingTotal(myInvoices);
+        const paid = myInvoices.reduce((acc, inv) => acc + invoicePaid(inv), 0);
         
         return { outstanding, paid };
     }, [myInvoices]);
 
     const getInvoiceSource = (invoice: Invoice) => {
         if (invoice.projectId) return { label: 'Project', id: invoice.projectId, icon: Briefcase };
+        if (invoice.batch || (invoice.workOrderIds?.length || 0) > 1) return { label: 'Batch', id: '', icon: Wrench };
         if (invoice.workOrderId) return { label: 'Job', id: invoice.workOrderId, icon: Wrench };
         return { label: 'General', id: '', icon: FileText };
     };
 
     const handleExportInvoices = () => {
         const rows = [
-            ['Invoice #', 'Date', 'Source', 'Source ID', 'Status', 'Total']
+            ['Invoice #', 'Title', 'Date', 'Source', 'Source ID', 'Status', 'Total']
         ];
         
         filteredInvoices.forEach(inv => {
             const source = getInvoiceSource(inv);
             rows.push([
                 invLabel(inv.invoiceNumber),
+                invoiceTitle(inv),
                 inv.issueDate || '',
                 source.label,
                 inv.projectId || inv.workOrderId || '',
@@ -158,7 +160,7 @@ export default function ClientFinancialsPage() {
                         <CardDescription>Every invoice for your projects and jobs.</CardDescription>
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder="Search invoice #, project or job" className="sm:w-[260px]" />
+                        <SearchField value={searchQuery} onChange={setSearchQuery} placeholder="Search invoice title, #, project or job" className="sm:w-[280px]" />
                         <div className="flex gap-2">
                             <FiltersPopover activeCount={statusFilter.length} onReset={() => setStatusFilter([])}>
                                 <FilterSection title="Status">
@@ -194,7 +196,8 @@ export default function ClientFinancialsPage() {
                                             <p className="font-mono text-xs font-semibold text-text-primary">{invLabel(invoice.invoiceNumber)}</p>
                                         </TableCell>
                                         <TableCell className="text-left">
-                                            <div className="flex items-center gap-2">
+                                            <p className="mb-1 whitespace-normal text-[13px] font-semibold text-text-primary">{invoiceTitle(invoice) || 'Untitled invoice'}</p>
+                                            <div className="flex flex-wrap items-center gap-2">
                                                 <Badge variant="outline" className="text-[11px] bg-bg-primary border-border-sub flex items-center gap-1.5">
                                                     <SourceIcon size={12}/>
                                                     {source.label}

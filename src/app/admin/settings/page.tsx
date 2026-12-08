@@ -245,7 +245,7 @@ export default function AdminSettingsPage() {
                                 <CardContent className="p-0 divide-y divide-border-sub">
                                     {[
                                         { href: '/admin/payroll/audit', icon: Wallet, title: 'Hourly wages', sub: 'Payroll audit → Wages: each person’s default hourly rate.' },
-                                        { href: '/admin/payroll/audit', icon: Receipt, title: 'Staff pay plans', sub: 'Payroll audit → Staff pay: weekly bonuses and installments.' },
+                                        { href: '/admin/payroll/audit', icon: Receipt, title: 'Staff bank', sub: 'Manage recurring staff payments, installments and balances in Payroll Audit.' },
                                         { href: '/admin/assets', icon: Tag, title: 'Pricing and payment terms', sub: 'Assets → Pricing: labor rates, markups and invoice terms.' },
                                     ].map(l => (
                                         <Link key={l.title} href={l.href} className="flex items-center gap-3 p-4 hover:bg-bg-tertiary/40 transition-colors">

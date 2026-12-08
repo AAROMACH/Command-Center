@@ -4,7 +4,8 @@ import { publicOrigin } from '@/lib/server/public-origin';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { adminApp } from '@/lib/firebase-admin';
-import { isAdmin, isSales } from '@/lib/permissions';
+import { isAdmin, isSales, type RoleLike } from '@/lib/permissions';
+import { withinSalesDocumentScope } from '@/lib/sales-document-access';
 import { sendEmail } from '@/lib/server/notify-delivery';
 import { cleanRecipients } from '@/lib/recipients';
 import { recipientFor } from '@/lib/server/client-recipients';
@@ -26,16 +27,21 @@ const COOLDOWN_MIN = 10;
  */
 export async function GET(req: NextRequest) {
   const fs = getFirestore(adminApp);
+  let uid: string;
+  let user: RoleLike;
   try {
-    const uid = (await getAuth(adminApp).verifyIdToken((req.headers.get('authorization') || '').replace(/^Bearer /, ''))).uid;
+    uid = (await getAuth(adminApp).verifyIdToken((req.headers.get('authorization') || '').replace(/^Bearer /, ''))).uid;
     const u = (await fs.doc(`users/${uid}`).get()).data();
     if (!u || !(isAdmin(u as never) || isSales(u as never))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    user = u as RoleLike;
   } catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
 
   const quoteId = req.nextUrl.searchParams.get('quoteId') || '';
+  if (quoteId.includes('/')) return NextResponse.json({ error: 'Bad request' }, { status: 400 });
   const snap = quoteId ? await fs.doc(`quotes/${quoteId}`).get() : null;
   if (!snap?.exists) return NextResponse.json({ error: 'Quote not found' }, { status: 404 });
   const q = snap.data() || {};
+  if (!withinSalesDocumentScope(user, uid, q.createdBy)) return NextResponse.json({ error: 'Quote not found' }, { status: 404 });
 
   const onQuote = String(q.customerEmail || '').trim();
   if (!q.clientId) return NextResponse.json({ to: onQuote, why: onQuote ? 'On the quote' : 'No address on file', options: [] });
@@ -50,10 +56,13 @@ export async function POST(req: NextRequest) {
   let name = 'Aaromach';
   let senderEmail = '';
   let approver = false;
+  let uid: string;
+  let user: RoleLike;
   try {
-    const uid = (await getAuth(adminApp).verifyIdToken((req.headers.get('authorization') || '').replace(/^Bearer /, ''))).uid;
+    uid = (await getAuth(adminApp).verifyIdToken((req.headers.get('authorization') || '').replace(/^Bearer /, ''))).uid;
     const u = (await fs.doc(`users/${uid}`).get()).data();
     if (!u || !(isAdmin(u as never) || isSales(u as never))) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    user = u as RoleLike;
     name = (u.name as string) || name;
     senderEmail = String(u.email || '');
     approver = canApproveQuotes(u as never);
@@ -67,6 +76,7 @@ export async function POST(req: NextRequest) {
   const snap = await ref.get();
   if (!snap.exists) return NextResponse.json({ error: 'Quote not found' }, { status: 404 });
   const q = snap.data() || {};
+  if (!withinSalesDocumentScope(user, uid, q.createdBy)) return NextResponse.json({ error: 'Quote not found' }, { status: 404 });
   // Quotes made by anyone other than an admin or payroll need approval before they go out.
   if (!approver && q.internalApproval?.status !== 'approved') {
     return NextResponse.json({ error: 'This quote needs approval from an admin or payroll before it can be sent.' }, { status: 403 });

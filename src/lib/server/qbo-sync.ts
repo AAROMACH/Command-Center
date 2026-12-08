@@ -5,6 +5,7 @@ import { getConnection, qboGet, qboPost, qboQuery } from './quickbooks';
 import { PAYMENT_TERMS, paymentTermsText } from '@/lib/quote-deposit';
 import { resolveRecipient } from '@/lib/client-contacts';
 import { loadClient } from './client-recipients';
+import { statusForBalance } from '@/lib/invoice-balance';
 import type { QboLink } from '@/lib/types';
 
 /**
@@ -15,8 +16,9 @@ import type { QboLink } from '@/lib/types';
  *    discount is a discount line; any sales tax the app charged is its own
  *    "Sales tax (app)" line so totals match exactly. Online card and bank
  *    payment are allowed on each invoice — that's the "Pay now" link.
- *  QuickBooks → App: when a synced invoice's balance hits $0 (the customer
- *    paid it through QuickBooks Payments), the app marks it Paid.
+ *  QuickBooks → App: a synced invoice's balance decides its status — $0 marks
+ *    it Paid, anything below the total marks it Partial and keeps the
+ *    remainder in A/R. `amountPaid` is written from the same balance.
  *  Voided in the app → voided in QuickBooks.
  *
  * Links are stored on the records (invoice.qbo, users.accounting.qboCustomer,
@@ -32,7 +34,7 @@ const now = () => new Date().toISOString();
 type Inv = Record<string, any> & { id: string };
 export type InvoiceQbo = { id: string; syncToken: string; link?: string | null; syncedAt: string; balance?: number; error?: string | null };
 
-const SYNCABLE = ['sent', 'overdue', 'paid'];
+const SYNCABLE = ['sent', 'partial', 'overdue', 'paid'];
 
 // ── Items ────────────────────────────────────────────────────────────────
 
@@ -300,7 +302,10 @@ const syncedAtOf = (inv: Inv) => Date.parse(inv.qbo?.syncedAt || '') || 0;
 const changedAtOf = (inv: Inv) => Math.max(Date.parse(inv.updatedAt || '') || 0, Date.parse(inv.sentAt || '') || 0);
 const needsPush = (inv: Inv) => SYNCABLE.includes(inv.status) && hasPricedLine(inv) && (!inv.qbo?.id || !!inv.qbo?.error || changedAtOf(inv) > syncedAtOf(inv));
 const needsVoid = (inv: Inv) => inv.status === 'void' && !!inv.qbo?.id && !inv.qbo?.voided;
-const awaitingPayment = (inv: Inv) => !!inv.qbo?.id && (inv.status === 'sent' || inv.status === 'overdue');
+// 'partial' belongs here: a part-paid invoice is still waiting for the rest.
+// Leaving it out would freeze it half-paid, because nothing would ever check
+// its balance again.
+const awaitingPayment = (inv: Inv) => !!inv.qbo?.id && (inv.status === 'sent' || inv.status === 'partial' || inv.status === 'overdue');
 
 export type SyncPlan = { push: number; newInvoices: number; voids: number; checkPaid: number; newCustomers: number; newVendors: string[]; skippedEmpty: string[] };
 
@@ -322,11 +327,11 @@ export async function previewSync(): Promise<SyncPlan> {
   return { skippedEmpty, push: push.length, newInvoices: push.filter(i => !i.qbo?.id).length, voids: invs.filter(needsVoid).length, checkPaid: invs.filter(awaitingPayment).length, newCustomers, newVendors };
 }
 
-export type SyncResult = { pushed: number; voided: number; markedPaid: number; vendors: number; failed: { invoice: string; error: string }[] };
+export type SyncResult = { pushed: number; voided: number; markedPaid: number; markedPartial: number; vendors: number; failed: { invoice: string; error: string }[] };
 
 export async function runSync(by: string): Promise<SyncResult> {
   const invs = await allInvoices();
-  const res: SyncResult = { pushed: 0, voided: 0, markedPaid: 0, vendors: 0, failed: [] };
+  const res: SyncResult = { pushed: 0, voided: 0, markedPaid: 0, markedPartial: 0, vendors: 0, failed: [] };
 
   for (const u of await contractorsToLink()) {
     try { await ensureVendor(u); res.vendors++; }
@@ -352,7 +357,10 @@ export async function runSync(by: string): Promise<SyncResult> {
     } catch (e) { res.failed.push({ invoice: label(inv), error: String((e as Error).message).slice(0, 300) }); }
   }
 
-  // Paid in QuickBooks → Paid in the app. Re-read after the pushes above.
+  // Paid (or part paid) in QuickBooks → the same in the app. Re-read after the
+  // pushes above. QuickBooks is the payment record, so its balance decides the
+  // status; the app's amountPaid is written from it so a balance can be shown
+  // without re-reading QuickBooks (lib/invoice-balance).
   const fresh = (await allInvoices()).filter(awaitingPayment);
   for (let i = 0; i < fresh.length; i += 30) {
     const batch = fresh.slice(i, i + 30);
@@ -361,11 +369,33 @@ export async function runSync(by: string): Promise<SyncResult> {
       for (const row of (q.QueryResponse?.Invoice || []) as { Id: string; Balance: number; TotalAmt: number }[]) {
         const inv = batch.find(b => b.qbo.id === row.Id);
         if (!inv) continue;
-        if (Number(row.TotalAmt) > 0 && Number(row.Balance) === 0) {
-          await fs().doc(`invoices/${inv.id}`).update({ status: 'paid', paidAt: now(), paidVia: 'quickbooks', 'qbo.balance': 0, 'qbo.syncedAt': now() });
+        const balance = roundCents(Number(row.Balance) || 0);
+        const total = roundCents(Number(row.TotalAmt) || 0);
+        const next = statusForBalance(inv.status, balance, total);
+        const paidSoFar = total > 0 ? roundCents(Math.min(Math.max(total - balance, 0), total)) : 0;
+        const known = inv.qbo.balance;
+        const balanceMoved = known == null || roundCents(Number(known)) !== balance;
+
+        if (next === 'paid') {
+          await fs().doc(`invoices/${inv.id}`).update({
+            status: 'paid', paidAt: now(), paidVia: 'quickbooks', amountPaid: total,
+            'qbo.balance': 0, 'qbo.syncedAt': now(),
+          });
           res.markedPaid++;
-        } else if (Number(row.Balance) !== inv.qbo.balance) {
-          await fs().doc(`invoices/${inv.id}`).update({ 'qbo.balance': Number(row.Balance) });
+        } else if (next === 'partial') {
+          // Part paid: keep it in A/R for the remainder, and don't stamp
+          // paidAt — nothing is settled yet.
+          await fs().doc(`invoices/${inv.id}`).update({
+            status: 'partial', paidVia: 'quickbooks', amountPaid: paidSoFar,
+            'qbo.balance': balance, 'qbo.syncedAt': now(),
+          });
+          res.markedPartial++;
+        } else if (balanceMoved) {
+          // Already the right status (e.g. a second part payment on an invoice
+          // that's already 'partial') — record the new balance.
+          await fs().doc(`invoices/${inv.id}`).update({
+            amountPaid: paidSoFar, 'qbo.balance': balance, 'qbo.syncedAt': now(),
+          });
         }
       }
     } catch (e) { res.failed.push({ invoice: 'payment check', error: String((e as Error).message).slice(0, 300) }); }

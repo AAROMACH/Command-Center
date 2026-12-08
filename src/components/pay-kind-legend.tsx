@@ -1,10 +1,27 @@
 'use client';
 
+import type { WeeklyLogPay } from '@/lib/payroll';
 import { cn } from '@/lib/utils';
 import {
   PAY_KIND_DOT, PAY_KIND_HINT, PAY_KIND_LABEL, PAY_KIND_TEXT,
   presentKinds, type PayBreakdown, type PayKind,
 } from '@/lib/pay-kinds';
+
+export function WeeklyPayBreakdown({
+  pay, stacked = false, staffPaid = 0, className,
+}: { pay: WeeklyLogPay; stacked?: boolean; staffPaid?: number; className?: string }) {
+  return (
+    <span className={cn('flex text-[10px] font-mono tabular-nums leading-tight', stacked ? 'flex-col' : 'flex-wrap gap-x-2', className)}
+      title="Work pay, reimbursements (net of the Field Nation fee), and adjustments">
+      <span className={PAY_KIND_TEXT.job}>Work ${pay.jobPay.toFixed(2)}</span>
+      <span className={PAY_KIND_TEXT.reimbursement}>Reimb. ${pay.reimbursementPay.toFixed(2)}</span>
+      {pay.adjustmentPay !== 0 && (
+        <span className={PAY_KIND_TEXT.adjustment}>Adj. {pay.adjustmentPay > 0 ? '+' : '−'}${Math.abs(pay.adjustmentPay).toFixed(2)}</span>
+      )}
+      {staffPaid !== 0 && <span className={PAY_KIND_TEXT.staff}>Staff bank paid ${staffPaid.toFixed(2)}</span>}
+    </span>
+  );
+}
 
 /**
  * What the colours on this page mean.

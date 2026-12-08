@@ -586,19 +586,22 @@ service cloud.firestore {
       // `resource.data.publicToken != null` ended up granting anonymous
       // read of every sent quote in the collection. Closed.
       // Project Managers read quotes to approve them (Tech Portal → Approvals).
-      allow read: if isAdmin() || isSales() || isProjectManager()
-          || (isSignedIn() && isClient() && resource.data.clientId == request.auth.uid);
+      allow read: if officeDocumentAccess()
+          || salesOwnsDocument(resource.data)
+          || (!isSales() && (isProjectManager()
+              || (isSignedIn() && isClient() && resource.data.clientId == request.auth.uid)));
       // Sales quotes (role grants create/edit/send_quote). The client's
       // approval only happens server-side through /api/public-quote.
       // Internal approval (lib/approvals): only a quote approver approves or
       // sends back, and a draft can't go out until it's approved.
-      allow create: if (isAdmin() || isSales())
+      allow create: if (officeDocumentAccess() || salesOwnsDocument(request.resource.data))
           && (canApproveQuotes() || (request.resource.data.status == 'draft'
               && apprStatus(request.resource.data, 'internalApproval') != 'approved'));
-      allow update: if (isAdmin() || (isSales() && request.resource.data.status != 'approved'))
+      allow update: if (officeDocumentAccess() || (salesOwnsDocument(resource.data)
+              && salesOwnsDocument(request.resource.data) && request.resource.data.status != 'approved'))
           && approvalStepOk(resource.data, request.resource.data, 'internalApproval', canApproveQuotes(), ['archived']);
       // A Project Manager only signs off: approve or send back, nothing else.
-      allow update: if isProjectManager()
+      allow update: if isProjectManager() && !isSales()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['internalApproval', 'updatedAt'])
           && approvalStepOk(resource.data, request.resource.data, 'internalApproval', true, []);
       allow delete: if isSuperAdmin();
@@ -609,14 +612,23 @@ service cloud.firestore {
       return isSales() && userData().get('permissionOverrides', {}).get(p, false) == true;
     }
 
+    function officeDocumentAccess() {
+      return isSuperAdmin() || (isAdmin() && !isSales());
+    }
+
+    function salesOwnsDocument(d) {
+      return isSignedIn() && isSales() && d.get('createdBy', '') == request.auth.uid;
+    }
+
     match /invoices/{id} {
       // Sales people switched on for "Send invoices" (admin.crm.send_invoice)
       // or "Create invoices" (admin.crm.create_invoice) read invoices; the
       // sending itself goes through /api/invoices/send.
       allow read: if isSignedIn() && (
-          isAdmin()
-          || salesHas('admin.crm.send_invoice') || salesHas('admin.crm.create_invoice')
-          || (isClient() && (
+          officeDocumentAccess()
+          || (salesOwnsDocument(resource.data)
+              && (salesHas('admin.crm.send_invoice') || salesHas('admin.crm.create_invoice')))
+          || (!isSales() && isClient() && (
               resource.data.clientId == request.auth.uid
               || resource.data.clientName == userData().clientCompany
           ))
@@ -624,10 +636,10 @@ service cloud.firestore {
       // Internal approval (lib/approvals): only Super / Payroll Admins approve
       // or send back, and a draft can't be marked sent or paid until approved.
       // (Emailing goes through /api/invoices/send, which checks the same.)
-      allow create: if isAdmin()
+      allow create: if officeDocumentAccess()
           && (canApproveInvoices() || (request.resource.data.status == 'draft'
               && apprStatus(request.resource.data, 'approval') != 'approved'));
-      allow update: if isAdmin()
+      allow update: if officeDocumentAccess()
           && approvalStepOk(resource.data, request.resource.data, 'approval', canApproveInvoices(), ['void']);
       // "Create invoices" Sales: drafts of their own — create, edit and submit
       // for approval while still draft; never approve, send or mark paid.
@@ -642,6 +654,13 @@ service cloud.firestore {
           && apprStatus(resource.data, 'approval') != 'approved'
           && approvalStepOk(resource.data, request.resource.data, 'approval', false, []);
       allow delete: if isSuperAdmin();
+    }
+
+    match /invoiceReviews/{id} {
+      allow read: if isSignedIn() && (isAdmin() || isSales())
+          && (resource.data.recipientId == request.auth.uid || resource.data.senderId == request.auth.uid);
+      // The review endpoint verifies ownership and writes the request and DM together.
+      allow write: if false;
     }
 
     // Staff pay plans and their week-by-week record (lib/staff-pay): payroll
@@ -796,27 +815,24 @@ service cloud.firestore {
     }
 
     function canReadMessage() {
-      return isAdmin()
-          || isTech()
-          || resource.data.senderId == request.auth.uid
+      return resource.data.senderId == request.auth.uid
           || resource.data.get('receiverId', null) == request.auth.uid
+          || ((isAdmin() || isTech()) && (resource.data.get('projectId', null) != null
+              || resource.data.get('invoiceReviewId', null) == null))
           || (isClient() && resource.data.get('projectId', null) != null
               && isMyCompanyProject(resource.data.projectId));
     }
 
     match /messages/{id} {
-      // Staff (admin/tech) see the whole collection — matches the existing
-      // company-wide-visibility model already used for `projects` (any tech
-      // can read any project). Clients are scoped: their own sent/received
-      // messages, plus group threads on projects that belong to their own
-      // company — never another client's DMs or another company's project
-      // chat.
+      // Staff have company-wide access to ordinary messages. Invoice review
+      // DMs are private to the sender and the requested reviewer.
       allow read: if isSignedIn() && canReadMessage();
       // Sender must own the message, and (unless admin) must be permitted to
       // message that recipient per their messagingAllowedRoles + blocklist.
       // Project/group messages (no direct receiverId) skip the recipient check.
       allow create: if isSignedIn()
           && request.resource.data.senderId == request.auth.uid
+          && !request.resource.data.keys().hasAny(['invoiceReviewId'])
           && (
               isAdmin()
               || !request.resource.data.keys().hasAny(['receiverId'])
@@ -826,7 +842,8 @@ service cloud.firestore {
       // Anyone who can see a message may add THEMSELVES to readBy (read
       // receipts) and change nothing else. Admin-only before, so unread
       // counts never cleared for techs and clients.
-      allow update: if isAdmin()
+      allow update: if (isAdmin() && resource.data.get('invoiceReviewId', null) == null
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['invoiceReviewId']))
           || (isSignedIn() && canReadMessage()
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'read'])
               && request.resource.data.get('read', true) == true
@@ -835,7 +852,7 @@ service cloud.firestore {
                   .difference(resource.data.get('readBy', []).toSet()).hasOnly([request.auth.uid])
               && resource.data.get('readBy', []).toSet()
                   .difference(request.resource.data.readBy.toSet()).size() == 0);
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && (resource.data.get('invoiceReviewId', null) == null || canReadMessage());
     }
 
     // Service plans — clients see them to choose one; billing admins
@@ -955,8 +972,11 @@ service cloud.firestore {
     }
     // Pre-sale site surveys — techs read them once the job hands off.
     match /siteSurveys/{id} {
-      allow read: if isAdmin() || isSales() || isTech();
-      allow write: if isAdmin() || isSales();
+      allow read: if officeDocumentAccess() || salesOwnsDocument(resource.data) || (isTech() && !isSales());
+      allow create: if officeDocumentAccess() || salesOwnsDocument(request.resource.data);
+      allow update: if officeDocumentAccess()
+          || (salesOwnsDocument(resource.data) && salesOwnsDocument(request.resource.data));
+      allow delete: if officeDocumentAccess() || salesOwnsDocument(resource.data);
     }
 
     // Site walks (lib/estimating): a tech walks a site and submits it; the
@@ -965,21 +985,24 @@ service cloud.firestore {
     // to Draft or Submitted — never approve. No prices are stored on a walk
     // until the office reviews it.
     function walkIsMine(d) {
-      return d.createdBy == request.auth.uid || d.get('assignedTechId', null) == request.auth.uid;
+      return isSignedIn() && (d.get('createdBy', null) == request.auth.uid || d.get('assignedTechId', null) == request.auth.uid);
     }
     match /siteWalks/{id} {
-      allow read: if isAdmin() || isSales() || (isTech() && walkIsMine(resource.data));
-      allow create: if isAdmin() || isSales()
+      allow read: if officeDocumentAccess() || ((isSales() || isTech()) && walkIsMine(resource.data));
+      allow create: if officeDocumentAccess() || (salesOwnsDocument(request.resource.data)
+              && request.resource.data.get('assignedTechId', null) in [null, request.auth.uid])
           || (isTech() && request.resource.data.createdBy == request.auth.uid
               && request.resource.data.status in ['draft', 'submitted']);
-      allow update: if isAdmin() || isSales()
+      allow update: if officeDocumentAccess() || (isSales() && walkIsMine(resource.data)
+              && request.resource.data.createdBy == resource.data.createdBy
+              && request.resource.data.get('assignedTechId', null) == resource.data.get('assignedTechId', null))
           || (isTech() && walkIsMine(resource.data)
               && resource.data.status in ['draft', 'returned']
               && request.resource.data.status in ['draft', 'submitted']
               && request.resource.data.createdBy == resource.data.createdBy
               && request.resource.data.get('assignedTechId', null) == resource.data.get('assignedTechId', null)
               && request.resource.data.get('quoteId', null) == null);
-      allow delete: if isAdmin()
+      allow delete: if officeDocumentAccess()
           || ((isTech() || isSales()) && resource.data.createdBy == request.auth.uid && resource.data.status == 'draft');
     }
 

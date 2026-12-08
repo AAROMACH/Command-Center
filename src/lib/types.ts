@@ -1097,6 +1097,8 @@ export type InvoiceLineItem = {
   quantity: number;
   unitPrice: number;
   category: 'labor' | 'material';
+  /** Job this charge belongs to on a batch invoice. */
+  jobId?: string;
   isEmergencyProtocol?: boolean;
   /** Materials only. Older invoices have no value and tax every material. */
   taxable?: boolean;
@@ -1107,13 +1109,15 @@ export type InvoiceLineItem = {
 export type Invoice = {
   id: string;
   invoiceNumber: string;
+  title?: string;
   clientId: string;
   clientName: string;
   projectId?: string;
   workOrderId?: string;
   issueDate: string;
   dueDate: string;
-  status: 'draft' | 'sent' | 'paid' | 'overdue' | 'void';
+  /** 'partial' = some of it has been paid, not all (lib/invoice-balance). */
+  status: 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void';
   lineItems: InvoiceLineItem[];
   /** Set once the invoice's materials were taken out of stock (A&M →
    *  Inventory). Empty lines = nothing on it came from stock. */
@@ -1130,15 +1134,26 @@ export type Invoice = {
   quoteId?: string | null;
   /** Weekly/monthly roll-up: every job this invoice bills (lib/job-invoicing). */
   workOrderIds?: string[];
+  batch?: boolean;
   /**
    * The jobs this invoice bills, in words the customer can check: they never
    * see our assignment numbers, so the PDF needs a title and the date the
    * work was done. Snapshotted at save, because a job retitled later must not
    * change what an invoice already sent says.
    */
-  jobRefs?: { id: string; title: string; date?: string }[];
+  jobRefs?: { id: string; title: string; date?: string; location?: string; notes?: string }[];
   sentAt?: string | null;
   paidAt?: string | null;
+  /** How it was paid — written by the QuickBooks sync when a payment lands. */
+  paidVia?: 'quickbooks' | 'manual' | null;
+  /** Money received so far. Set by the QuickBooks sync from the QuickBooks
+   *  balance, or by hand for a part payment taken outside QuickBooks. Never
+   *  read directly for a balance — use lib/invoice-balance, which handles
+   *  invoices that predate this field. */
+  amountPaid?: number | null;
+  /** Link to the QuickBooks Invoice (lib/server/qbo-sync). `balance` is what
+   *  QuickBooks says is still owed, as of `syncedAt`. */
+  qbo?: QboLink & { link?: string | null; balance?: number; voided?: boolean };
   /** Outside customer (no client account). */
   customerEmail?: string | null;
   /** Payment terms carried from the quote (PAYMENT_TERMS value). */
@@ -1252,7 +1267,7 @@ export type Lead = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
-  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'other';
+  source: 'referral' | 'website' | 'cold_call' | 'field_nation' | 'existing_client' | 'partner' | 'trade_show' | 'linkedin' | 'research_agent' | 'client_finder' | 'other';
   stage: 'new' | 'contacted' | 'qualified' | 'proposal_sent' | 'negotiating' | 'won' | 'lost';
   estimatedValue: number;
   assignedTo: string;

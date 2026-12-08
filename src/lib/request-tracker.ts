@@ -46,7 +46,7 @@ const JOB_SCHEDULED = new Set(['assigned', 'confirmed', 'on-my-way', 'in-progres
 const JOB_STARTED = new Set(['in-progress', 'checked-out', 'completed']);
 const QUOTE_APPROVED = new Set(['approved', 'converted_to_project', 'converted_to_work_order', 'converted_to_invoice']);
 const QUOTE_SENT = new Set(['sent', 'viewed', 'changes_requested', ...QUOTE_APPROVED]);
-const INVOICE_SENT = new Set(['sent', 'paid', 'overdue']);
+const INVOICE_SENT = new Set(['sent', 'partial', 'paid', 'overdue']);
 
 type Step = Omit<TrackerStage, 'state'> & { reached: boolean };
 

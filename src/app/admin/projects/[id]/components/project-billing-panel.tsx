@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
+import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -267,6 +268,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
                     <div className="flex gap-1.5">
                         <Button size="sm" variant="outline" className="h-8" onClick={() => setInvoiceEditOpen(true)}><Edit3 size={13} className="mr-1" /> Edit</Button>
                         <InvoicePdfButton invoice={invoice} />
+                        <RequestInvoiceReview invoice={invoice} />
                         <SendInvoiceButton invoice={invoice} />
                     </div>
                 ) : (

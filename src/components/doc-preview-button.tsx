@@ -19,20 +19,22 @@ import type { Invoice, Quote } from '@/lib/types';
  * not three.
  */
 export function DocPreviewButton({
-  invoice, quote, className = '', label = 'Preview',
+  invoice, quote, data: suppliedData, className = '', label = 'Preview', iconOnly = false,
 }: {
   invoice?: Invoice;
   quote?: Quote;
+  data?: InvoicePdfData;
   className?: string;
   label?: string;
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const data: InvoicePdfData | null = invoice ? invoicePdfData(invoice) : quote ? quotePdfData(quote) : null;
-  const isQuote = !!quote;
+  const data = suppliedData ?? (invoice ? invoicePdfData(invoice) : quote ? quotePdfData(quote) : null);
+  const isQuote = data?.kind === 'quote';
   const number = data?.invoiceNumber || 'draft';
 
   useEffect(() => {
@@ -60,18 +62,20 @@ export function DocPreviewButton({
     };
     // data is rebuilt each render from the same doc; the doc is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, invoice, quote]);
+  }, [open, invoice, quote, suppliedData]);
 
   if (!data) return null;
 
   return (
     <>
       <Button
-        type="button" size="sm" variant="outline" className={className}
+        type="button" size={iconOnly ? 'icon-sm' : 'sm'} variant="outline" className={className}
         onClick={e => { e.stopPropagation(); setOpen(true); }}
-        title={`See the ${isQuote ? 'quote' : 'invoice'} as the customer gets it`}
+        aria-label={iconOnly ? label : undefined}
+        title={iconOnly ? label : `See the ${isQuote ? 'quote' : 'invoice'} as the customer gets it`}
       >
-        <Eye size={13} className="mr-1.5" />{label}
+        <Eye size={13} aria-hidden="true" className={iconOnly ? undefined : 'mr-1.5'} />
+        {!iconOnly && label}
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -117,7 +121,7 @@ export function DocPreviewButton({
 
 /** Preview for an invoice row. */
 export const InvoicePreviewButton = ({ invoice, className }: { invoice: Invoice; className?: string }) =>
-  <DocPreviewButton invoice={invoice} className={className} />;
+  <DocPreviewButton invoice={invoice} className={className} label="Preview invoice PDF" iconOnly />;
 
 /** Preview for a quote row. */
 export const QuotePreviewButton = ({ quote, className }: { quote: Quote; className?: string }) =>

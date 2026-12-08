@@ -1,3 +1,4 @@
+import { invoiceLineJobId } from './job-invoicing';
 import type { Invoice, InvoiceLineItem } from './types';
 
 /**
@@ -25,7 +26,13 @@ export type SplitResult = {
   movedJobRefs: Invoice['jobRefs'];
 };
 
-const lineJobId = (l: InvoiceLineItem): string => String((l as { jobId?: string }).jobId || '').trim();
+/**
+ * Which job a line is for. Via invoiceLineJobId, which also reads the
+ * `job-<id>` line-id convention jobLaborLine writes — matching on the `jobId`
+ * field alone missed labor lines saved before that field existed.
+ */
+const lineJobId = (l: InvoiceLineItem): string =>
+  String(invoiceLineJobId(l as { id?: string; jobId?: string }) || '').trim();
 
 /**
  * Which lines belong to a job.

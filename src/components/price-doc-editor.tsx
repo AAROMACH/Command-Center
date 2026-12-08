@@ -1,5 +1,8 @@
 'use client';
 
+import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
+import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
+
 import { DEFAULT_PAYMENT_TERMS, DEPOSIT_PERCENTS, PAYMENT_TERMS, clientTerms, depositAmountFor, dueDateFor, paymentTermsLabel } from '@/lib/quote-deposit';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -28,7 +31,8 @@ import {
   type PlanDiscount, type PriceBookItem, type PriceLine, type PriceSection, type PriceTotals,
 } from '@/lib/price-lines';
 import type { Invoice, Material, Project, Quote, QuoteOptionalGroup, QuoteOptionItem, Technician, WorkOrder } from '@/lib/types';
-import { invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
+import { invoiceLineJobId, invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
+import { invoiceTitle } from '@/lib/invoice-title';
 
 /**
  * The one editor for quotes and invoices: centered dialog, customer, Labor
@@ -40,7 +44,7 @@ import { invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
  */
 
 export type PriceDocKind = 'quote' | 'invoice';
-export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'overdue' | 'void';
+export type InvoiceStatus = 'draft' | 'sent' | 'partial' | 'paid' | 'overdue' | 'void';
 
 export type PriceDocValues = {
   customerType: 'in_app_client' | 'external_customer';
@@ -71,8 +75,9 @@ export type PriceDocValues = {
    * single-select that would show nothing useful.
    */
   relatedIds?: string[];
-  /** Job titles and dates for the PDF, carried through the editor untouched. */
-  jobRefs?: { id: string; title: string; date?: string }[];
+  batch?: boolean;
+  /** Customer-facing job details saved with the invoice. */
+  jobRefs?: Invoice['jobRefs'];
   status: InvoiceStatus;
   lines: PriceLine[];
 };
@@ -180,6 +185,8 @@ export function PriceDocEditor({
   }, [open, isNewInvoice]);
   const previewNumber = nextInvoiceSeq == null ? '' : docNumber(`inv-${String(nextInvoiceSeq).padStart(3, '0')}`, v.issueDate || new Date());
 
+  const { user } = useAuth();
+  const salesOwner = salesOwnDocumentsOnly(user) ? user?.id : undefined;
   // ── Data: clients, plans, price book, jobs ──
   const { settings } = usePricingSettings();
   const { plans } = useServicePlans();
@@ -208,11 +215,11 @@ export function PriceDocEditor({
     if (kind === 'invoice' && !externalOnly) {
       subs.push(onSharedSnapshot('projects', snap => setProjects(snap.docs.map(d => ({ ...d.data(), id: d.id } as Project))), () => setProjects([])));
       subs.push(onSharedSnapshot('assignments', snap => setJobs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder))), () => setJobs([])));
-      subs.push(onSharedSnapshot('invoices', snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), () => setInvoices([])));
-      subs.push(onSharedSnapshot('quotes', snap => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => setQuotes([])));
+      subs.push(onSalesDocumentSnapshot('invoices', salesOwner, snap => setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice))), () => setInvoices([])));
+      subs.push(onSalesDocumentSnapshot('quotes', salesOwner, snap => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))), () => setQuotes([])));
     }
     return () => subs.forEach(u => u());
-  }, [open, kind, externalOnly]);
+  }, [open, kind, externalOnly, salesOwner]);
 
   const priceBook = useMemo<PriceBookItem[]>(() => [
     ...settings.laborRates.map(r => ({
@@ -252,7 +259,7 @@ export function PriceDocEditor({
   [jobs, billedJobIds, v.relatedId, v.clientId]);
 
   // Super admins can make a price changed here the price-book price.
-  const { user } = useAuth();
+
   const { toast } = useToast();
   const canSetBookPrice = isSuperAdmin(user);
   const [bookSaving, setBookSaving] = useState<string | null>(null);
@@ -301,12 +308,20 @@ export function PriceDocEditor({
   };
 
   // ── Lines ──
-  const addLine = (section: PriceSection, from?: PriceBookItem) => setV(p => ({
+  const batchJobIds = kind === 'invoice' && (v.batch || (v.relatedIds?.length || 0) > 1) ? v.relatedIds || [] : [];
+  const isBatch = batchJobIds.length > 0;
+  const invoiceJobRef = (id: string) => {
+    const saved = v.jobRefs?.find(ref => ref.id === id);
+    const job = jobs.find(item => item.id === id);
+    return { id, title: job?.title || job?.description || id.toUpperCase(), location: job?.location, date: job?.scheduleDate, ...saved };
+  };
+  const addLine = (section: PriceSection, from?: PriceBookItem, jobId?: string) => setV(p => ({
     ...p, lines: [...p.lines, {
       id: genId(), name: from?.name || '', quantity: 1, unitPrice: from?.unitPrice || 0, section,
       taxable: section === 'material' ? (from ? from.taxable : true) : false, required: true,
       ...(from ? { itemRef: from.id } : {}),
       ...(from?.unit ? { unit: from.unit } : {}),
+      ...(jobId ? { jobId } : {}),
     }],
   }));
   const setLine = (id: string, patch: Partial<PriceLine>) => setV(p => ({ ...p, lines: p.lines.map(l => l.id === id ? { ...l, ...patch } : l) }));
@@ -331,8 +346,11 @@ export function PriceDocEditor({
   const updateOption = (gi: number, oi: number, patch: Partial<QuoteOptionItem>) =>
     updateGroup(gi, { options: groups[gi].options.map((o, i) => i === oi ? { ...o, ...patch } : o) });
 
-  const section = (s: PriceSection) => {
-    const rows = v.lines.filter(l => l.section === s);
+  const section = (s: PriceSection, jobId?: string) => {
+    const rows = v.lines.filter(line => {
+      const assignedJob = invoiceLineJobId(line);
+      return line.section === s && (!isBatch || (jobId ? assignedJob === jobId : !assignedJob || !batchJobIds.includes(assignedJob)));
+    });
     const items = priceBook.filter(i => i.section === s);
     const isLabor = s === 'labor';
     return (
@@ -343,8 +361,8 @@ export function PriceDocEditor({
             {isLabor ? (kind === 'quote' || !settings.salesTaxPct ? 'Labor' : 'Labor (not taxed)') : kind === 'quote' || !settings.salesTaxPct ? 'Materials' : `Materials (${settings.salesTaxPct}% tax on taxable items)`}
           </h3>
           <div className="flex items-center gap-2">
-            <PriceBookPicker items={items} section={s} onPick={it => addLine(s, it)} />
-            <Button size="sm" variant="outline" className="h-8 text-[11px]" onClick={() => addLine(s)}>
+            <PriceBookPicker items={items} section={s} onPick={it => addLine(s, it, jobId)} />
+            <Button size="sm" variant="outline" className="h-8 text-[11px]" onClick={() => addLine(s, undefined, jobId)}>
               <Plus size={12} className="mr-1" /> Custom
             </Button>
           </div>
@@ -358,7 +376,7 @@ export function PriceDocEditor({
               <span className="text-center">{isLabor ? 'Hours / unit' : 'Qty'}</span>
               <span className="text-center">{isLabor ? 'Rate' : 'Unit price'}</span>
               <span className="text-center">
-                {isLabor ? 'Multiplier' : (v.relatedIds?.length || 0) > 1 ? 'Job' : kind === 'quote' ? '' : 'Taxable'}
+                {isLabor ? 'Multiplier' : kind === 'quote' ? '' : 'Taxable'}
               </span>
               <span className="text-right">Amount</span>
               <span />
@@ -420,23 +438,7 @@ export function PriceDocEditor({
                   </div>
                   <Input type="number" className="h-8 text-[12px] bg-bg-primary border-border-sub text-center font-mono" value={l.unitPrice}
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
-                  {!isLabor && (v.relatedIds?.length || 0) > 1 ? (
-                    // Which job this part was for. Without it a batch invoice
-                    // ends in a list of materials nobody can trace to a job.
-                    <Select value={l.jobId || 'none'} onValueChange={j => setLine(l.id, { jobId: j === 'none' ? undefined : j })}>
-                      <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Which job this material was used on">
-                        <SelectValue placeholder="Job…" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-bg-elevated border-border-main">
-                        <SelectItem value="none" className="text-[12px]">No job</SelectItem>
-                        {(v.relatedIds || []).map(rid => (
-                          <SelectItem key={rid} value={rid} className="text-[12px]">
-                            {v.jobRefs?.find(r => r.id === rid)?.title || rid.toUpperCase()}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : isLabor ? (
+                  {isLabor ? (
                     <Select value={multiplierKey(l)} onValueChange={k => setLine(l.id, multiplierPatch(k))}>
                       <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Rate multiplier"><SelectValue /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main">
@@ -461,6 +463,18 @@ export function PriceDocEditor({
                     <Input className="h-6 w-20 px-1.5 text-[11px] bg-bg-primary border-border-sub" value={l.unit || ''} placeholder={isLabor ? 'hr' : 'ea'}
                       onChange={e => setLine(l.id, { unit: e.target.value })} />
                   </label>
+                  {isBatch && !isLabor && (
+                    <label className="flex items-center gap-1.5">
+                      Job
+                      <Select value={jobId || 'none'} onValueChange={id => setLine(l.id, { jobId: id === 'none' ? undefined : id })}>
+                        <SelectTrigger aria-label="Job for material" className="h-6 w-44 bg-bg-primary border-border-sub text-[11px]"><SelectValue /></SelectTrigger>
+                        <SelectContent className="bg-bg-elevated border-border-main">
+                          <SelectItem value="none">Invoice-wide</SelectItem>
+                          {batchJobIds.map(id => <SelectItem key={id} value={id}>{invoiceJobRef(id).title}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </label>
+                  )}
                   {kind === 'quote' && (
                     <label className="flex items-center gap-1.5 cursor-pointer">
                       <input type="checkbox" className="accent-brand-red" checked={l.required !== false} onChange={e => setLine(l.id, { required: e.target.checked })} />
@@ -553,6 +567,16 @@ export function PriceDocEditor({
               </>
             ) : (
               <>
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Invoice title</span>
+                  <Input className={inputCls} value={v.title} onChange={e => set('title', e.target.value)}
+                    placeholder={invoiceTitle({ jobRefs: v.jobRefs, lineItems: [] }) || 'Warehouse network upgrade'} />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Notes</span>
+                  <textarea rows={3} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Scope notes or payment instructions…" />
+                </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="space-y-1.5"><Label className={labelCls}>Invoice #</Label>
                     {isNewInvoice && !numberUnlocked ? (
@@ -569,24 +593,26 @@ export function PriceDocEditor({
                   <div className="space-y-1.5"><Label className={labelCls}>Due date</Label>
                     <Input type="date" className={inputCls} value={v.dueDate} onChange={e => set('dueDate', e.target.value)} /></div>
                 </div>
-                {!externalOnly && (
+                {(!externalOnly || isBatch) && (
                   <div className="space-y-1.5"><Label className={labelCls}>
-                    {(v.relatedIds?.length || 0) > 1 ? 'Jobs on this invoice' : 'Related project or job'}
+                    {isBatch ? 'Jobs on this invoice' : 'Related project or job'}
                   </Label>
-                  {(v.relatedIds?.length || 0) > 1 ? (
+                  {isBatch ? (
                     // The jobs were already chosen before this editor opened;
                     // a single-select could only have shown one of them.
                     <div className="rounded-md border border-border-sub bg-bg-secondary p-2">
                       <p className="text-[11px] font-semibold text-text-primary">
-                        {v.relatedIds!.length} jobs selected
+                        {batchJobIds.length} {batchJobIds.length === 1 ? 'job' : 'jobs'} selected
                       </p>
-                      <ul className="mt-1 space-y-1">
-                        {v.relatedIds!.map(rid => {
-                          const j = jobs.find(x => x.id === rid);
+                      <ul aria-label="Jobs on this invoice" tabIndex={batchJobIds.length > 3 ? 0 : undefined}
+                        className="mt-1 max-h-[7rem] overflow-y-auto">
+                        {batchJobIds.map(id => {
+                          const { title, location } = invoiceJobRef(id);
                           return (
-                            <li key={rid} className="flex items-center gap-2">
-                              <span className="min-w-0 flex-1 truncate text-[11px] text-text-muted">
-                                {rid.toUpperCase()}{j ? ` — ${j.title || j.description || ''}` : ''}
+                            <li key={id} title={[title, location].filter(Boolean).join(' · ')}
+                              className="flex items-center gap-2 px-1 py-0.5">
+                              <span className="min-w-0 flex-1 truncate text-[11px] leading-6 text-text-muted">
+                                {title}{location ? ` · ${location}` : ''}
                               </span>
                               {/* One job has to go out on its own — a different
                                   PO, a landlord paying for one site, a job the
@@ -597,9 +623,9 @@ export function PriceDocEditor({
                                 <Button type="button" size="sm" variant="outline"
                                   className="h-6 shrink-0 px-1.5 text-[10px]"
                                   disabled={!!splittingJobId}
-                                  onClick={() => onSplitJob(rid)}
+                                  onClick={() => onSplitJob(id)}
                                   title="Move this job's lines onto an invoice of its own">
-                                  {splittingJobId === rid
+                                  {splittingJobId === id
                                     ? <Loader2 size={11} className="mr-1 animate-spin" />
                                     : <Scissors size={11} className="mr-1" />}
                                   Own invoice
@@ -651,8 +677,46 @@ export function PriceDocEditor({
 
           {/* Lines */}
           <div className="space-y-5 border-t border-border-sub pt-4">
-            {section('labor')}
-            {section('material')}
+            {isBatch ? (
+              <>
+                {batchJobIds.map(id => {
+                  const job = invoiceJobRef(id);
+                  const headingDetails = [job.location?.trim(), job.date].filter(Boolean).join(' · ');
+                  return (
+                    <section key={id} className="space-y-4 rounded-lg border-2 border-border-main p-4">
+                      <div className="flex items-baseline gap-3 border-b border-border-sub pb-3">
+                        <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{job.title}</h3>
+                        {headingDetails && (
+                          <p className="min-w-0 max-w-[45%] break-words text-right text-xs text-text-muted">{headingDetails}</p>
+                        )}
+                      </div>
+                      <label className="block space-y-1">
+                        <span className={labelCls}>Customer notes</span>
+                        <textarea rows={2} className={areaCls} value={job.notes || ''} onChange={event => {
+                          const notes = event.target.value;
+                          setV(previous => ({
+                            ...previous,
+                            jobRefs: [...(previous.jobRefs || []).filter(ref => ref.id !== id), { ...job, notes }],
+                          }));
+                        }} />
+                      </label>
+                      {section('labor', id)}
+                      {section('material', id)}
+                    </section>
+                  );
+                })}
+                <section className="space-y-4">
+                  <h3 className="text-sm font-semibold text-text-primary">Invoice-wide charges</h3>
+                  {section('labor')}
+                  {section('material')}
+                </section>
+              </>
+            ) : (
+              <>
+                {section('labor')}
+                {section('material')}
+              </>
+            )}
           </div>
 
           {/* Optional add-ons (quotes) */}
@@ -688,7 +752,7 @@ export function PriceDocEditor({
             </div>
           )}
 
-          {/* Notes + totals */}
+          {/* Terms + totals */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border-sub pt-4">
             <div className="space-y-1.5">
               {kind === 'quote' && (
@@ -732,9 +796,13 @@ export function PriceDocEditor({
                   </p>
                 </div>
               )}
-              <Label className={labelCls}>{kind === 'quote' ? 'Terms' : 'Notes'}</Label>
-              <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
-                placeholder={kind === 'quote' ? 'Terms…' : 'Terms, scope notes or payment instructions…'} />
+              {kind === 'quote' && (
+                <label className="block space-y-1.5">
+                  <span className={labelCls}>Terms</span>
+                  <textarea rows={5} className={areaCls} value={v.terms} onChange={e => set('terms', e.target.value)}
+                    placeholder="Terms…" />
+                </label>
+              )}
             </div>
             <div className="rounded-lg bg-bg-secondary border border-border-sub p-4 space-y-2 text-[12px]">
               <div className="flex justify-between"><span className="text-text-muted">Labor</span><span className="font-mono">{formatMoney(totals.laborSubtotal)}</span></div>
@@ -785,7 +853,18 @@ export function PriceDocEditor({
             )}
             <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
             <Button size="sm" disabled={saving || !canSave} className="bg-brand-red hover:bg-brand-red/90 text-white"
-              onClick={() => onSave({ ...v, ...(kind === 'quote' ? { lines: v.lines.map(l => ({ ...l, taxable: false })) } : {}), discount, totals, client })}>
+              onClick={() => {
+                const linkedJob = kind === 'invoice' &&
+                  (jobs.some(job => job.id === v.relatedId) || v.jobRefs?.some(job => job.id === v.relatedId));
+                const jobRefs = isBatch ? batchJobIds.map(invoiceJobRef) : linkedJob ? [invoiceJobRef(v.relatedId)] : undefined;
+                const projectTitle = kind === 'invoice' ? projects.find(project => project.id === v.relatedId)?.name : undefined;
+                onSave({
+                  ...v,
+                  ...(kind === 'invoice' ? { jobRefs, title: v.title.trim() || projectTitle || '' }
+                    : { lines: v.lines.map(line => ({ ...line, taxable: false })) }),
+                  discount, totals, client,
+                });
+              }}>
               {saving && <Loader2 size={12} className="animate-spin mr-1.5" />}{saveLabel}
             </Button>
           </div>

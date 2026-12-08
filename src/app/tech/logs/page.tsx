@@ -14,6 +14,7 @@ import { mergeJobs, weekOfValue, parseLocalDate } from '@/lib/jobs';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
+import { WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 import { SearchField } from '@/components/search-field';
 import { DateRangeButton } from '@/components/list-toolbar';
 import { useHelperLogSync } from '@/hooks/use-helper-log-sync';
@@ -797,9 +798,9 @@ export default function TechWeeklyLogPage() {
                                 onClick={() => setSelectedLogId(log.id)}
                             >
                                 <CardContent className="p-4 flex items-center justify-between gap-3">
-                                    <div className="flex min-w-0 items-center gap-3 sm:gap-4 text-left">
+                                    <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4 text-left">
                                         <div className={cn(
-                                            "p-2.5 rounded-xl border",
+                                            "shrink-0 p-2.5 rounded-xl border",
                                             log.status === 'Draft' ? "bg-accent-gold-dim border-accent-gold/30 text-accent-gold" :
                                             log.status === 'Approved' && log.paid ? "bg-green-dim border-green-border/30 text-text-green" :
                                             log.status === 'Approved' ? "bg-brand-blue/10 border-brand-blue/30 text-brand-blue" :
@@ -807,27 +808,30 @@ export default function TechWeeklyLogPage() {
                                         )}>
                                             <CalendarIcon size={16} />
                                         </div>
-                                        <div className="min-w-0 text-left">
-                                            <div className="flex flex-wrap items-center gap-2">
+                                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-left">
+                                            <div className="flex min-w-0 items-center gap-2">
                                                 <p className="text-[14px] font-semibold text-text-primary group-hover:text-brand-red transition-colors text-left">Week of {log.weekOf}</p>
-                                                {log.unsubmitRequested && (
-                                                    <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">Unsubmit requested</Badge>
-                                                )}
+                                                <StatusBadge kind="log" value={logDisplayStatus(log)} className="shrink-0" />
                                             </div>
-                                            <div className="flex items-center gap-2 mt-0.5 text-[12px] text-text-muted text-left">
+                                            {log.unsubmitRequested && (
+                                                <Badge variant="destructive" className="h-5 px-1.5 text-[10px]">Unsubmit requested</Badge>
+                                            )}
+                                            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-text-muted text-left">
                                                 <span>{(log.items || []).length} {(log.items || []).length === 1 ? 'job' : 'jobs'}</span>
                                                 <div className="h-1 w-1 rounded-full bg-text-muted opacity-30" />
-                                                <span className="text-text-green font-mono">${settlementOf(log).toFixed(2)}</span>
-                                                {(() => { const p = payOf(log); return p.reimbursementPay > 0 || p.adjustmentPay !== 0 ? (
-                                                    <span className="hidden sm:inline font-mono">(${p.jobPay.toFixed(2)} work + ${p.reimbursementPay.toFixed(2)} reimb.{p.adjustmentPay !== 0 ? ` ${p.adjustmentPay > 0 ? '+' : '−'} $${Math.abs(p.adjustmentPay).toFixed(2)} adj.` : ''})</span>
-                                                ) : null; })()}
+                                                {(() => {
+                                                    const pay = payOf(log);
+                                                    return (
+                                                        <>
+                                                            <span className="whitespace-nowrap font-mono text-text-green">${pay.total.toFixed(2)}</span>
+                                                            {(pay.reimbursementPay > 0 || pay.adjustmentPay !== 0) && <WeeklyPayBreakdown pay={pay} />}
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-                                        <StatusBadge kind="log" value={logDisplayStatus(log)} />
-                                        <ChevronRight size={18} className="text-text-muted group-hover:text-text-primary transition-all" />
-                                    </div>
+                                    <ChevronRight size={18} className="shrink-0 text-text-muted group-hover:text-text-primary transition-all" />
                                 </CardContent>
                             </Card>
                         );

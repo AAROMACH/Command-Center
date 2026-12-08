@@ -72,6 +72,42 @@ export const canComplete = (job: Job): boolean =>
   || (!usesFullTripCycle(job) && job?.status === 'in-progress');
 
 /**
+ * The one action a tech can take on this job right now, or null when there is
+ * none (completed, or a status no step leads out of).
+ *
+ * A screen that decides this for itself gets it wrong: a card offering
+ * "Check in" on an `assigned` job sends the tech into a refusal ("this job is
+ * now assigned") when the step they actually owe is Confirm, and the same for
+ * a manual job sitting at `confirmed`, which needs Start Trip first. The
+ * predicates above already know; this exposes them as a single answer so a
+ * button cannot drift from what the action will accept.
+ *
+ * Order matters where a status offers two steps, and the step that moves the
+ * job forward wins: a paused job resumes rather than checks in, and an
+ * in-progress manual job checks out rather than pausing. Check-in is tried
+ * last because it doubles as the way back from a mistaken check-out — on a
+ * manual `checked-out` job the step owed is Mark Complete, and offering
+ * "Check in" there would walk the tech back a step instead. A surface with
+ * room for two buttons (Break beside Check out) can still use the predicates
+ * directly.
+ */
+export const nextTechAction = (job: Job): TechAction | null => {
+  if (canConfirm(job)) return 'confirm';
+  if (canStartTrip(job)) return 'startTrip';
+  if (canResume(job)) return 'resume';
+  if (canCheckOut(job)) return 'checkOut';
+  if (canComplete(job)) return 'complete';
+  if (canCheckIn(job)) return 'checkIn';
+  return null;
+};
+
+/**
+ * Mirrors TechJobAction in lib/tech-job-actions, which imports this module —
+ * naming it here keeps the dependency one-way.
+ */
+type TechAction = 'confirm' | 'startTrip' | 'checkIn' | 'pause' | 'resume' | 'checkOut' | 'complete' | 'reopen';
+
+/**
  * When re-opening a completed job, return it to the state that shows "Mark
  * Complete" again for that job's workflow: 'checked-out' for manual jobs,
  * 'in-progress' for imported jobs (which have no checked-out state).

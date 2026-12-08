@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import { parseLocalDate } from '@/lib/jobs';
 import type { WorkOrder } from '@/lib/types';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
-import { canResume } from '@/lib/trip-flow';
+import { nextTechAction } from '@/lib/trip-flow';
 import type { TechJobAction } from '@/lib/tech-job-actions';
 import { 
   addMonths, 
@@ -42,10 +42,30 @@ import { EmptyState } from '@/components/empty-state';
 
 type ViewMode = 'week' | 'month';
 
+/**
+ * How each next step reads on a card. Sentence case, and shorter than
+ * TECH_ACTION_LABELS ("Mark Complete") because the card has one narrow column.
+ * 'go' is a step onto the job, 'finish' a step off it.
+ */
+const NEXT_STEP: Record<TechJobAction, { label: string; kind: 'go' | 'finish' }> = {
+    confirm: { label: 'Confirm', kind: 'go' },
+    startTrip: { label: 'Start trip', kind: 'go' },
+    checkIn: { label: 'Check in', kind: 'go' },
+    resume: { label: 'Back from break', kind: 'finish' },
+    pause: { label: 'Break', kind: 'finish' },
+    checkOut: { label: 'Check out', kind: 'finish' },
+    complete: { label: 'Complete', kind: 'finish' },
+    reopen: { label: 'Re-open', kind: 'go' },
+};
+
 type ScheduleBoxProps = {
     workOrders: WorkOrder[];
-    onStatusTransition?: (woId: string, status: WorkOrder['status']) => void;
-    /** A break and a check-out share a status, so those name their action. */
+    /**
+     * Every button names its action. There was also an onStatusTransition
+     * that named a target status instead, but a status does not identify an
+     * action — a break and a check-out both land on 'checked-out' — and the
+     * dashboard resolved it straight back to an action anyway.
+     */
     onJobAction?: (woId: string, action: TechJobAction) => void;
 };
 
@@ -53,7 +73,7 @@ type ScheduleBoxProps = {
  * Tactical Operational Schedule.
  * Hardened date parsing for cross-registry format synchronization.
  */
-export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: ScheduleBoxProps) {
+export function ScheduleBox({ workOrders, onJobAction }: ScheduleBoxProps) {
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
@@ -137,11 +157,14 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
         }
     };
     
-    const handleCheckIn = (e: React.MouseEvent, workOrderId: string) => {
+    /** Run whichever step trip-flow says this job owes next. */
+    const handleNextStep = (e: React.MouseEvent, workOrderId: string, action: TechJobAction) => {
       e.stopPropagation();
-      if (onStatusTransition) onStatusTransition(workOrderId, 'in-progress');
+      onJobAction?.(workOrderId, action);
     };
 
+    // Break and Check out are the one pair shown side by side, so they name
+    // their action instead of going through the next-step map.
     const handleCheckOut = (e: React.MouseEvent, workOrderId: string) => {
       e.stopPropagation();
       onJobAction?.(workOrderId, 'checkOut');
@@ -150,17 +173,6 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
     const handlePause = (e: React.MouseEvent, workOrderId: string) => {
       e.stopPropagation();
       onJobAction?.(workOrderId, 'pause');
-    };
-
-    const handleResume = (e: React.MouseEvent, workOrderId: string) => {
-      e.stopPropagation();
-      onJobAction?.(workOrderId, 'resume');
-    };
-
-    // Imported jobs check out off-app, so they finalize straight from on-site.
-    const handleComplete = (e: React.MouseEvent, workOrderId: string) => {
-      e.stopPropagation();
-      if (onStatusTransition) onStatusTransition(workOrderId, 'completed');
     };
 
     const handleCardClick = (wo: WorkOrder) => {
@@ -299,39 +311,42 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                         <div className="job-right shrink-0 w-full sm:w-auto mt-2.5 sm:mt-0 pt-2.5 sm:pt-0 border-t border-border-sub sm:border-t-0">
                                             {wo.status === 'completed' ? (
                                                 <div className="flex h-11 items-center justify-center gap-1 text-[12px] font-semibold text-text-green sm:h-auto sm:justify-start"><CircleCheck size={14}/> Done</div>
-                                            ) : wo.status === 'in-progress' ? (
-                                                isImported(wo) ? (
-                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-white text-[13px] font-medium hover:bg-text-green/90" onClick={(e) => handleComplete(e, wo.id)}>
-                                                        Complete
+                                            ) : wo.status === 'in-progress' && !isImported(wo) ? (
+                                                // The only state with two steps worth showing
+                                                // side by side; everything else has one next step.
+                                                <div className="flex gap-2">
+                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-accent-gold text-[13px] text-accent-gold font-medium hover:bg-accent-gold/10" onClick={(e) => handlePause(e, wo.id)}>
+                                                        Break
                                                     </button>
-                                                ) : (
-                                                    <div className="flex gap-2">
-                                                        <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-accent-gold text-[13px] text-accent-gold font-medium hover:bg-accent-gold/10" onClick={(e) => handlePause(e, wo.id)}>
-                                                            Break
-                                                        </button>
-                                                        <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-border-main text-[13px] text-text-red font-medium hover:bg-brand-red-dim" onClick={(e) => handleCheckOut(e, wo.id)}>
-                                                            Check out
-                                                        </button>
-                                                    </div>
-                                                )
-                                            ) : canResume(wo) ? (
-                                                // A paused job refuses a check-in, so offering
-                                                // one here made checking in look broken.
-                                                <button
-                                                    className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-white text-[13px] font-medium hover:bg-text-green/90"
-                                                    onClick={(e) => handleResume(e, wo.id)}
-                                                >
-                                                    Back from break
-                                                </button>
-                                            ) : (
-                                                <button 
-                                                    className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-brand-red text-white text-[13px] font-medium hover:bg-brand-red-hover disabled:opacity-50 disabled:cursor-not-allowed"
-                                                    disabled={!!activeSession}
-                                                    onClick={(e) => handleCheckIn(e, wo.id)}
-                                                >
-                                                    Check in
-                                                </button>
-                                            )}
+                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-bg-primary border border-border-main text-[13px] text-text-red font-medium hover:bg-brand-red-dim" onClick={(e) => handleCheckOut(e, wo.id)}>
+                                                        Check out
+                                                    </button>
+                                                </div>
+                                            ) : (() => {
+                                                // Whatever trip-flow says the job will accept.
+                                                // This used to fall through to "Check in" for
+                                                // every status without a branch of its own, so
+                                                // an assigned job — which owes Confirm first —
+                                                // put the tech into "Save failed: this job is
+                                                // now assigned" with no way forward from the card.
+                                                const next = nextTechAction(wo);
+                                                if (!next) return null;
+                                                const { label, kind } = NEXT_STEP[next];
+                                                // Only a check-in is blocked by being on site
+                                                // elsewhere; confirming can happen anywhere.
+                                                const blocked = next === 'checkIn' && !!activeSession;
+                                                return (
+                                                    <button
+                                                        className={cn('h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md text-[13px] font-medium text-white disabled:opacity-50 disabled:cursor-not-allowed',
+                                                            kind === 'go' ? 'bg-brand-red hover:bg-brand-red-hover' : 'bg-text-green hover:bg-text-green/90')}
+                                                        disabled={blocked}
+                                                        title={blocked ? 'You’re checked in on another job.' : undefined}
+                                                        onClick={(e) => handleNextStep(e, wo.id, next)}
+                                                    >
+                                                        {label}
+                                                    </button>
+                                                );
+                                            })()}
                                         </div>
                                     </div>
                                 </div>

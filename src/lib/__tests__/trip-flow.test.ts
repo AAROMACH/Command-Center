@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  canCheckIn, canCheckOut, canComplete, canPause, canResume, isOnBreak,
+  canCheckIn, canCheckOut, canComplete, canConfirm, canPause, canResume, canStartTrip, isOnBreak, nextTechAction,
 } from '../trip-flow';
 
 const manual = (over: Record<string, unknown> = {}) =>
@@ -95,4 +95,61 @@ test('a paused job offers exactly one action: coming back', () => {
   assert.deepEqual(offered, {
     checkIn: false, resume: true, pause: false, checkOut: false, complete: false,
   });
+});
+
+test('an assigned job owes Confirm, not a check-in', () => {
+  // The dashboard card offered "Check in" for every status it had no branch
+  // for, so an assigned job sent the tech straight into the action's own
+  // refusal: "this job is now assigned. The screen will refresh."
+  assert.equal(nextTechAction(manual({ status: 'assigned' })), 'confirm');
+  assert.equal(nextTechAction(imported({ status: 'assigned' })), 'confirm');
+  assert.equal(canCheckIn(manual({ status: 'assigned' })), false);
+  assert.equal(canCheckIn(imported({ status: 'assigned' })), false);
+});
+
+test('a confirmed manual job starts a trip; a confirmed imported job checks in', () => {
+  // Imported jobs have no en-route leg, so Confirm leads straight to check-in.
+  assert.equal(nextTechAction(manual({ status: 'confirmed' })), 'startTrip');
+  assert.equal(nextTechAction(imported({ status: 'confirmed' })), 'checkIn');
+});
+
+test('the next action walks a manual job through the full cycle', () => {
+  const steps = ['assigned', 'confirmed', 'on-my-way', 'in-progress', 'checked-out', 'completed'] as const;
+  assert.deepEqual(
+    steps.map(status => nextTechAction(manual({ status }))),
+    ['confirm', 'startTrip', 'checkIn', 'checkOut', 'complete', null],
+  );
+});
+
+test('the next action walks an imported job through its shorter cycle', () => {
+  const steps = ['assigned', 'confirmed', 'in-progress', 'completed'] as const;
+  assert.deepEqual(
+    steps.map(status => nextTechAction(imported({ status }))),
+    ['confirm', 'checkIn', 'complete', null],
+  );
+});
+
+test('a paused job comes back from break rather than checking in', () => {
+  const onBreak = manual({ status: 'checked-out', breakStartedAt: '2026-11-30T17:00:00.000Z' });
+  assert.equal(nextTechAction(onBreak), 'resume');
+});
+
+test('a checked-out job is offered Complete, not a walk back to check-in', () => {
+  // canCheckIn also covers "checked out by mistake", so it must not mask the
+  // step the tech actually owes.
+  assert.equal(nextTechAction(manual({ status: 'checked-out' })), 'complete');
+  assert.equal(canCheckIn(manual({ status: 'checked-out' })), true);
+});
+
+test('every action the next step names is one the gates accept', () => {
+  // The guard in performTechJobAction rechecks these predicates, so any
+  // mismatch here is a button that fails when tapped.
+  const gate = { confirm: canConfirm, startTrip: canStartTrip, checkIn: canCheckIn,
+    pause: canPause, resume: canResume, checkOut: canCheckOut, complete: canComplete } as const;
+  const statuses = ['assigned', 'confirmed', 'on-my-way', 'in-progress', 'checked-out', 'completed'] as const;
+  for (const job of [...statuses.map(s => manual({ status: s })), ...statuses.map(s => imported({ status: s })),
+    manual({ status: 'checked-out', breakStartedAt: '2026-11-30T17:00:00.000Z' })]) {
+    const next = nextTechAction(job);
+    if (next && next !== 'reopen') assert.equal(gate[next](job), true, `${next} not accepted`);
+  }
 });

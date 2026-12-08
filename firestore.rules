@@ -263,6 +263,10 @@ service cloud.firestore {
                             'accountManagerId', 'accountManager',
                             // Which of their contacts invoices and quotes go to.
                             'billingContactId', 'quoteContactId',
+                            // What we CHARGE this client for labor. A client
+                            // editing their own rate card would reprice their
+                            // own invoices.
+                            'clientLaborRates',
                             'messagingAllowedRoles', 'messagingBlockedClientIds',
                             'payRate', 'payType', 'currentWorkload',
                             // Mirrored from subscriptions by billing staff.

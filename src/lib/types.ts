@@ -1,3 +1,5 @@
+import type { ClientLaborRate } from './client-labor-rates';
+
 // Subroles. Each value belongs to exactly one portal (see SUBROLE_DEFINITIONS
 // in permissions.ts) and carries a preset permission set. The stored `roles`
 // field on a user IS the subrole array. safety_officer / training_coordinator
@@ -138,11 +140,26 @@ export type WorkOrder = {
   jobType?: string;
   scheduleDate: string;
   scheduleTime: string;
+  /** What the TECH is paid. Payroll reads this (lib/payroll effectiveJobPay).
+   *  It is not what the client is charged — that is `billRate`. */
   pay: number;
   payType: 'fixed' | 'hourly' | 'blended';
   blendedFixedPay?: number;
   blendedIncludedHours?: number;
   blendedHourlyRate?: number;
+  /**
+   * What the CLIENT is charged for labor on this job, pre-filled from their
+   * rate card (lib/client-labor-rates) when the job is created.
+   *
+   * `pay` used to serve as both the tech's pay and the invoice price, so the
+   * client was billed whatever the tech earned and a client rate rise would
+   * have raised tech pay. Unset on older jobs, and jobPrice() then falls back
+   * to `pay` exactly as before.
+   */
+  billRate?: number | null;
+  billRateUnit?: 'hour' | 'flat' | null;
+  /** The rate card entry this came from ('Standard', 'After hours'). */
+  billRateLabel?: string | null;
   isAcknowledged?: boolean;
   isImported?: boolean;
   source?: 'Imported' | 'Manual' | 'Client';
@@ -303,6 +320,12 @@ export type Technician = {
    *  user as a Vendor (a paid tech) or a Customer (a client). See
    *  lib/accounting-readiness.ts. */
   accounting?: UserAccounting;
+  /**
+   * Client: what we charge THEM for labor — the first entry is the default a
+   * new job for them starts on. Read through lib/client-labor-rates, never
+   * raw: hand-entered rows hold strings and blanks.
+   */
+  clientLaborRates?: ClientLaborRate[];
   /** Client: where invoices are emailed (else their sign-in email).
    *  Read through clientBillingEmail() in lib/recipients — never on its own. */
   billingEmail?: string | null;
@@ -1129,6 +1152,11 @@ export type Invoice = {
   /** Each email send (server-written) with Resend's delivery status. */
   sendLog?: { at: string; to: string; by: string; emailId: string | null; status: string }[];
   sentTo?: string | null;
+  /** Set when this invoice was split off a batch (lib/invoice-split), so the
+   *  two can be traced to each other after the fact. */
+  splitFromInvoiceId?: string | null;
+  splitFromInvoiceNumber?: string | null;
+  updatedAt?: string;
 };
 
 /** Internal sign-off before a quote or invoice goes to the client (lib/approvals). */

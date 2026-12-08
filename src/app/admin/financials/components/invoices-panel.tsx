@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useToast } from '@/hooks/use-toast';
 import type { Invoice } from '@/lib/types';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
-import { deleteInvoice, invoiceToEditor, saveInvoiceFromEditor } from '@/lib/invoice-actions';
+import { deleteInvoice, invoiceToEditor, saveInvoiceFromEditor, splitJobToOwnInvoice } from '@/lib/invoice-actions';
 import { useAuth } from '@/contexts/auth-context';
 import { cn } from '@/lib/utils';
 import { approvalLabel, canApproveInvoices, isApproved } from '@/lib/approvals';
@@ -139,6 +139,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [billJobsOpen, setBillJobsOpen] = useState(false);
+    const [splittingJobId, setSplittingJobId] = useState<string | null>(null);
     const { toast } = useToast();
     // Firestore rules: only a super admin can delete an invoice.
     const { user } = useAuth();
@@ -182,6 +183,33 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         ['Invoice #', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
         filteredInvoices.map(inv => [inv.invoiceNumber, inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
             (Number((inv as any).subtotal) || 0).toFixed(2), (Number((inv as any).taxAmount ?? (inv as any).tax) || 0).toFixed(2), (Number(inv.total) || 0).toFixed(2), inv.id]));
+
+    /**
+     * Move one job off this batch invoice onto an invoice of its own, with
+     * its lines exactly as billed. The batch keeps its number; the new one is
+     * a draft, so it goes through approval and sending like any other.
+     */
+    const handleSplitJob = async (jobId: string) => {
+        const inv = selectedInvoice;
+        if (!inv) return;
+        const title = inv.jobRefs?.find(r => r.id === jobId)?.title || jobId.toUpperCase();
+        if (!confirm(`Move ${title} onto its own invoice? Its lines come off ${inv.invoiceNumber} and both are re-totalled.`)) return;
+        setSplittingJobId(jobId);
+        try {
+            const newId = await splitJobToOwnInvoice(inv, jobId);
+            toast({ title: 'Split onto its own invoice', description: `${title} is now a draft invoice of its own. ${inv.invoiceNumber} was re-totalled.` });
+            setIsEditorOpen(false);
+            // Open the new one so it can be checked and sent straight away.
+            setTimeout(() => {
+                const next = invoices.find(i => i.id === newId);
+                if (next) { setSelectedInvoice(next); setIsEditorOpen(true); }
+            }, 400);
+        } catch (e) {
+            toast({ variant: 'destructive', title: 'Could not split it off', description: (e as Error).message });
+        } finally {
+            setSplittingJobId(null);
+        }
+    };
 
     const handleSaveInvoice = async (r: PriceDocResult) => {
         setSaving(true);
@@ -345,6 +373,8 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                 onSave={handleSaveInvoice}
                 onDelete={selectedInvoice && canDelete ? handleDeleteInvoice : undefined}
                 deleting={deleting}
+                onSplitJob={selectedInvoice && (selectedInvoice.workOrderIds?.length || 0) > 1 && selectedInvoice.status !== 'paid' && selectedInvoice.status !== 'void' ? handleSplitJob : undefined}
+                splittingJobId={splittingJobId}
             />
         </>
     );

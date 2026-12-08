@@ -35,6 +35,11 @@ import { invoiceBalance } from '@/lib/invoice-balance';
 import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 import { shortDate } from '@/lib/doc-list-info';
+import {
+    AGING_LABEL, AGING_SHORT, AGING_TONE, agingSummary, invoiceAging, presentBuckets,
+    type AgingBucket, type AgingSummary,
+} from '@/lib/invoice-aging';
+import { InvoiceAgingBadge } from '@/components/invoice-aging-badge';
 import type { ViewMode } from '@/components/view-toggle';
 
 /**
@@ -96,6 +101,7 @@ function InvoiceCard({ invoice, onOpen, onRestore }: {
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
                         <StatusBadge kind="invoice" value={invoice.status} className="h-6 px-2.5 text-[11px]" />
+                        <InvoiceAgingBadge invoice={invoice} />
                         <ApprovalChip invoice={invoice} />
                     </div>
                 </div>
@@ -112,6 +118,68 @@ function InvoiceCard({ invoice, onOpen, onRestore }: {
             </button>
             <div className="overflow-x-auto px-4 pb-3" onClick={e => e.stopPropagation()}>
                 <InvoiceActions invoice={invoice} onRestore={onRestore} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * What is outstanding, split by how late it is — the first thing anyone
+ * chasing money needs, and a filter for the list below it.
+ *
+ * Only bands that have invoices in them are shown: six chips of mostly zeroes
+ * read as a form to fill in rather than a picture of the debt.
+ */
+function AgingStrip({ summary, active, onPick }: {
+    summary: AgingSummary;
+    active: AgingBucket | null;
+    onPick: (b: AgingBucket | null) => void;
+}) {
+    const present = presentBuckets(summary);
+    if (!present.length) return null;
+    const usd = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return (
+        <div className="space-y-2 rounded-xl border border-border-sub bg-bg-secondary p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-text-muted">Outstanding by age</p>
+                <p className="text-[12px] text-text-muted">
+                    <span className="font-mono font-bold tabular-nums text-text-primary">{usd(summary.totalOpen)}</span> open
+                    {summary.totalLate > 0 && <>
+                        {' · '}
+                        <span className={cn('font-mono font-bold tabular-nums', TONE_TEXT.problem)}>{usd(summary.totalLate)}</span> late
+                    </>}
+                    {summary.undated > 0 && <span className="text-text-muted"> · {summary.undated} with no due date</span>}
+                </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+                {present.map(b => {
+                    const { count, amount } = summary.byBucket[b];
+                    const on = active === b;
+                    return (
+                        <button
+                            key={b}
+                            type="button"
+                            // Clicking the active band clears it, so the strip
+                            // is its own way back to the full list.
+                            onClick={() => onPick(on ? null : b)}
+                            aria-pressed={on}
+                            className={cn('rounded-lg border px-2.5 py-1.5 text-left transition-colors',
+                                on ? 'border-brand-red bg-brand-red/10' : 'border-border-sub bg-bg-primary hover:border-border-main')}
+                        >
+                            <span className={cn('block text-[10px] font-bold uppercase tracking-wide', TONE_TEXT[AGING_TONE[b]])}>
+                                {AGING_SHORT[b]}
+                            </span>
+                            <span className="block font-mono text-[13px] font-bold tabular-nums text-text-primary">{usd(amount)}</span>
+                            <span className="block text-[10px] text-text-muted">{count} invoice{count === 1 ? '' : 's'}</span>
+                        </button>
+                    );
+                })}
+                {active && (
+                    <button type="button" onClick={() => onPick(null)}
+                        className="self-stretch rounded-lg border border-border-sub px-2.5 text-[11px] text-text-muted hover:border-border-main hover:text-text-primary">
+                        Show all
+                    </button>
+                )}
             </div>
         </div>
     );
@@ -144,6 +212,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
 }) {
     const [invoices, setInvoices] = useState<Invoice[]>([]);
     const [invStatusFilter, setInvStatusFilter] = useState('all');
+    const [agingFilter, setAgingFilter] = useState<AgingBucket | null>(null);
     const [invSort, setInvSort] = useState('date');
     const [invSortAsc, setInvSortAsc] = useState(false);
     const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -176,10 +245,20 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         invoices.forEach(inv => { const k = (inv.status || 'draft').toLowerCase(); counts.set(k, (counts.get(k) || 0) + 1); });
         return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
     }, [invoices]);
+    /**
+     * What is owed in each aging band, across everything that passes the
+     * search and status filters but NOT the aging filter — otherwise picking
+     * a band would empty the strip that offers the other bands.
+     */
+    const agingRows = useMemo(() => invoices
+        .filter(inv => invStatusFilter === 'all' || (inv.status || 'draft').toLowerCase() === invStatusFilter)
+        .filter(inv => invoiceMatchesSearch(inv, search, [(Number(inv.total) || 0).toFixed(2)])),
+        [invoices, search, invStatusFilter]);
+    const aging = useMemo(() => agingSummary(agingRows), [agingRows]);
+
     const filteredInvoices = useMemo(() => {
-        const rows = invoices
-            .filter(inv => invStatusFilter === 'all' || (inv.status || 'draft').toLowerCase() === invStatusFilter)
-            .filter(inv => invoiceMatchesSearch(inv, search, [(Number(inv.total) || 0).toFixed(2)]));
+        const rows = agingRows
+            .filter(inv => !agingFilter || invoiceAging(inv)?.bucket === agingFilter);
         const day = (v?: string | null) => (v ? parseLocalDate(v)?.getTime() ?? (new Date(v).getTime() || 0) : 0);
         return [...rows].sort((a, b) => {
             switch (invSort) {
@@ -190,12 +269,19 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                 default: return invSortAsc ? day(a.dueDate) - day(b.dueDate) : day(b.dueDate) - day(a.dueDate);
             }
         });
-    }, [invoices, search, invStatusFilter, invSort, invSortAsc]);
-    const invoicePager = usePaged(filteredInvoices, PAGE_SIZES_LARGE, 'financials-invoices', [search, invStatusFilter, invSort, invSortAsc]);
+    }, [agingRows, agingFilter, invSort, invSortAsc]);
+    const invoicePager = usePaged(filteredInvoices, PAGE_SIZES_LARGE, 'financials-invoices', [search, invStatusFilter, agingFilter, invSort, invSortAsc]);
+    // Days late and balance go in the export: an aging report is the one
+    // thing people take out of here to work a collections list from.
     const exportInvoicesCsv = () => downloadCsv('invoices',
-        ['Invoice #', 'Title', 'Client', 'Issue date', 'Due date', 'Status', 'Subtotal', 'Tax', 'Total', 'Invoice ID'],
-        filteredInvoices.map(inv => [inv.invoiceNumber, invoiceTitle(inv), inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
-            (Number((inv as any).subtotal) || 0).toFixed(2), (Number((inv as any).taxAmount ?? (inv as any).tax) || 0).toFixed(2), (Number(inv.total) || 0).toFixed(2), inv.id]));
+        ['Invoice #', 'Title', 'Client', 'Issue date', 'Due date', 'Status', 'Days late', 'Aging', 'Subtotal', 'Tax', 'Total', 'Balance', 'Invoice ID'],
+        filteredInvoices.map(inv => {
+            const age = invoiceAging(inv);
+            return [inv.invoiceNumber, invoiceTitle(inv), inv.clientName, inv.issueDate, inv.dueDate, statusLabel(inv.status),
+                age && age.days > 0 ? String(age.days) : '', age ? AGING_LABEL[age.bucket] : '',
+                (Number((inv as any).subtotal) || 0).toFixed(2), (Number((inv as any).taxAmount ?? (inv as any).tax) || 0).toFixed(2),
+                (Number(inv.total) || 0).toFixed(2), invoiceBalance(inv).toFixed(2), inv.id];
+        }));
 
     /**
      * Move one job off this batch invoice onto an invoice of its own, with
@@ -302,12 +388,16 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         </SelectContent>
                     </Select>
                     <SortControl value={invSort} onChange={setInvSort} options={INVOICE_SORTS} dateAsc={invSortAsc} onToggleDirection={() => setInvSortAsc(v => !v)} />
-                    {invStatusFilter !== 'all' && (
-                        <Button variant="ghost" size="sm" className="h-9 text-brand-red" onClick={() => setInvStatusFilter('all')}><X size={14} className="mr-1" />Reset</Button>
+                    {(invStatusFilter !== 'all' || agingFilter) && (
+                        <Button variant="ghost" size="sm" className="h-9 text-brand-red" onClick={() => { setInvStatusFilter('all'); setAgingFilter(null); }}><X size={14} className="mr-1" />Reset</Button>
                     )}
                     <Button variant="outline" className="h-11 sm:h-9 ml-auto" onClick={exportInvoicesCsv} disabled={filteredInvoices.length === 0}>
                         <Download size={14} className="mr-1.5" />Export CSV ({filteredInvoices.length})
                     </Button>
+                </div>
+                {/* Above both views: the aging picture, and the filter for it. */}
+                <div className="px-4 pb-3">
+                    <AgingStrip summary={aging} active={agingFilter} onPick={setAgingFilter} />
                 </div>
                 {viewMode === 'grid' ? (
                     <CardContent className="p-4 pt-0">
@@ -331,6 +421,9 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     without knowing when the clock started. */}
                                 <TableHead className="whitespace-nowrap">Issued</TableHead>
                                 <TableHead className="whitespace-nowrap">Due date</TableHead>
+                                {/* How late, not just when it was due: "sent"
+                                    looks the same on a September invoice. */}
+                                <TableHead className="whitespace-nowrap">Age</TableHead>
                                 <TableHead>Total</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead className="text-right">Actions</TableHead>
@@ -352,6 +445,11 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     </TableCell>
                                     <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.issueDate) || '—'}</TableCell>
                                     <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.dueDate) || '—'}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-xs text-text-muted">
+                                        {/* Drafts, paid and void invoices don't age — an
+                                            em-dash is honest where "Current" would not be. */}
+                                        {invoiceAging(invoice) ? <InvoiceAgingBadge invoice={invoice} /> : '—'}
+                                    </TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
                                         ${(Number(invoice.total) || 0).toFixed(2)}
                                         {/* Part paid: the total alone would read as what's owed. */}

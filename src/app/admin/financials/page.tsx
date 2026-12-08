@@ -16,9 +16,10 @@ import { cn } from '@/lib/utils';
 import type { Expense, Invoice, WeeklyLog, Technician, WorkOrder, Reimbursement } from '@/lib/types';
 import { InvoicesPanel } from './components/invoices-panel';
 import { QuickBooksExportButton } from '@/components/quickbooks-export-dialog';
-import { RevenueChart } from './components/revenue-chart';
+import { CashFlowCharts } from './components/cash-flow-charts';
 import { MetricBreakdownSheet, type MetricKey } from './components/metric-breakdown-sheet';
 import { computeFinancialSummary, monthBreakdown } from '@/lib/financial-summary';
+import { agingSummary } from '@/lib/invoice-aging';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
 import { mergeJobs, parseLocalDate } from '@/lib/jobs';
 import { PageHeader } from '@/components/page-header';
@@ -148,12 +149,24 @@ export default function FinancialsPage() {
         ];
     }, [summary]);
 
+    // Aging for the A/R chart, from the same lib the invoice list reads so the
+    // two can't disagree about which band an invoice is in.
+    const arAging = useMemo(() => agingSummary(invoices), [invoices]);
+
     const chartData = useMemo(() => {
         const now = new Date();
         return [5, 4, 3, 2, 1, 0].map(i => {
             const date = subMonths(now, i);
             const m = monthBreakdown(date, { invoices, expenses, weeklyLogs, jobsById });
-            return { month: format(date, 'MMM yy').toUpperCase(), revenue: m.revenue, expenses: m.costs };
+            return {
+                month: format(date, 'MMM yy').toUpperCase(),
+                revenue: m.revenue, expenses: m.costs,
+                techPay: m.techPortion, fnFees: m.fnFees, overhead: m.expenseTotal,
+                profit: m.profit, netProfit: m.netProfit,
+                // Margin as a percentage needs revenue to divide by; a month
+                // with none has no margin rather than a zero one.
+                margin: m.revenue > 0 ? (m.netProfit / m.revenue) * 100 : null,
+            };
         });
     }, [invoices, expenses, weeklyLogs, jobsById]);
 
@@ -413,13 +426,15 @@ export default function FinancialsPage() {
                                 <div className="flex items-center justify-between">
                                     <div className="text-left">
                                         <CardTitle className="text-base">Cash flow</CardTitle>
-                                        <CardDescription className="text-[12px] text-text-muted">Revenue collected vs. field costs, by month.</CardDescription>
+                                        <CardDescription className="text-[12px] text-text-muted">The same months compared four ways.</CardDescription>
                                     </div>
                                     <Badge variant="outline" className="bg-bg-primary text-[10px] font-semibold uppercase tracking-wide">Last 6 months</Badge>
                                 </div>
                             </CardHeader>
-                            <CardContent className="p-8">
-                                <RevenueChart data={chartData} />
+                            {/* p-4 on phones: p-8 left a chart narrower than its
+                                own axis labels. */}
+                            <CardContent className="p-4 sm:p-8">
+                                <CashFlowCharts data={chartData} aging={arAging} />
                             </CardContent>
                         </Card>
                     </TabsContent>

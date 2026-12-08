@@ -20,6 +20,7 @@ import { SendInvoiceButton } from '@/components/send-invoice-button';
 import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { numberSortKey } from '@/lib/doc-number';
 import { shortDate } from '@/lib/doc-list-info';
+import { InvoiceAgingBadge } from '@/components/invoice-aging-badge';
 import { cn } from '@/lib/utils';
 import type { ViewMode } from '@/components/view-toggle';
 import type { Invoice } from '@/lib/types';
@@ -123,7 +124,10 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
             </p>
           </div>
           <span className="font-mono text-[13px] font-bold">{money(i.total)}</span>
-          <StatusBadge kind="invoice" value={i.status} />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <StatusBadge kind="invoice" value={i.status} />
+            <InvoiceAgingBadge invoice={i} />
+          </div>
           {/* Fixed columns, so each action sits in the same place down the
               list however long its label happens to be. The columns are wider
               than a phone, so they scroll rather than squash — the alignment

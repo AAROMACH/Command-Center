@@ -4,6 +4,7 @@ import { computeWeeklyLogSettlement, effectiveJobPay, jobFeeRate } from './payro
 import { parseLocalDate, isArchivedJob } from './jobs';
 import { invoiceNet } from './price-lines';
 import { invoiceBalance, isOpenInvoice } from './invoice-balance';
+import { invoiceAging, type AgingBucket } from './invoice-aging';
 
 /**
  * The Financials summary cards, computed in one place so the card values,
@@ -48,8 +49,13 @@ export const weekOfDate = (weekOf: string | undefined): Date | null => {
 };
 
 export type LogAmount = { log: WeeklyLog; amount: number };
-export type AgingBucket = 'Not yet due' | '1–30 days late' | '31–60 days late' | '61–90 days late' | '90+ days late' | 'No due date';
-export const AGING_ORDER: AgingBucket[] = ['Not yet due', '1–30 days late', '31–60 days late', '61–90 days late', '90+ days late', 'No due date'];
+/**
+ * Aging lives in lib/invoice-aging, which the invoice list also reads. It
+ * used to be defined here in 30-day bands while the list showed none at all;
+ * two screens answering "how late is this?" differently is worse than either
+ * answer, so there is one set of bands app-wide.
+ */
+export type { AgingBucket };
 
 /** One completed job's economics. */
 export type JobLine = {
@@ -169,7 +175,8 @@ export type FinancialSummary = {
     margin: number;
     pending: LogAmount[];
     pendingTotal: number;
-    receivables: { invoice: Invoice; bucket: AgingBucket }[];
+    /** `bucket` is null when the invoice has no due date to age from. */
+    receivables: { invoice: Invoice; bucket: AgingBucket | null; balance: number }[];
     receivableTotal: number;
     drafts: Invoice[];
     draftTotal: number;
@@ -187,22 +194,16 @@ export function computeFinancialSummary(
         .filter(l => l.status === 'Submitted')
         .map(log => ({ log, amount: computeWeeklyLogSettlement(log, data.jobsById) }));
 
-    const today = startOfDay(now);
-    const bucketFor = (inv: Invoice): AgingBucket => {
-        const due = parseDate(inv.dueDate);
-        if (!due) return 'No due date';
-        const late = differenceInCalendarDays(today, startOfDay(due));
-        if (late <= 0) return 'Not yet due';
-        if (late <= 30) return '1–30 days late';
-        if (late <= 60) return '31–60 days late';
-        if (late <= 90) return '61–90 days late';
-        return '90+ days late';
-    };
     // Outstanding is what's still owed, not the invoice total: a part-paid
     // invoice belongs in A/R for its remaining balance only (lib/invoice-balance).
+    // `bucket` is null when the invoice has no due date to age from.
     const receivables = data.invoices
         .filter(isOpenInvoice)
-        .map(invoice => ({ invoice, bucket: bucketFor(invoice), balance: invoiceBalance(invoice) }));
+        .map(invoice => ({
+            invoice,
+            bucket: invoiceAging(invoice, now)?.bucket ?? null,
+            balance: invoiceBalance(invoice),
+        }));
     const drafts = data.invoices.filter(inv => inv.status === 'draft');
 
     return {

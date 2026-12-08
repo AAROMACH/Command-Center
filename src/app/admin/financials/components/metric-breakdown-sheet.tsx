@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { Invoice, Technician } from '@/lib/types';
 import { jobTechId } from '@/lib/jobs';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
-import { AGING_ORDER, money, type FinancialSummary, type JobLine } from '@/lib/financial-summary';
+import { money, type FinancialSummary, type JobLine } from '@/lib/financial-summary';
+import { AGING_BUCKETS, AGING_LABEL } from '@/lib/invoice-aging';
 import { parseLocalDate } from '@/lib/jobs';
 
 export type MetricKey = 'revenue' | 'tech' | 'profit' | 'pending' | 'ar';
@@ -232,10 +233,17 @@ export function MetricBreakdownSheet({
             };
         }
         if (metric === 'ar') {
-            const byBucket = new Map(summary.receivables.map(r => [r.invoice.id, r.bucket]));
-            const bucketData = AGING_ORDER
-                .map(b => ({ name: b, value: summary.receivables.filter(r => r.bucket === b).reduce((s, r) => s + money(r.invoice.total), 0) }))
-                .filter(d => d.value > 0);
+            const byBucket = new Map(summary.receivables.map(r => [r.invoice.id, r.bucket ? AGING_LABEL[r.bucket] : 'No due date']));
+            // Bars sum the BALANCE, as the headline A/R figure does. Summing
+            // invoice totals here put a part-paid invoice in the bars at its
+            // full value, so the bands never added up to the number above them.
+            const bucketData = [
+                ...AGING_BUCKETS.map(b => ({
+                    name: AGING_LABEL[b],
+                    value: summary.receivables.filter(r => r.bucket === b).reduce((s, r) => s + money(r.balance), 0),
+                })),
+                { name: 'No due date', value: summary.receivables.filter(r => !r.bucket).reduce((s, r) => s + money(r.balance), 0) },
+            ].filter(d => d.value > 0);
             return {
                 title: 'Outstanding A/R',
                 value: usd(summary.receivableTotal),

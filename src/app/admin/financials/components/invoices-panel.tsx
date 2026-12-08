@@ -40,6 +40,8 @@ import {
     type AgingBucket, type AgingSummary,
 } from '@/lib/invoice-aging';
 import { InvoiceAgingBadge } from '@/components/invoice-aging-badge';
+import { useLinkedItem } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import type { ViewMode } from '@/components/view-toggle';
 
 /**
@@ -238,6 +240,24 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         });
     }, [user?.id, salesOwner]);
 
+    /**
+     * ?invoice=<id> opens that invoice, from a notification about it.
+     *
+     * The status filter is cleared first: an alert about an overdue invoice is
+     * worth following even if the list was last left showing drafts, and the
+     * editor would otherwise open over a list the invoice is not in.
+     */
+    useLinkedItem({
+        param: OPEN_PARAM.invoice,
+        items: invoices,
+        onOpen: invoice => {
+            setInvStatusFilter('all');
+            setAgingFilter(null);
+            setSelectedInvoice(invoice);
+            setIsEditorOpen(true);
+        },
+        onMissing: () => toast({ variant: 'destructive', title: 'Invoice not found', description: 'It may have been deleted.' }),
+    });
 
     // Status options come from the invoices that exist, with counts.
     const invoiceStatusOptions = useMemo(() => {

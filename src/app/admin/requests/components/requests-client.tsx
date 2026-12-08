@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import type { ServiceRequest, Technician, WorkOrder } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/status-badge';
@@ -87,9 +87,15 @@ type RequestsClientProps = {
     requests: ServiceRequest[];
     workOrders?: WorkOrder[];
     isHistory?: boolean;
+    /**
+     * A request to open on arrival (from ?request=<id>). Every tab's list gets
+     * the same id and only the one holding it acts, so the tabs component does
+     * not have to work out which list that is.
+     */
+    openRequestId?: string | null;
 };
 
-export function RequestsClient({ requests = [], workOrders = [], isHistory = false }: RequestsClientProps) {
+export function RequestsClient({ requests = [], workOrders = [], isHistory = false, openRequestId = null }: RequestsClientProps) {
     const router = useRouter();
     const { toast } = useToast();
     const [selectedRequest, setSelectedRequest] = useState<ServiceRequest | null>(null);
@@ -139,6 +145,17 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
         setSelectedRequest(req);
         setIsReviewOpen(true);
     };
+
+    // Open the linked request once it is in this tab's list. Keyed on the id,
+    // so closing the dialog doesn't reopen it on the next snapshot.
+    const openedLink = useRef<string | null>(null);
+    useEffect(() => {
+        if (!openRequestId || openedLink.current === openRequestId) return;
+        const req = requests.find(r => r.id === openRequestId);
+        if (!req) return;
+        openedLink.current = openRequestId;
+        handleOpenReview(req);
+    }, [openRequestId, requests]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const toggleVerify = (field: string) => {
         setVerifiedFields(prev => {

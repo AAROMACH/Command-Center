@@ -8,7 +8,7 @@ import { QuotePreviewButton } from '@/components/doc-preview-button';
 import { useSessionState } from '@/hooks/use-session-state';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { db, auth } from '@/lib/firebase';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
@@ -61,6 +61,8 @@ import { SortControl } from '@/components/list-toolbar';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { TONE_BADGE, statusLabel, type Tone } from '@/lib/status-styles';
 import { parseLocalDate } from '@/lib/jobs';
+import { useLinkedItem } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import { quoteStatusDate, shortDate, showsExpiry } from '@/lib/doc-list-info';
 import { format, parseISO } from 'date-fns';
 import {
@@ -710,6 +712,19 @@ function QuoteDetailDialog({
   );
 }
 
+/**
+ * Which tab a quote is listed under, mirroring how the lists below are
+ * partitioned. Read from a status rather than by searching the tab lists,
+ * because search and sales-owner filters can leave a quote out of all of them
+ * while it still needs opening.
+ */
+const QUOTE_STATUS_TAB: Record<string, string> = {
+  draft: 'draft',
+  sent: 'sent',
+  approved: 'approved',
+  rejected: 'rejected', expired: 'rejected', archived: 'rejected', superseded: 'rejected',
+};
+
 // ── Main Quotes Page ──────────────────────────────────────────────────────────
 
 export default function AdminQuotesPage() {
@@ -788,12 +803,42 @@ export default function AdminQuotesPage() {
   const [sortBy, setSortBy] = useSessionState('admin/quotes:sortBy', 'date');
   const [sortAsc, setSortAsc] = useSessionState('admin/quotes:sortAsc', false);
 
+  /**
+   * Follow ?tab= and ?review= from a link.
+   *
+   * Read through useSearchParams rather than window.location so this re-runs
+   * when the bell pushes a new address while we are already on this page.
+   * It matters most for an invoice alert (?tab=invoices&invoice=…): the
+   * invoices panel only exists while that tab is active, so without the
+   * switch the invoice it names never gets the chance to open.
+   */
+  const urlParams = useSearchParams();
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const reviewId = params.get('review');
+    const reviewId = urlParams?.get('review');
+    const wanted = urlParams?.get('tab');
     if (reviewId) setRequestedReviewId(reviewId);
-    if (reviewId || params.get('tab') === 'reviews') setTab('reviews');
-  }, [setTab]);
+    if (reviewId || wanted === 'reviews') setTab('reviews');
+    else if (wanted === 'invoices') setTab('invoices');
+    // An invoice alert names the invoice even if the tab was left off.
+    else if (urlParams?.get(OPEN_PARAM.invoice)) setTab('invoices');
+  }, [urlParams, setTab]);
+
+  /**
+   * ?quote=<id> opens that quote, from a notification about it.
+   *
+   * Also moves to the tab holding it: the dialog opens over whichever tab was
+   * last used, so closing it would otherwise leave you on a list the quote
+   * isn't in, looking like it had vanished.
+   */
+  useLinkedItem({
+    param: OPEN_PARAM.quote,
+    items: quotes,
+    onOpen: quote => {
+      setTab(QUOTE_STATUS_TAB[String(quote.status || '').toLowerCase()] || 'draft');
+      setSelectedQuoteId(quote.id);
+    },
+    onMissing: () => toast({ variant: 'destructive', title: 'Quote not found', description: 'It may have been deleted.' }),
+  });
 
   // /admin/quotes?leadId=… (from the CRM drawer) opens New Quote prefilled.
   useEffect(() => {

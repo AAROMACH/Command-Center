@@ -8,6 +8,8 @@ import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import { useState, useEffect, useMemo } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { usePathname, useRouter } from 'next/navigation';
+import { useLinkedItem } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import Link from 'next/link';
 import { db } from '@/lib/firebase';
 import { collection, updateDoc, doc, addDoc } from 'firebase/firestore';
@@ -225,6 +227,13 @@ export default function CRMPage() {
   const [editLead, setEditLead] = useState<Lead | null>(null);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  // ?lead=<id> opens that lead's drawer, from a notification about it. The
+  // pipeline tab holds the lead lists, so My Day would show it behind nothing.
+  useLinkedItem({
+    param: OPEN_PARAM.lead,
+    items: leads,
+    onOpen: lead => { setCrmTab('pipeline'); setSelectedLead(lead); },
+  });
   const [closing, setClosing] = useState<{ lead: Lead; outcome: 'won' | 'lost' } | null>(null);
   const [currentUserId, setCurrentUserId] = useState('');
   const { user: currentUser } = useAuth();

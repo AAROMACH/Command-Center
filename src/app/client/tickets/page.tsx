@@ -54,6 +54,8 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { useLinkedItem, useRevealRow } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
@@ -83,6 +85,28 @@ export default function ClientTicketsPage() {
     const [searchQuery, setSearchQuery] = useSessionState('client/tickets:searchQuery', "");
     const [sortBy, setSortBy] = useSessionState<SortOption>('client/tickets:sortBy', 'newest');
     const [isNewTicketOpen, setIsNewTicketOpen] = useState(false);
+    const [ticketTab, setTicketTab] = useState('requested');
+    const [linkedTicketId, setLinkedTicketId] = useState<string | null>(null);
+
+    /**
+     * ?request=<id> brings that ticket into view, from a notification about it.
+     *
+     * Looked up against every request, not the filtered list, and the search
+     * box is cleared: an alert about one ticket should not be defeated by a
+     * search typed days ago and remembered for the tab.
+     */
+    useLinkedItem({
+        param: OPEN_PARAM.request,
+        items: allRequests,
+        onOpen: req => {
+            const status = String(req.status || '');
+            setSearchQuery('');
+            setTicketTab(['approved'].includes(status) ? 'approved'
+                : ['closed', 'rejected', 'denied', 'archived'].includes(status) ? 'closed'
+                : 'requested');
+            setLinkedTicketId(req.id);
+        },
+    });
     
     // Saved sites picker
     const [isSiteRegistryOpen, setIsSiteRegistryOpen] = useState(false);
@@ -326,7 +350,7 @@ export default function ClientTicketsPage() {
                 />
             </div>
 
-            <Tabs defaultValue="requested" className="w-full text-left">
+            <Tabs value={ticketTab} onValueChange={setTicketTab} className="w-full text-left">
                 <TabsList className="tabs mb-4">
                     <TabsTrigger value="requested" className="tab">Open</TabsTrigger>
                     <TabsTrigger value="approved" className="tab">Approved</TabsTrigger>
@@ -334,17 +358,17 @@ export default function ClientTicketsPage() {
                 </TabsList>
 
                 <TabsContent value="requested" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="requested" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
+                    <TicketList company={currentUser?.clientCompany || null} pagerKey="requested" revealId={linkedTicketId} searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
                         requests={myRequests.filter(r => ['new', 'reviewed', 'pending_review', 'pending'].includes(r.status as string))} />
                 </TabsContent>
                 
                 <TabsContent value="approved" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="approved" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
+                    <TicketList company={currentUser?.clientCompany || null} pagerKey="approved" revealId={linkedTicketId} searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
                         requests={myRequests.filter(r => r.status === 'approved')} />
                 </TabsContent>
 
                 <TabsContent value="closed" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="closed" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
+                    <TicketList company={currentUser?.clientCompany || null} pagerKey="closed" revealId={linkedTicketId} searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
                         requests={myRequests.filter(r => ['closed', 'rejected', 'denied', 'archived'].includes(r.status as string))} />
                 </TabsContent>
             </Tabs>
@@ -508,8 +532,13 @@ export default function ClientTicketsPage() {
     );
 }
 
-function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, company }: {
+function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, company, revealId = null }: {
     requests: ServiceRequest[];
+    /**
+     * A ticket to bring into view (from ?request=<id>). Each tab's list gets
+     * the same id and only the one holding it reacts.
+     */
+    revealId?: string | null;
     /** The client's company — every tracker query is scoped to it. */
     company: string | null;
     pagerKey: string;
@@ -518,6 +547,7 @@ function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, c
     resetKeys: unknown[];
 }) {
     const pager = usePaged(requests, PAGE_SIZES_SMALL, `client-requests-${pagerKey}`, resetKeys);
+    const highlighted = useRevealRow({ id: revealId, rows: requests, pager });
     if (requests.length === 0) {
         return searching
             ? <EmptyState icon={SearchCode} title="No requests match your search" action={<Button variant="outline" size="sm" onClick={onClearSearch}>Clear search</Button>} />
@@ -526,7 +556,9 @@ function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, c
     return (
         <div className="space-y-3 text-left">
             {pager.items.map(ticket => (
-                <Card key={ticket.id} className="rounded-xl border-border-main bg-bg-secondary shadow-sm transition-colors hover:border-text-muted">
+                <Card key={ticket.id} data-reveal={ticket.id}
+                    className={cn('rounded-xl border-border-main bg-bg-secondary shadow-sm transition-colors hover:border-text-muted',
+                        highlighted === ticket.id && 'border-brand-red ring-2 ring-brand-red/30')}>
                     <CardContent className="p-4 text-left space-y-3">
                     <div className="flex items-center justify-between gap-4 text-left">
                         <div className="min-w-0 flex-1 space-y-1 text-left">

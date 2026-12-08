@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { approveQuote, canApproveQuotes, requestQuoteApproval, returnQuote } from '@/lib/approvals';
 import { discountLineLabel } from '@/lib/price-lines';
 import type { Quote } from '@/lib/types';
+import { useLinkedItem } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 
 const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
@@ -35,6 +37,9 @@ export default function TechApprovalsPage() {
     snap => { setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)).filter(q => q.status === 'draft')); setLoading(false); setError(''); },
     e => { setLoading(false); setError(e.code === 'permission-denied' ? 'Your account can’t read quotes yet — the office needs to publish the updated database rules.' : e.message); },
   ), []);
+
+  // ?quote=<id> opens that quote, from the approval-request notification.
+  useLinkedItem({ param: OPEN_PARAM.quote, items: quotes, onOpen: q => setOpenId(q.id) });
 
   const sorted = useMemo(() => [...quotes].sort((a, b) => (a.internalApproval?.requestedAt || '').localeCompare(b.internalApproval?.requestedAt || '')), [quotes]);
   const open = quotes.find(q => q.id === openId) || null;

@@ -29,6 +29,8 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
+import { useLinkedItem, useRevealRow } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import { ViewToggle, useViewMode, type ViewMode } from '@/components/view-toggle';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
@@ -42,6 +44,8 @@ export default function ClientProjectsPage() {
     const [mounted, setMounted] = useState(false);
     const [viewMode, setViewMode] = useViewMode('client-projects');
     const [searchQuery, setSearchQuery] = useSessionState('client/projects:searchQuery', "");
+    const [projectTab, setProjectTab] = useState('active');
+    const [linkedProjectId, setLinkedProjectId] = useState<string | null>(null);
 
     useEffect(() => {
         setMounted(true);
@@ -53,6 +57,22 @@ export default function ClientProjectsPage() {
     }, []);
 
     const allProjects = useClientProjects(currentUser);
+
+    /**
+     * ?project=<id> brings that project into view, from a notification about
+     * it. Looked up against every project and the search cleared, so a search
+     * remembered for the tab cannot hide what the alert was about.
+     */
+    useLinkedItem({
+        param: OPEN_PARAM.project,
+        items: allProjects,
+        onOpen: project => {
+            setSearchQuery('');
+            setProjectTab(project.status === 'on-hold' ? 'on-hold'
+                : project.status === 'completed' ? 'completed' : 'active');
+            setLinkedProjectId(project.id);
+        },
+    });
 
     // Daily logs per project — a client may read only their own projects'
     // logs, so an unfiltered collection read was rejected outright.
@@ -117,7 +137,7 @@ export default function ClientProjectsPage() {
                 <ViewToggle value={viewMode} onChange={setViewMode} />
             </div>
 
-            <Tabs defaultValue="active" className="w-full">
+            <Tabs value={projectTab} onValueChange={setProjectTab} className="w-full">
                 <TabsList className="tabs mb-4">
                     <TabsTrigger value="active" className="tab">
                         Active <span className="tab-count">({activeProjects.length})</span>
@@ -131,20 +151,30 @@ export default function ClientProjectsPage() {
                 </TabsList>
 
                 <TabsContent value="active" className="space-y-6 mt-0">
-                    <ProjectsList projects={activeProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={activeProjects} revealId={linkedProjectId} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
                 </TabsContent>
                 <TabsContent value="on-hold" className="space-y-6 mt-0">
-                    <ProjectsList projects={onHoldProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={onHoldProjects} revealId={linkedProjectId} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
                 </TabsContent>
                 <TabsContent value="completed" className="space-y-6 mt-0">
-                    <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={completedProjects} revealId={linkedProjectId} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
                 </TabsContent>
             </Tabs>
         </div>
     );
 }
 
-function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean }) {
+function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, revealId = null }: {
+    projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string,
+    technicians: Technician[], viewMode: ViewMode, searching: boolean,
+    /**
+     * A project to bring into view (from ?project=<id>). Each tab's list gets
+     * the same id and only the one holding it reacts.
+     */
+    revealId?: string | null,
+}) {
+    // No pager on this list — every project in the tab is on screen already.
+    const highlighted = useRevealRow({ id: revealId, rows: projects });
     if (projects.length === 0) {
         return (
             <EmptyState icon={Briefcase} title={searching ? 'No projects match your search' : 'No projects here yet'} />
@@ -158,7 +188,9 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                     const progress = getProjectProgress(project);
                     const phaseCount = project.phases?.length || 0;
                     return (
-                        <div key={project.id} className="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary">
+                        <div key={project.id} data-reveal={project.id}
+                            className={cn('flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary',
+                                highlighted === project.id && 'border-brand-red ring-2 ring-brand-red/30')}>
                             <div className="flex-1 min-w-0">
                                 <p className="text-[13px] font-semibold text-text-primary truncate">{project.name}</p>
                                 <p className="text-[11px] text-text-muted truncate">
@@ -185,7 +217,9 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                 const leadTech = projectLead(project, technicians);
 
                 return (
-                    <Card key={project.id} className="rounded-xl bg-bg-secondary border-border-main overflow-hidden shadow-sm text-left">
+                    <Card key={project.id} data-reveal={project.id}
+                        className={cn('rounded-xl bg-bg-secondary border-border-main overflow-hidden shadow-sm text-left',
+                            highlighted === project.id && 'border-brand-red ring-2 ring-brand-red/30')}>
                         <CardHeader className="border-b border-border-sub pb-6 text-left">
                             <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 text-left">
                                 <div className="space-y-1 text-left">

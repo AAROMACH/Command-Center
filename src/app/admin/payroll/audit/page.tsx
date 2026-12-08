@@ -1,4 +1,6 @@
 'use client';
+import { useLinkedItem, setLinkParam } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import { logDisplayStatus, pickPrimaryLog, staffBankLogForWeek } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
@@ -209,25 +211,16 @@ export default function PayrollAuditPage() {
         return () => { unsubT(); unsubL(); unsubAdj(); unsubWO(); unsubAsmt(); unsubPlans(); unsubEntries(); };
     }, []);
 
-    // The open log is kept in the address (?log=<id>) so a refresh reopens it.
-    const setLogParam = (id: string | null) => {
-        try {
-            const url = new URL(window.location.href);
-            if (id) url.searchParams.set('log', id); else url.searchParams.delete('log');
-            window.history.replaceState(window.history.state, '', url.toString());
-        } catch { /* address unchanged */ }
-    };
+    // The open log is kept in the address (?log=<id>) so a refresh reopens it,
+    // and so a notification about one log opens that log.
+    const setLogParam = (id: string | null) => setLinkParam(OPEN_PARAM.weeklyLog, id);
     const openReview = (log: WeeklyLog) => { setReviewLog(log); setReviewOpen(true); setLogParam(log.id); };
     const setReviewOpenAndUrl = (open: boolean) => { setReviewOpen(open); if (!open) setLogParam(null); };
-    const restoredLog = useRef(false);
-    useEffect(() => {
-        if (restoredLog.current || !weeklyLogs.length) return;
-        restoredLog.current = true;
-        const id = new URLSearchParams(window.location.search).get('log');
-        const log = id ? weeklyLogs.find(l => l.id === id) : undefined;
-        if (log) { setReviewLog(log); setReviewOpen(true); }
-        else if (id) setLogParam(null);
-    }, [weeklyLogs]);
+    useLinkedItem({
+        param: OPEN_PARAM.weeklyLog,
+        items: weeklyLogs,
+        onOpen: log => { setReviewLog(log); setReviewOpen(true); },
+    });
 
     // Clicking a job inside an expanded log opens the shared job side panel.
     const [panelJob, setPanelJob] = useState<WorkOrder | null>(null);

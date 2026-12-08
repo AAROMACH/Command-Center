@@ -25,6 +25,8 @@ import { uploadFile } from '@/lib/upload';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useLinkedItem } from '@/hooks/use-linked-item';
+import { OPEN_PARAM } from '@/lib/notification-links';
 import { 
     Check,
     X,
@@ -128,6 +130,9 @@ export default function TechWeeklyLogPage() {
     const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
     const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLog[]>([]);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
+    // ?log=<id> opens that week, from a notification about it (approved,
+    // rejected, or a payroll question).
+    useLinkedItem({ param: OPEN_PARAM.weeklyLog, items: weeklyLogs, onOpen: log => setSelectedLogId(log.id) });
     const [assignedWorkOrders, setAssignedWorkOrders] = useState<WorkOrder[]>([]);
     const [myPayrollDisputes, setMyPayrollDisputes] = useState<PayrollDispute[]>([]);
     // Jobs this tech assisted on as a helper (lead tech owns the primary

@@ -1,6 +1,6 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import { type LucideIcon } from 'lucide-react';
+import { BackLink } from '@/components/nav-history';
 import { cn } from '@/lib/utils';
 
 /**
@@ -20,11 +20,9 @@ export function PageHeader({ eyebrow, icon: Icon, title, subtitle, actions, back
     return (
         <header className={cn('page-header', className)}>
             <div className="min-w-0 text-left">
-                {back && (
-                    <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-[12px] font-medium text-text-muted hover:text-text-primary">
-                        <ChevronLeft size={14} /> {back.label}
-                    </Link>
-                )}
+                {/* Goes to the page you came from, not a fixed parent — see
+                    lib/nav-history. `back` is the fallback for a deep link. */}
+                {back && <BackLink href={back.href} label={back.label} />}
                 {eyebrow && (
                     <p className="page-eyebrow flex items-center gap-1.5">
                         {Icon && <Icon size={12} />}

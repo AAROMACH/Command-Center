@@ -47,7 +47,7 @@ export function useSiteWalks(scope: { all: true } | { techId: string | null }) {
   return { walks, loading };
 }
 
-export function SiteWalkList({ walks, loading, onOpen, techs, search = '', canDelete, onDelete }: {
+export function SiteWalkList({ walks, loading, onOpen, techs, search = '', canDelete, onDelete, viewMode = 'grid' }: {
   walks: SiteWalk[];
   loading: boolean;
   onOpen: (w: SiteWalk) => void;
@@ -57,6 +57,8 @@ export function SiteWalkList({ walks, loading, onOpen, techs, search = '', canDe
   /** Office view: assign a draft walk to a tech (for a walk they'll do on site). */
   techs?: Technician[];
   search?: string;
+  /** Follows the host page's card/list toggle — it used to ignore it entirely. */
+  viewMode?: 'grid' | 'list';
 }) {
   const [filter, setFilter] = useState<'open' | 'submitted' | 'approved' | 'all'>('open');
   const q = search.trim().toLowerCase();
@@ -77,7 +79,7 @@ export function SiteWalkList({ walks, loading, onOpen, techs, search = '', canDe
         ))}
       </div>
       {!loading && !shown.length && <EmptyState icon={ClipboardList} title="No site walks here" description="Start a site walk to scope a job on site or from plans." />}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div className={cn('grid gap-3', viewMode === 'grid' ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1')}>
         {shown.map(w => {
           const st = WALK_STATUS[w.status];
           return (

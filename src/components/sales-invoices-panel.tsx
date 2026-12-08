@@ -16,6 +16,9 @@ import { StatusBadge } from '@/components/status-badge';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { SendInvoiceButton } from '@/components/send-invoice-button';
 import { numberSortKey } from '@/lib/doc-number';
+import { shortDate } from '@/lib/doc-list-info';
+import { cn } from '@/lib/utils';
+import type { ViewMode } from '@/components/view-toggle';
 import type { Invoice } from '@/lib/types';
 
 const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
@@ -25,8 +28,10 @@ const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3
  * permission (admin.crm.send_invoice): send or resend invoices the office has
  * approved, and download the PDF. No editing, approving or payments.
  */
-export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = false }: {
+export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = false, viewMode = 'list' }: {
   search?: string;
+  /** Follows the host page's card/list toggle. */
+  viewMode?: ViewMode;
   /** "Create invoices" (admin.crm.create_invoice): new invoice, bill completed jobs, edit/submit own drafts. */
   canCreate?: boolean;
   /** "Send invoices" (admin.crm.send_invoice): send approved invoices. */
@@ -94,23 +99,45 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
     <div className="space-y-2">
       {toolbar}
       <p className="text-[12px] text-text-muted">Open invoices.{canSend ? ' Send the approved ones to the client;' : ''} drafts go to a Super or Payroll Admin for approval{canCreate ? ' — submit yours when it’s ready' : ''}.</p>
-      {rows.map(i => (
-        <div key={i.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5">
-          <div className="min-w-0 flex-1">
+      <div className={cn('grid gap-2', viewMode === 'grid' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1')}>
+      {rows.map(i => {
+        const mayAct = canSend || (canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved');
+        return (
+        <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5">
+          <div className="min-w-0 flex-1 basis-[200px]">
             <p className="text-[13px] font-semibold text-text-primary truncate">{i.clientName || 'Client'}</p>
-            <p className="text-[12px] text-text-muted"><span className="font-mono">{i.invoiceNumber}</span>{i.dueDate ? ` · due ${i.dueDate}` : ''}</p>
+            {/* Issued as well as due: "due the 15th" means nothing without
+                knowing when the clock started. */}
+            <p className="text-[12px] text-text-muted truncate">
+              <span className="font-mono">{i.invoiceNumber}</span>
+              {shortDate(i.issueDate) ? ` · issued ${shortDate(i.issueDate)}` : ''}
+              {shortDate(i.dueDate) ? ` · due ${shortDate(i.dueDate)}` : ''}
+            </p>
           </div>
           <span className="font-mono text-[13px] font-bold">{money(i.total)}</span>
           <StatusBadge kind="invoice" value={i.status} />
-          {canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved' && (
-            <Button size="sm" variant="outline" className="h-8 px-2.5 text-[12px]" onClick={() => setEditing(i)}><Pencil size={13} className="mr-1" /> Edit</Button>
-          )}
-          {(canSend || (canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved')) && (
-            <SendInvoiceButton invoice={i} salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 px-2.5 text-[12px]" />
-          )}
-          <InvoicePdfButton invoice={i} className="h-8 px-2.5 text-[12px]" />
+          {/* Fixed columns, so Edit / Review / Send / Download sit in the same
+              places down the list however long each label happens to be. The
+              four columns are wider than a phone, so they scroll rather than
+              squash — the alignment is the point. */}
+          <div className="-mx-1 max-w-full overflow-x-auto px-1">
+          <div className="grid w-fit grid-cols-[78px_150px_94px_34px] items-center gap-1.5">
+            <div>
+              {canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved' && (
+                <Button size="sm" variant="outline" className="h-8 w-full px-2 text-[12px]" onClick={() => setEditing(i)}>
+                  <Pencil size={13} className="mr-1 shrink-0" /> Edit
+                </Button>
+              )}
+            </div>
+            <div>{mayAct && <SendInvoiceButton invoice={i} slot="review" salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 w-full px-2 text-[12px]" />}</div>
+            <div>{mayAct && <SendInvoiceButton invoice={i} slot="send" salesMode salesCanSubmit={canCreate && mine(i)} className="h-8 w-full px-2 text-[12px]" />}</div>
+            <InvoicePdfButton invoice={i} label={null} className="h-8 w-full px-0" />
+          </div>
+          </div>
         </div>
-      ))}
+        );
+      })}
+      </div>
       {dialogs}
     </div>
   );

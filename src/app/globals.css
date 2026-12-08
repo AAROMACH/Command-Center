@@ -349,6 +349,17 @@
   .tab-count {
     @apply ml-1 opacity-80;
   }
+  /* The count pill on a tab. It used to be brand red with white text, which
+     is also the selected tab's own background — so the count on the tab you
+     were standing on disappeared into it, and Draft read as having none. On
+     the selected tab it inverts instead. */
+  .tab-badge {
+    @apply ml-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-brand-red px-1 text-[10px] font-bold leading-none text-white;
+  }
+  .tab.active .tab-badge,
+  .tab[data-state="active"] .tab-badge {
+    @apply bg-white text-brand-red;
+  }
   .table-wrap {
     @apply overflow-x-auto rounded-lg border border-border-main bg-bg-secondary;
   }

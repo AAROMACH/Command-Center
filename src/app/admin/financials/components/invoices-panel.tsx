@@ -30,6 +30,80 @@ import { SortControl } from '@/components/list-toolbar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
+import { shortDate } from '@/lib/doc-list-info';
+import type { ViewMode } from '@/components/view-toggle';
+
+/**
+ * Preview · Download · Review · Send, in four fixed columns so they sit in the
+ * same four places on every row and card. Laid out by flex before, the column
+ * shifted from row to row because "Resend" is shorter than "Send invoice", and
+ * the eye had to find each button again. An empty slot stays empty rather than
+ * closing up — review and send are never the same invoice, so one of those two
+ * columns is always blank.
+ */
+function InvoiceActions({ invoice, onRestore }: { invoice: Invoice; onRestore: (i: Invoice) => void }) {
+    return (
+        <div className="grid w-fit grid-cols-[86px_32px_150px_94px] items-center gap-1.5">
+            <InvoicePreviewButton invoice={invoice} className="h-7 w-full px-2 text-[12px]" />
+            <InvoicePdfButton invoice={invoice} label={null} className="h-7 w-full px-0" />
+            <SendInvoiceButton invoice={invoice} slot="review" className="h-7 w-full px-2 text-[12px]" />
+            <div>
+                {/* A voided invoice has no send or review step. Reopening it beats
+                    rebuilding the whole thing line by line, so it takes that slot. */}
+                {invoice.status === 'void' ? (
+                    <Button size="sm" variant="outline"
+                        className="h-7 w-full px-2 text-[12px] border-text-green/30 text-text-green hover:bg-text-green/5"
+                        onClick={() => onRestore(invoice)}>
+                        <RotateCcw size={13} className="mr-1.5 shrink-0" />Reopen
+                    </Button>
+                ) : invoice.status !== 'paid' ? (
+                    <SendInvoiceButton invoice={invoice} slot="send" className="h-7 w-full px-2 text-[12px]" />
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
+/** The draft-approval chip that rides alongside the status badge. */
+function ApprovalChip({ invoice }: { invoice: Invoice }) {
+    if (invoice.status !== 'draft' || !invoice.approval || invoice.approval.status === 'approved') return null;
+    return (
+        <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap',
+            invoice.approval.status === 'pending' ? 'bg-accent-gold/15 text-accent-gold' : 'bg-brand-red/10 text-brand-red')}
+            title={invoice.approval.note || undefined}>{approvalLabel(invoice.approval)}</span>
+    );
+}
+
+/** Card view — the same facts the table row carries, including both dates. */
+function InvoiceCard({ invoice, onOpen, onRestore }: {
+    invoice: Invoice; onOpen: () => void; onRestore: (i: Invoice) => void;
+}) {
+    const tone = statusTone('invoice', invoice.status);
+    return (
+        <div className={cn('rounded-xl border border-border-sub border-l-4 bg-bg-secondary hover:border-border-main transition-colors', TONE_BORDER[tone])}>
+            <button type="button" onClick={onOpen} className="w-full space-y-2 p-4 text-left">
+                <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-text-primary">{invoice.clientName || 'Client'}</p>
+                        <p className={cn('font-mono text-[12px] font-bold', TONE_TEXT[tone])}>{invoice.invoiceNumber}</p>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                        <StatusBadge kind="invoice" value={invoice.status} className="h-6 px-2.5 text-[11px]" />
+                        <ApprovalChip invoice={invoice} />
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-muted">
+                    <span className="font-mono text-[13px] font-bold text-text-primary tabular-nums">${(Number(invoice.total) || 0).toFixed(2)}</span>
+                    {shortDate(invoice.issueDate) && <span>Issued {shortDate(invoice.issueDate)}</span>}
+                    {shortDate(invoice.dueDate) && <span>Due {shortDate(invoice.dueDate)}</span>}
+                </div>
+            </button>
+            <div className="overflow-x-auto px-4 pb-3" onClick={e => e.stopPropagation()}>
+                <InvoiceActions invoice={invoice} onRestore={onRestore} />
+            </div>
+        </div>
+    );
+}
 
 const INVOICE_SORTS = [
     { value: 'date', label: 'Due date' },
@@ -44,11 +118,17 @@ const INVOICE_SORTS = [
  * Quotes & Invoices, so both places create and edit invoices the same way.
  * `search` comes from the host page's search box.
  */
-export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = false }: {
+export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = false, viewMode = 'list' }: {
     search?: string;
     onResetSearch?: () => void;
     /** Quotes & Invoices has its own New → Invoice button. */
     hideNewButton?: boolean;
+    /**
+     * Follows the host page's card/list toggle. Financials has no toggle and
+     * stays on the table; on Quotes & Invoices the Invoices tab used to ignore
+     * the toggle entirely, so switching to cards changed every tab but that one.
+     */
+    viewMode?: ViewMode;
 }) {
     const [invoices, setInvoices] = useState<Invoice[]>([]);
     const [invStatusFilter, setInvStatusFilter] = useState('all');
@@ -148,6 +228,15 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         }
     };
 
+    const emptyState = (
+        <div className="p-4">
+            {invoices.length === 0
+                ? <EmptyState compact icon={FileText} title="No invoices yet" description="Create an invoice to bill a client." />
+                : <EmptyState compact icon={FileText} title="No invoices match these filters"
+                    action={<Button size="sm" variant="outline" onClick={() => { onResetSearch?.(); setInvStatusFilter('all'); }}>Reset filters</Button>} />}
+        </div>
+    );
+
     return (
         <>
             <Card>
@@ -179,13 +268,28 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                         <Download size={14} className="mr-1.5" />Export CSV ({filteredInvoices.length})
                     </Button>
                 </div>
+                {viewMode === 'grid' ? (
+                    <CardContent className="p-4 pt-0">
+                        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                            {invoicePager.items.map(invoice => (
+                                <InvoiceCard key={invoice.id} invoice={invoice} onRestore={restoreInvoice}
+                                    onOpen={() => { setSelectedInvoice(invoice); setIsEditorOpen(true); }} />
+                            ))}
+                        </div>
+                        {filteredInvoices.length === 0 && emptyState}
+                        <ListPager pager={invoicePager} noun="invoices" />
+                    </CardContent>
+                ) : (
                 <CardContent className="table-wrap p-0">
                     <Table>
                         <TableHeader>
                             <TableRow className="hover:bg-transparent border-border-sub">
                                 <TableHead className="pl-6">Invoice #</TableHead>
                                 <TableHead>Client</TableHead>
-                                <TableHead>Due date</TableHead>
+                                {/* Issued beside due: "due the 15th" means nothing
+                                    without knowing when the clock started. */}
+                                <TableHead className="whitespace-nowrap">Issued</TableHead>
+                                <TableHead className="whitespace-nowrap">Due date</TableHead>
                                 <TableHead>Total</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead className="text-right">Actions</TableHead>
@@ -202,7 +306,8 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                         {invoice.invoiceNumber}
                                     </TableCell>
                                     <TableCell className="text-sm font-semibold">{invoice.clientName}</TableCell>
-                                    <TableCell className="text-xs text-text-muted">{invoice.dueDate}</TableCell>
+                                    <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.issueDate) || '—'}</TableCell>
+                                    <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.dueDate) || '—'}</TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${(Number(invoice.total) || 0).toFixed(2)}</TableCell>
                                     {/* Status on its own, and big enough to read down the
                                         column; the buttons sat beside it before, so neither
@@ -210,43 +315,20 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     <TableCell>
                                         <div className="flex flex-wrap items-center gap-1.5">
                                             <StatusBadge kind="invoice" value={invoice.status} className="h-6 px-2.5 text-[11px]" />
-                                            {invoice.status === 'draft' && invoice.approval && invoice.approval.status !== 'approved' && (
-                                                <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide whitespace-nowrap', invoice.approval.status === 'pending' ? 'bg-accent-gold/15 text-accent-gold' : 'bg-brand-red/10 text-brand-red')}
-                                                    title={invoice.approval.note || undefined}>{approvalLabel(invoice.approval)}</span>
-                                            )}
+                                            <ApprovalChip invoice={invoice} />
                                         </div>
                                     </TableCell>
-                                    <TableCell onClick={e => e.stopPropagation()}>
-                                        <div className="flex items-center justify-end gap-1.5">
-                                            {/* A voided invoice is still the work that was
-                                                billed. Reopening it beats rebuilding the
-                                                whole thing line by line. */}
-                                            {invoice.status === 'void' && (
-                                                <Button size="sm" variant="outline"
-                                                    className="h-7 px-2 text-[12px] border-text-green/30 text-text-green hover:bg-text-green/5"
-                                                    onClick={() => restoreInvoice(invoice)}>
-                                                    <RotateCcw size={13} className="mr-1.5" />Reopen
-                                                </Button>
-                                            )}
-                                            <InvoicePreviewButton invoice={invoice} className="h-7 px-2 text-[12px]" />
-                                            {invoice.status !== 'paid' && <SendInvoiceButton invoice={invoice} className="h-7 px-2 text-[12px]" />}
-                                            <InvoicePdfButton invoice={invoice} className="h-7 px-2 text-[12px]" />
-                                        </div>
+                                    <TableCell onClick={e => e.stopPropagation()} className="w-px">
+                                        <div className="ml-auto w-fit"><InvoiceActions invoice={invoice} onRestore={restoreInvoice} /></div>
                                     </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
                     </Table>
-                    {filteredInvoices.length === 0 && (
-                        <div className="p-4">
-                            {invoices.length === 0
-                                ? <EmptyState compact icon={FileText} title="No invoices yet" description="Create an invoice to bill a client." />
-                                : <EmptyState compact icon={FileText} title="No invoices match these filters"
-                                    action={<Button size="sm" variant="outline" onClick={() => { onResetSearch?.(); setInvStatusFilter('all'); }}>Reset filters</Button>} />}
-                        </div>
-                    )}
+                    {filteredInvoices.length === 0 && emptyState}
                     <div className="px-4"><ListPager pager={invoicePager} noun="invoices" /></div>
                 </CardContent>
+                )}
             </Card>
             <BillJobsDialog open={billJobsOpen} onClose={() => setBillJobsOpen(false)} />
             <PriceDocEditor

@@ -58,6 +58,7 @@ import { SortControl } from '@/components/list-toolbar';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { TONE_BADGE, statusLabel, type Tone } from '@/lib/status-styles';
 import { parseLocalDate } from '@/lib/jobs';
+import { quoteStatusDate, shortDate, showsExpiry } from '@/lib/doc-list-info';
 import { format, parseISO } from 'date-fns';
 import {
   FileSearch, Plus, Send, Copy, Clock, CheckCircle2, XCircle,
@@ -236,6 +237,7 @@ function ApprovalBadge({ quote }: { quote: Quote }) {
 // ── Quote Card ────────────────────────────────────────────────────────────────
 
 function QuoteCard({ quote, onClick }: { quote: Quote; onClick: () => void }) {
+  const statusDate = quoteStatusDate(quote);
   return (
     <button type="button" onClick={onClick}
       className="w-full rounded-xl border border-border-sub border-l-4 border-l-brand-blue bg-bg-secondary p-4 space-y-3 text-left hover:border-border-main hover:border-l-brand-blue transition-colors">
@@ -246,11 +248,15 @@ function QuoteCard({ quote, onClick }: { quote: Quote; onClick: () => void }) {
         </div>
         <div className="flex flex-col items-end gap-1"><QuoteStatusBadge status={quote.status} /><ApprovalBadge quote={quote} /></div>
       </div>
-      <div className="flex items-center gap-3 text-[12px] text-text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-muted">
         <span className="font-mono">{quote.quoteNumber}</span>
         <span className="font-bold text-text-primary">{fmtMoney(quote.total)}</span>
-        {quote.expirationDate && (
-          <span className="flex items-center gap-1"><Clock size={12} />Expires {quote.expirationDate}</span>
+        {/* The date that explains the badge. Every tab showed the same three
+            facts before, so Sent and Draft read identically — when it actually
+            went out was only in the detail dialog. */}
+        {statusDate && <span className="whitespace-nowrap">{statusDate.label} {statusDate.text}</span>}
+        {showsExpiry(quote) && (
+          <span className="flex items-center gap-1 whitespace-nowrap"><Clock size={12} />Expires {shortDate(quote.expirationDate)}</span>
         )}
       </div>
       {quote.lineItems.length > 0 && (
@@ -261,6 +267,7 @@ function QuoteCard({ quote, onClick }: { quote: Quote; onClick: () => void }) {
 }
 
 function QuoteRow({ quote, onClick }: { quote: Quote; onClick: () => void }) {
+  const statusDate = quoteStatusDate(quote);
   return (
     <button type="button" onClick={onClick}
       className="w-full flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub border-l-4 border-l-brand-blue bg-bg-secondary hover:border-border-main hover:border-l-brand-blue transition-colors text-left">
@@ -270,8 +277,11 @@ function QuoteRow({ quote, onClick }: { quote: Quote; onClick: () => void }) {
           <span className="font-mono">{quote.quoteNumber}</span> · {quote.customerName || quote.customerCompany}
         </p>
       </div>
-      {quote.expirationDate && (
-        <span className="hidden md:flex items-center gap-1 text-[12px] text-text-muted shrink-0"><Clock size={12} />Expires {quote.expirationDate}</span>
+      {statusDate && (
+        <span className="hidden shrink-0 whitespace-nowrap text-[12px] text-text-muted sm:block">{statusDate.label} {statusDate.text}</span>
+      )}
+      {showsExpiry(quote) && (
+        <span className="hidden md:flex items-center gap-1 text-[12px] text-text-muted shrink-0 whitespace-nowrap"><Clock size={12} />Expires {shortDate(quote.expirationDate)}</span>
       )}
       <span className="text-[12px] font-bold text-text-primary shrink-0">{fmtMoney(quote.total)}</span>
       <ApprovalBadge quote={quote} />
@@ -829,7 +839,7 @@ export default function AdminQuotesPage() {
   function TabCount({ n }: { n: number }) {
     if (!n) return null;
     return (
-      <span className="ml-1.5 inline-flex items-center justify-center rounded-full bg-brand-red text-white text-[10px] font-bold min-w-[16px] h-4 px-1">
+      <span className="tab-badge">
         {n}
       </span>
     );
@@ -912,7 +922,7 @@ export default function AdminQuotesPage() {
         </TabsList>
 
         <TabsContent value="walks" className="mt-0">
-          <SiteWalkList walks={walks} loading={walksLoading} onOpen={openWalk} techs={walkTechs} search={search}
+          <SiteWalkList walks={walks} loading={walksLoading} onOpen={openWalk} techs={walkTechs} search={search} viewMode={viewMode}
             canDelete={w => !inSalesPortal || w.createdBy === authUser?.id}
             onDelete={async w => {
               if (!confirm(`Delete the site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`)) return;
@@ -925,8 +935,8 @@ export default function AdminQuotesPage() {
         <TabsContent value="approved" className="mt-0">{grid(approved, '2')}</TabsContent>
         <TabsContent value="rejected" className="mt-0">{grid(rejected, '3')}</TabsContent>
         <TabsContent value="invoices" className="mt-0">{inSalesPortal
-          ? ((canSendInvoices || canCreateInvoices) && <SalesInvoicesPanel search={search} canSend={canSendInvoices} canCreate={canCreateInvoices} />)
-          : <InvoicesPanel search={search} onResetSearch={() => setSearch('')} hideNewButton />}</TabsContent>
+          ? ((canSendInvoices || canCreateInvoices) && <SalesInvoicesPanel search={search} canSend={canSendInvoices} canCreate={canCreateInvoices} viewMode={viewMode} />)
+          : <InvoicesPanel search={search} onResetSearch={() => setSearch('')} hideNewButton viewMode={viewMode} />}</TabsContent>
       </Tabs>
 
       <NewQuoteDialog

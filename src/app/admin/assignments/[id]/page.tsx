@@ -28,6 +28,9 @@ import {
   CATEGORY_LABEL, type EventCategory,
 } from '@/lib/assignment-events';
 import { PayHistorySection, useAssignmentPayHistory } from './pay-history';
+import { DetailCard, DetailFields, DetailMetaRow, DetailTabBar, SectionLabel } from '@/components/detail-card';
+
+type DetailView = 'overview' | 'scope' | 'timeline' | 'admin' | 'pay';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -121,7 +124,10 @@ export default function AssignmentDetailPage() {
   const [swapTechId, setSwapTechId] = useState('');
   const [helperOpen, setHelperOpen] = useState(false);
   const [helperTechId, setHelperTechId] = useState('');
-  const [detailView, setDetailView] = useState<'overview' | 'pay' | 'history'>('overview');
+  // The same tabs as the dispatch pop-up, in the same order, plus pay
+  // history — which only this page has. The two screens showed one job and
+  // read as two different products.
+  const [detailView, setDetailView] = useState<DetailView>('overview');
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | EventCategory>('all');
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editedOrder, setEditedOrder] = useState<WorkOrder | null>(null);
@@ -449,56 +455,20 @@ export default function AssignmentDetailPage() {
   ];
 
   const titleText = assignment.title || assignment.description?.split('\n')[0]?.slice(0, 80) || assignmentId.toUpperCase();
-  const cardCls = 'rounded-xl border border-border-sub bg-bg-secondary';
-  const sectionTitle = 'flex items-center gap-2 text-[13px] font-semibold text-text-primary';
   const lineCount = payHistory?.lines.length ?? 0;
 
-  return (
-    <div className="space-y-5 text-left pb-24 min-w-0">
-
-      <PageHeader
-        back={{ href: '/admin/assignments', label: 'Assignments' }}
-        eyebrow="Assignment"
-        icon={Briefcase}
-        title={<span className="break-words">{titleText}</span>}
-        subtitle={
-          <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge kind="job" value={assignment.status} label={getStatusLabel(assignment.status)} />
-            {assignment.priority && <StatusBadge kind="job" value={assignment.priority === 'critical' || assignment.priority === 'high' ? 'missed' : 'scheduled'} label={`${cap(assignment.priority)} priority`} />}
-            {assignment.isAudited && <StatusBadge kind="job" value="completed" label="Verified" />}
-            <span className="font-mono text-[12px] text-text-muted">{assignmentId.toUpperCase()}</span>
-            {assignment.shortId && assignment.shortId.toLowerCase() !== assignmentId.toLowerCase() && (
-              <span className="font-mono text-[12px] text-text-muted">· {assignment.shortId.toUpperCase()}</span>
-            )}
-            {assignment.source && <StatusBadge kind="job" value="confirmed" label={assignment.source} />}
-          </span>
-        }
-        actions={
-          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={handleOpenEdit}>
-            <Pencil size={13} /> Edit
-          </Button>
-        }
-      />
-
-      {/* Client invoice (manual jobs) */}
-      <JobInvoicePanel job={{ ...assignment, id: assignmentId } as WorkOrder} />
-
-      {/* Team */}
-      <section className={cn(cardCls, 'p-4')}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={sectionTitle}><Users size={14} className="text-text-muted" /> Team</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="outline" className="h-8 gap-1.5"
-              onClick={() => { setHelperTechId(''); setHelperOpen(true); }}>
-              <UserPlus size={13} /> Add helper
-            </Button>
-            <Button size="sm" variant="outline" className="h-8 gap-1.5"
-              onClick={() => { setSwapTechId(''); setSwapOpen(true); }}>
-              <ArrowLeftRight size={13} /> Swap tech
-            </Button>
-          </div>
-        </div>
-
+  const teamCard = (
+    <DetailCard icon={Users} title="Team" bodyClassName="p-4"
+      actions={<>
+        <Button size="sm" variant="outline" className="h-8 gap-1.5"
+          onClick={() => { setHelperTechId(''); setHelperOpen(true); }}>
+          <UserPlus size={13} /> Add helper
+        </Button>
+        <Button size="sm" variant="outline" className="h-8 gap-1.5"
+          onClick={() => { setSwapTechId(''); setSwapOpen(true); }}>
+          <ArrowLeftRight size={13} /> Swap tech
+        </Button>
+      </>}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {tech && <TechCard tech={tech} role="lead" />}
           {helperIds.map(hid => {
@@ -532,20 +502,60 @@ export default function AssignmentDetailPage() {
             <EmptyState compact icon={Users} title="No team assigned" className="col-span-full" />
           )}
         </div>
-      </section>
+    </DetailCard>
+  );
 
-      {/* Page view tabs */}
-      <div className="detail-tabs !justify-start">
-        {([
+  return (
+    <div className="space-y-5 text-left pb-24 min-w-0">
+
+      <PageHeader
+        back={{ href: '/admin/assignments', label: 'Assignments' }}
+        eyebrow="Assignment"
+        icon={Briefcase}
+        title={<span className="break-words">{titleText}</span>}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="job" value={assignment.status} label={getStatusLabel(assignment.status)} />
+            {assignment.priority && <StatusBadge kind="job" value={assignment.priority === 'critical' || assignment.priority === 'high' ? 'missed' : 'scheduled'} label={`${cap(assignment.priority)} priority`} />}
+            {assignment.isAudited && <StatusBadge kind="job" value="completed" label="Verified" />}
+            <span className="font-mono text-[12px] text-text-muted">{assignmentId.toUpperCase()}</span>
+            {assignment.shortId && assignment.shortId.toLowerCase() !== assignmentId.toLowerCase() && (
+              <span className="font-mono text-[12px] text-text-muted">· {assignment.shortId.toUpperCase()}</span>
+            )}
+            {assignment.source && <StatusBadge kind="job" value="confirmed" label={assignment.source} />}
+          </span>
+        }
+        actions={
+          <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={handleOpenEdit}>
+            <Pencil size={13} /> Edit
+          </Button>
+        }
+      />
+
+      {/* The facts the pop-up puts in one line under the title. Finding them
+          on this page meant reading three different cards. */}
+      <DetailMetaRow className="-mt-2" items={[
+        { icon: MapPin, value: assignment.location },
+        { icon: Calendar, value: assignment.scheduleDate || 'TBD' },
+        { icon: Clock, value: formatTime(assignment.scheduleTime) },
+        { icon: DollarSign, value: payLabel, cls: 'text-text-green font-semibold' },
+        { icon: Users, value: assignment.clientName },
+      ]} />
+
+      {/* Client invoice (manual jobs) */}
+      <JobInvoicePanel job={{ ...assignment, id: assignmentId } as WorkOrder} />
+
+      <DetailTabBar<DetailView>
+        value={detailView}
+        onChange={setDetailView}
+        tabs={[
           ['overview', 'Overview'],
+          ['scope', 'Scope'],
+          ['timeline', 'Timeline'],
+          ['admin', 'Admin review'],
           ['pay', `Pay history${lineCount ? ` (${lineCount})` : ''}`],
-          ['history', 'Event history'],
-        ] as const).map(([v, label]) => (
-          <button key={v} onClick={() => setDetailView(v)} className={cn('detail-tab', detailView === v && 'active')}>
-            {label}
-          </button>
-        ))}
-      </div>
+        ] as const}
+      />
 
       {detailView === 'overview' && (
       <>
@@ -553,21 +563,11 @@ export default function AssignmentDetailPage() {
       {/* Job details | Schedule | Map */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-6">
 
-        <section className={cn(cardCls, 'p-4 md:col-span-2 min-w-0')}>
-          <h2 className={cn(sectionTitle, 'mb-2')}><Briefcase size={14} className="text-text-muted" /> Job details</h2>
-          <dl>
-            {jobDetailRows.map(({ label, value, icon: Icon, mono }) => (
-              <div key={label} className="flex items-start gap-3 border-b border-border-sub py-2 last:border-0">
-                <Icon size={13} className="mt-0.5 shrink-0 text-text-muted" />
-                <dt className="w-20 shrink-0 text-[12px] text-text-muted">{label}</dt>
-                <dd className={cn('min-w-0 break-words text-[13px] font-medium text-text-primary', mono && 'font-mono')}>{value || '—'}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <DetailCard icon={Briefcase} title="Job details" className="min-w-0 md:col-span-2">
+          <DetailFields fields={jobDetailRows} />
+        </DetailCard>
 
-        <section className={cn(cardCls, 'p-4 md:col-span-1 min-w-0')}>
-          <h2 className={cn(sectionTitle, 'mb-3')}><Calendar size={14} className="text-text-muted" /> Schedule</h2>
+        <DetailCard icon={Calendar} title="Schedule" className="min-w-0 md:col-span-1" bodyClassName="p-4">
           <div className="space-y-4">
             <div className="flex items-baseline gap-3">
               <p className="text-5xl font-bold leading-none tabular-nums text-text-primary">{dayNum}</p>
@@ -589,9 +589,9 @@ export default function AssignmentDetailPage() {
               )}
             </div>
           </div>
-        </section>
+        </DetailCard>
 
-        <section className={cn(cardCls, 'flex min-w-0 flex-col overflow-hidden md:col-span-3')}>
+        <section className={cn('overflow-hidden rounded-xl border border-border-main bg-bg-secondary', 'flex min-w-0 flex-col md:col-span-3')}>
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border-sub px-3 py-2.5">
             <div className="flex min-w-0 items-center gap-1.5">
               <MapPin size={13} className="shrink-0 text-brand-red" />
@@ -627,23 +627,43 @@ export default function AssignmentDetailPage() {
         </section>
       </div>
 
-      {/* Scope + actions */}
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-5">
+      {teamCard}
 
-        <section className={cn(cardCls, 'flex min-h-[240px] min-w-0 flex-col lg:col-span-3')}>
-          <div className="flex-1 p-4">
-            <h2 className={cn(sectionTitle, 'mb-3')}><Wrench size={14} className="text-text-muted" /> Scope of work</h2>
-            <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-text-secondary">
-              {assignment.description || '—'}
-            </p>
-            {assignment.notes && (
-              <p className="mt-3 border-t border-border-sub pt-3 text-[12px] leading-relaxed text-text-muted">
-                {assignment.notes}
-              </p>
-            )}
+      </>
+      )}
+
+      {/* ── SCOPE ─────────────────────────────────────────────────────── */}
+      {detailView === 'scope' && (
+      <div className="space-y-5">
+        <div>
+          <SectionLabel>Description</SectionLabel>
+          <div className="rounded-xl border border-border-main bg-bg-secondary p-4 text-[13px] leading-relaxed text-text-secondary whitespace-pre-wrap break-words">
+            {assignment.description || 'No description.'}
           </div>
+        </div>
 
-          <div className="grid grid-cols-2 gap-px border-t border-border-sub bg-border-sub sm:grid-cols-5">
+        {assignment.notes && (
+          <div>
+            <SectionLabel>Notes</SectionLabel>
+            <div className="rounded-xl border border-border-main bg-bg-secondary p-4 text-[12px] leading-relaxed text-text-muted whitespace-pre-wrap break-words">
+              {assignment.notes}
+            </div>
+          </div>
+        )}
+
+        {Array.isArray(assignment.requiredSkills) && assignment.requiredSkills.length > 0 && (
+          <div>
+            <SectionLabel>Required skills</SectionLabel>
+            <div className="flex flex-wrap gap-2">
+              {assignment.requiredSkills.map((skill, i) => (
+                <span key={i} className="rounded-md border border-border-sub bg-bg-secondary px-2.5 py-0.5 text-[12px] font-medium text-text-secondary">{skill}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <DetailCard icon={Flag} title="Standing">
+          <div className="grid grid-cols-2 gap-px bg-border-sub sm:grid-cols-5">
             {statusStripItems.map(({ icon: Icon, label, value, tone }, i) => (
               <div key={label} className={cn('flex flex-col items-center gap-1 bg-bg-secondary px-2 py-3 text-center',
                 i === statusStripItems.length - 1 && 'col-span-2 sm:col-span-1')}>
@@ -653,10 +673,15 @@ export default function AssignmentDetailPage() {
               </div>
             ))}
           </div>
-        </section>
+        </DetailCard>
+      </div>
+      )}
 
-        <section className={cn(cardCls, 'p-4 lg:col-span-2 min-w-0')}>
-          <h2 className={cn(sectionTitle, 'mb-3')}><Activity size={14} className="text-text-muted" /> Actions</h2>
+      {/* ── ADMIN REVIEW ──────────────────────────────────────────────── */}
+      {detailView === 'admin' && (
+      <div className="space-y-5">
+
+        <DetailCard icon={Activity} title="Actions" bodyClassName="p-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Button size="sm" variant="outline" className="h-9 justify-start gap-1.5"
               onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(assignment.location || '')}`, '_blank', 'noopener')}>
@@ -675,19 +700,15 @@ export default function AssignmentDetailPage() {
               <MessageSquare size={13} /> Message client
             </Button>
           </div>
-        </section>
-      </div>
+        </DetailCard>
 
-      {/* Pay ledger: this job's pay on each weekly log (FN fee/split applied) */}
-      <section className={cn(cardCls, 'p-4')}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className={sectionTitle}><DollarSign size={14} className="text-text-muted" /> Pay ledger</h2>
-          {lineCount > 0 && (
+        {/* Pay ledger: this job's pay on each weekly log (FN fee/split applied) */}
+        <DetailCard icon={DollarSign} title="Pay ledger" bodyClassName="p-4"
+          actions={lineCount > 0 ? (
             <button className="text-[12px] font-medium text-brand-blue hover:underline" onClick={() => setDetailView('pay')}>
               Full pay history
             </button>
-          )}
-        </div>
+          ) : undefined}>
         {payHistory && payHistory.lines.length > 0 ? (
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-4">
             {payHistory.lines.map(l => (
@@ -744,23 +765,19 @@ export default function AssignmentDetailPage() {
             )}
           </div>
         )}
-      </section>
-
-      </> // end overview
+        </DetailCard>
+      </div>
       )}
 
       {detailView === 'pay' && <PayHistorySection history={payHistory} />}
 
-      {detailView === 'history' && (
+      {detailView === 'timeline' && (
         <div className="space-y-5">
 
           {/* Site time — who was on site, when, where, and for how long.
               Read from the structured checkInAt / checkOutAt fields rather
               than parsed out of the history prose. */}
-          <section className={cn(cardCls, 'p-4')}>
-            <h2 className={cn(sectionTitle, 'mb-3')}>
-              <Timer size={14} className="text-text-muted" /> Site time
-            </h2>
+          <DetailCard icon={Timer} title="Site time" bodyClassName="p-4">
             {siteTimes.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {siteTimes.map(st => {
@@ -849,18 +866,13 @@ export default function AssignmentDetailPage() {
                 description="Site time appears here once a tech checks in on this job."
               />
             )}
-          </section>
+          </DetailCard>
 
           {/* Event history */}
-          <section className={cn(cardCls, 'flex flex-col p-4')}>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className={sectionTitle}>
-                <Activity size={14} className="text-text-muted" /> Event history
-              </h2>
-              <span className="text-[11px] text-text-muted">
-                {timeline.length} event{timeline.length === 1 ? '' : 's'}
-              </span>
-            </div>
+          <DetailCard icon={Activity} title="Event history" bodyClassName="flex flex-col p-4"
+            actions={<span className="text-[11px] text-text-muted">
+              {timeline.length} event{timeline.length === 1 ? '' : 's'}
+            </span>}>
 
             {/* Filters list only the categories this job actually has, so no
                 option can return an empty result. */}
@@ -941,7 +953,7 @@ export default function AssignmentDetailPage() {
                 <EmptyState compact icon={Activity} title="No history recorded" />
               );
             })()}
-          </section>
+          </DetailCard>
         </div>
       )}
 

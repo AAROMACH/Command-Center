@@ -50,6 +50,7 @@ import { effectiveJobPay } from '@/lib/payroll';
 import { parseLocalDate } from '@/lib/jobs';
 import { statusLabel as statusLabelText, statusTone, TONE_TEXT } from '@/lib/status-styles';
 import { EmptyState, LoadingState } from '@/components/empty-state';
+import { DetailCard, DetailFields, DetailMetaRow, DetailTabBar, SectionLabel } from '@/components/detail-card';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -106,15 +107,6 @@ function calcPayout(wo: WorkOrder, hoursWorked?: number) {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 mb-3">
-      <p className="text-[13px] font-semibold text-text-primary whitespace-nowrap">{children}</p>
-      <div className="flex-1 h-px bg-border-sub" />
-    </div>
-  );
-}
 
 function TimelineEntry({ dot, time, title, note, by, isLast }: {
   dot: 'green' | 'gold' | 'blue' | 'red' | 'gray';
@@ -522,52 +514,16 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
             </Button>
           )}
 
-          {/* Metadata row */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="flex items-center gap-1.5">
-              <MapPin size={13} className="text-text-muted shrink-0" />
-              <span className="text-[12px] text-text-secondary">{formatCityState(mission.location)}</span>
-            </span>
-            <span className="text-border-sub select-none">|</span>
-            <span className="flex items-center gap-1.5">
-              <Calendar size={13} className="text-text-muted shrink-0" />
-              <span className="text-[12px] text-text-secondary">{mission.scheduleDate || 'TBD'}</span>
-            </span>
-            <span className="text-border-sub select-none">|</span>
-            <span className="flex items-center gap-1.5">
-              <Clock size={13} className="text-text-muted shrink-0" />
-              <span className="text-[12px] text-text-secondary">{displayTime(mission.scheduleTime)}</span>
-            </span>
-            <span className="text-border-sub select-none">|</span>
-            <span className="flex items-center gap-1.5">
-              <DollarSign size={13} className="text-text-muted shrink-0" />
-              <span className="text-[12px] text-text-secondary">{originalPayDisplay}</span>
-            </span>
-            {mission.clientName && (
-              <>
-                <span className="text-border-sub select-none">|</span>
-                <span className="flex items-center gap-1.5">
-                  <Building2 size={13} className="text-text-muted shrink-0" />
-                  <span className="text-[12px] text-text-secondary">{mission.clientName}</span>
-                </span>
-              </>
-            )}
-          </div>
+          <DetailMetaRow items={[
+            { icon: MapPin, value: formatCityState(mission.location) },
+            { icon: Calendar, value: mission.scheduleDate || 'TBD' },
+            { icon: Clock, value: displayTime(mission.scheduleTime) },
+            { icon: DollarSign, value: originalPayDisplay },
+            { icon: Building2, value: mission.clientName },
+          ]} />
 
-          {/* Tab bar */}
-          <div className="flex flex-wrap gap-x-5 border-b border-border-main mt-4">
-            {TABS.map(tab => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                data-state={activeTab === tab ? 'active' : 'inactive'}
-                className="tab-underline -mb-px whitespace-nowrap"
-              >
-                {TAB_LABELS[tab]}
-              </button>
-            ))}
-          </div>
+          <DetailTabBar<Tab> className="mt-4" value={activeTab} onChange={setActiveTab}
+            tabs={TABS.map(t => [t, TAB_LABELS[t]] as const)} />
         </div>
 
         {/* ── Content ────────────────────────────────────────────────── */}
@@ -580,30 +536,12 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
                 {/* Assignment Logic */}
-                <div className="rounded-xl border border-border-main bg-bg-secondary overflow-hidden">
-                  <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border-sub">
-                    <Wrench size={13} className="text-text-muted" />
-                    <p className="text-[13px] font-semibold text-text-primary">Job details</p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-px bg-border-sub">
-                    {logicGrid.map(({ icon: Icon, label, value, cls }) => (
-                      <div key={label} className="flex items-start gap-3 p-3 bg-bg-secondary">
-                        <Icon size={13} className="text-text-muted mt-0.5 shrink-0" />
-                        <div>
-                          <p className="text-[11px] text-text-muted mb-0.5">{label}</p>
-                          <p className={cn('text-[13px] font-semibold', cls)}>{value}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <DetailCard icon={Wrench} title="Job details">
+                  <DetailFields fields={logicGrid} />
+                </DetailCard>
 
                 {/* Lead Allocation */}
-                <div className="rounded-xl border border-border-main bg-bg-secondary overflow-hidden">
-                  <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border-sub">
-                    <UserPlus size={13} className="text-text-muted" />
-                    <p className="text-[13px] font-semibold text-text-primary">Lead tech</p>
-                  </div>
+                <DetailCard icon={UserPlus} title="Lead tech">
                   {leadTech ? (
                     <>
                       <div className="flex items-center gap-3 p-4">
@@ -678,7 +616,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                       </div>
                     </div>
                   )}
-                </div>
+                </DetailCard>
               </div>
 
               {/* Action buttons */}

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FileDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -39,7 +40,12 @@ export function InvoicePdfButton({ invoice, data, label = 'PDF', className, vari
   invoice?: Invoice;
   /** Pre-shaped data (e.g. the client's invoice link page). */
   data?: InvoicePdfData;
-  label?: string;
+  /**
+   * null for the icon alone. In a list the word "PDF" says nothing the
+   * download arrow doesn't, and dropping it is what lets every row's buttons
+   * line up in the same columns.
+   */
+  label?: string | null;
   className?: string;
   variant?: 'outline' | 'ghost' | 'default';
   size?: 'sm' | 'default';
@@ -55,9 +61,14 @@ export function InvoicePdfButton({ invoice, data, label = 'PDF', className, vari
     catch (err: any) { toast({ variant: 'destructive', title: 'Could not make the PDF', description: err?.message }); }
     finally { setBusy(false); }
   };
+  const iconOnly = label == null;
   return (
-    <Button type="button" variant={variant} size={size} className={className} onClick={go} disabled={busy} title="Download the invoice as a PDF to email">
-      {busy ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : <FileDown size={13} className="mr-1.5" />}{label}
+    <Button type="button" variant={variant} size={size} className={className} onClick={go} disabled={busy}
+      title="Download as a PDF to email" aria-label={iconOnly ? 'Download PDF' : undefined}>
+      {busy
+        ? <Loader2 size={13} className={cn('animate-spin', !iconOnly && 'mr-1.5')} />
+        : <FileDown size={13} className={cn(!iconOnly && 'mr-1.5')} />}
+      {label}
     </Button>
   );
 }

@@ -135,3 +135,48 @@ test('logged time is readable', () => {
 test('a line id matches the job it came from', () => {
   assert.equal(jobLineId('asmt-647'), jobLaborLine(job({ id: 'asmt-647' }), 0, BOOK).id);
 });
+
+// ── The client's own labor rate ───────────────────────────────────────────────
+
+test('a job bills the client rate, not what the tech is paid', () => {
+  // The whole point: pay and the invoice price were one field, so raising a
+  // client's rate raised the tech's pay.
+  const j = job({ payType: 'hourly', pay: 45, billRate: 95, billRateUnit: 'hour', billRateLabel: 'Standard' });
+  const p = jobPrice(j)!;
+  assert.equal(p.amount, 95);
+  assert.equal(p.hours, 0);
+  assert.match(p.basis, /Standard/);
+});
+
+test('a flat client rate bills once, whatever the clock said', () => {
+  const p = jobPrice(job({ payType: 'hourly', pay: 45, billRate: 150, billRateUnit: 'flat', billRateLabel: 'Trip charge' }))!;
+  assert.equal(p.amount, 150);
+  assert.equal(p.hours, null);
+});
+
+test('a job with no bill rate keeps the old behaviour exactly', () => {
+  assert.deepEqual(jobPrice(job({ payType: 'fixed', pay: 175 })),
+    { amount: 175, hours: null, basis: 'fixed price' });
+  assert.deepEqual(jobPrice(job({ payType: 'hourly', pay: 45 })),
+    { amount: 45, hours: 0, basis: 'hourly rate' });
+  // A zero or junk bill rate is not a bill rate.
+  assert.equal(jobPrice(job({ payType: 'fixed', pay: 175, billRate: 0 }))!.amount, 175);
+});
+
+test('the client rate reaches the invoice line', () => {
+  const line = jobLaborLine(
+    job({ id: 'wo1', payType: 'hourly', pay: 45, billRate: 95, billRateUnit: 'hour' }),
+    390, null);
+  assert.equal(line.unitPrice, 95);
+  assert.equal(line.unit, 'hr');
+  assert.equal(line.quantity, 6.5);
+});
+
+test('a flat client rate bills one unit on the invoice', () => {
+  const line = jobLaborLine(
+    job({ id: 'wo1', payType: 'hourly', pay: 45, billRate: 150, billRateUnit: 'flat' }),
+    390, null);
+  assert.equal(line.unitPrice, 150);
+  assert.equal(line.quantity, 1);
+  assert.equal(line.unit, 'fixed');
+});

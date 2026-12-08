@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { NavHistoryTracker } from '@/components/nav-history';
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AlertBand } from "@/components/alert-band";
@@ -96,6 +97,9 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider defaultOpen={true}>
+      {/* Remembers the page you came from, so a detail page's Back goes there
+          rather than to a fixed parent (lib/nav-history). */}
+      <NavHistoryTracker />
       <div className="flex h-svh w-full overflow-hidden">
         <AppSidebar />
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">

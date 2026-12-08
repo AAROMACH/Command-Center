@@ -57,14 +57,26 @@ const jobName = (j: WorkOrder) => j.title || j.description || j.id.toUpperCase()
  * standard rate: a job set up at $175 should invoice $175, whatever the clock
  * said. Hourly jobs keep their own rate and bill the hours actually logged.
  *
- * Note this is the job's `pay` field, which is also what the tech is paid on
- * that job. On fixed-price work the two are the same number by design; if that
- * ever stops being true, a separate client price belongs on the job.
+ * `billRate` wins when the job has one: what the client is charged, taken
+ * from their rate card when the job was created (lib/client-labor-rates).
+ * Without it this falls back to the job's `pay`, which is also what the tech
+ * is paid — the two were one field, so billing the client more meant paying
+ * the tech more. Older jobs have no bill rate and keep the old behaviour.
  *
  * Returns null when the job carries no usable figure, so the caller can fall
  * back to the price book rather than invoice zero.
  */
 export function jobPrice(j: WorkOrder): { amount: number; hours: number | null; basis: string } | null {
+  const bill = Number(j.billRate) || 0;
+  if (bill > 0) {
+    const label = String(j.billRateLabel || '').trim();
+    const flat = j.billRateUnit === 'flat';
+    return {
+      amount: bill,
+      hours: flat ? null : 0,
+      basis: label ? `${label} (client rate)` : flat ? 'client flat rate' : 'client hourly rate',
+    };
+  }
   if (j.payType === 'fixed' && (j.pay || 0) > 0) {
     // hours null = a flat price; there is no rate per hour to show.
     return { amount: j.pay, hours: null, basis: 'fixed price' };

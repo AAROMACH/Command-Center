@@ -8,6 +8,7 @@ import { toInvoiceLines } from './price-lines';
 import type { PriceDocResult, PriceDocValues } from '@/components/price-doc-editor';
 import { fromInvoiceLines } from './price-lines';
 import { invoiceLineJobId, jobIdsFromLines, orderLinesByJob } from './job-invoicing';
+import { canSplitJob, impliedTaxRatePct, splitJobFromInvoice, totalsFor } from './invoice-split';
 
 /** Editor values for an existing invoice. */
 export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
@@ -117,4 +118,73 @@ export async function deleteInvoice(inv: Invoice): Promise<void> {
       });
     }
   }
+}
+
+/**
+ * Split one job off a batch invoice onto its own new invoice.
+ *
+ * The job's lines move across exactly as billed — same descriptions, rates,
+ * hours and materials — and both invoices are re-totalled at the rate the
+ * batch was built at, never today's. The batch keeps its number and its
+ * history; the new one is a draft, so it goes through approval and sending
+ * like any other.
+ *
+ * Returns the new invoice's id.
+ */
+export async function splitJobToOwnInvoice(inv: Invoice, jobId: string): Promise<string> {
+  const allowed = canSplitJob(inv, jobId);
+  if (!allowed.ok) throw new Error(allowed.reason || 'That job cannot be split off.');
+  const split = splitJobFromInvoice(inv, jobId)!;
+  const rate = impliedTaxRatePct(inv);
+  const moved = totalsFor(split.movedLines, rate);
+  const kept = totalsFor(split.keptLines, rate);
+  const now = new Date().toISOString();
+  const newId = await createDocId(ID_PREFIXES.INVOICE);
+
+  // Everything about who is billed and on what terms comes from the batch, so
+  // the split invoice is the same bill to the same client — just narrower.
+  const child: Invoice = {
+    ...inv,
+    id: newId,
+    invoiceNumber: newInvoiceNumber('', newId, inv.issueDate),
+    lineItems: split.movedLines,
+    workOrderIds: [jobId],
+    workOrderId: jobId,
+    jobRefs: split.movedJobRefs,
+    subtotal: moved.subtotal,
+    tax: moved.tax,
+    total: moved.total,
+    // A plan discount was worked out against the whole batch; carrying the
+    // figure across would discount this job by the batch's amount.
+    discountAmount: 0,
+    planDiscount: null,
+    // Its own document from here: a fresh draft, not the parent's standing.
+    status: 'draft',
+    approval: null,
+    paidAt: undefined,
+    sentAt: undefined,
+    sendLog: undefined,
+    publicToken: undefined,
+    splitFromInvoiceId: inv.id,
+    splitFromInvoiceNumber: inv.invoiceNumber || null,
+    createdAt: now,
+    updatedAt: now,
+  } as Invoice;
+
+  const parentPatch: Partial<Invoice> = {
+    lineItems: split.keptLines,
+    workOrderIds: split.keptJobIds,
+    workOrderId: split.keptJobIds.length === 1 ? split.keptJobIds[0] : undefined,
+    jobRefs: split.keptJobRefs,
+    subtotal: kept.subtotal,
+    tax: kept.tax,
+    total: kept.total,
+    updatedAt: now,
+  };
+
+  // The child first: if the parent write fails the job is billed twice, which
+  // someone will notice. The other order loses the lines outright.
+  await setDoc(doc(db, 'invoices', newId), JSON.parse(JSON.stringify(child)));
+  await updateDoc(doc(db, 'invoices', inv.id), JSON.parse(JSON.stringify(parentPatch)));
+  return newId;
 }

@@ -35,6 +35,8 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { PAY_TYPE_LABELS, ID_PREFIXES } from '@/lib/constants';
+import { ClientBillRateField } from '@/components/client-bill-rate-field';
+import { jobBillRateFromClient, type JobBillRate } from '@/lib/client-labor-rates';
 import { createDocId } from '@/lib/generateId';
 import { SLA_DEFAULTS } from '@/lib/sla';
 
@@ -63,6 +65,9 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
     requiredSkills: [],
     pay: 0,
     payType: 'fixed',
+    billRate: null,
+    billRateUnit: null,
+    billRateLabel: null,
     scheduleDate: new Date().toISOString().split('T')[0],
     scheduleTime: '09:00 AM',
     clientName: '',
@@ -234,6 +239,9 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
         requiredSkills: [],
         pay: 0,
         payType: 'fixed',
+        billRate: null,
+        billRateUnit: null,
+        billRateLabel: null,
         scheduleDate: new Date().toISOString().split('T')[0],
         scheduleTime: '09:00 AM',
         clientName: '',
@@ -248,11 +256,17 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
   const selectClientFromRegistry = (client: Technician) => {
     const name = client.clientCompany || client.name;
+    // Their default labor rate comes with them, so the invoice starts right
+    // instead of being corrected at billing time.
+    const bill = jobBillRateFromClient(client.clientLaborRates);
     setFormData(prev => ({
         ...prev,
         clientName: name,
-        location: '' 
-    }));
+        location: '',
+        billRate: bill?.billRate ?? null,
+        billRateUnit: bill?.billRateUnit ?? null,
+        billRateLabel: bill?.billRateLabel ?? null,
+    } as typeof prev));
     setIsRegistryOpen(false);
     toast({
         title: "Client selected",
@@ -339,7 +353,17 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                     <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client</Label>
                     <ClientField value={formData.clientName || ''} clientId={(formData as { clientId?: string | null }).clientId} clients={dir.clients}
                         className="bg-bg-primary h-10 text-xs font-bold tracking-wide focus:border-brand-red transition-all"
-                        onChange={(name, c) => setFormData(prev => ({ ...prev, clientName: name, clientId: c?.id ?? null, ...(c && c.company !== prev.clientName ? { location: '' } : {}) } as typeof prev))} />
+                        onChange={(name, c) => setFormData(prev => {
+                          // Picking a client brings their default labor rate.
+                          const bill = jobBillRateFromClient((c as { clientLaborRates?: unknown } | null)?.clientLaborRates);
+                          return {
+                            ...prev,
+                            clientName: name,
+                            clientId: c?.id ?? null,
+                            ...(c && c.company !== prev.clientName ? { location: '' } : {}),
+                            ...(bill ? bill : {}),
+                          } as typeof prev;
+                        })} />
                 </div>
 
                 <div className="space-y-2">
@@ -394,7 +418,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                 </div>
                 {formData.payType !== 'blended' && (
                   <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Labor rate ($)</Label>
+                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Tech pay rate ($)</Label>
                     <Input 
                       type="number"
                       placeholder="0.00"
@@ -405,6 +429,21 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                   </div>
                 )}
               </div>
+
+              {/* What the CLIENT pays. Pre-filled from their rate card when a
+                  client is picked — this and tech pay were one field, so the
+                  invoice billed whatever the tech earned. */}
+              <ClientBillRateField
+                clientName={formData.clientName}
+                clientLaborRates={selectedClient?.clientLaborRates}
+                value={formData as Partial<JobBillRate>}
+                onChange={v => setFormData(prev => ({
+                  ...prev,
+                  billRate: v?.billRate ?? null,
+                  billRateUnit: v?.billRateUnit ?? null,
+                  billRateLabel: v?.billRateLabel ?? null,
+                } as typeof prev))}
+              />
 
               {formData.payType === 'blended' && (
                 <div className="grid grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-2 duration-300 p-3 rounded-lg border border-border-sub bg-bg-secondary/50">

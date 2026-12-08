@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
-import { CheckCircle2, Clock, Loader2, Send, Undo2 } from 'lucide-react';
+import { CheckCircle2, ClipboardCheck, Clock, Loader2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -84,7 +84,7 @@ export function ApprovalPanel({ kind, approval, canApprove, approverLabel, onReq
           )}
           {!canApprove && status !== 'pending' && (
             <Button size="sm" className="h-8 bg-brand-red hover:bg-brand-red/90 text-white" disabled={!!busy} onClick={() => run('request', onRequest)}>
-              {busy === 'request' ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Send size={13} className="mr-1" />} {status === 'returned' ? 'Resubmit for approval' : 'Submit for approval'}
+              {busy === 'request' ? <Loader2 size={13} className="mr-1 animate-spin" /> : <ClipboardCheck size={13} className="mr-1" />} {status === 'returned' ? 'Resubmit for approval' : 'Submit for approval'}
             </Button>
           )}
         </div>

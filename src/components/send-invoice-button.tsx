@@ -2,7 +2,7 @@
 
 import { pdfAttachmentFor } from '@/components/invoice-pdf-button';
 import { useState } from 'react';
-import { Copy, Loader2, Pencil, Send } from 'lucide-react';
+import { ClipboardCheck, Copy, Loader2, Pencil, Send } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import type { Invoice } from '@/lib/types';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/auth-context';
 import { ApprovalPanel } from '@/components/approval-panel';
 import { approveInvoice, canApproveInvoices, isApproved, requestInvoiceApproval, returnInvoice } from '@/lib/approvals';
+import { invoiceActionSlot } from '@/lib/doc-list-info';
 
 /**
  * "Send invoice": confirm who it goes to, then the server emails the client a
@@ -27,12 +28,20 @@ const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3
 
 /** Preview and send: shows exactly what the client gets, with Edit for any
  *  last-minute change (remove items, add a discount / adjustment). */
-export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode = false, salesCanSubmit = false }: {
+export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode = false, salesCanSubmit = false, slot }: {
   invoice: Invoice; size?: 'sm' | 'default'; className?: string;
   /** Sales with Create invoices: may submit their own drafts for approval. */
   salesCanSubmit?: boolean;
   /** Sales portal: send / resend approved invoices only — no editing, no approval steps. */
   salesMode?: boolean;
+  /**
+   * Render only when this invoice's action is the named one, so a list can
+   * give review and send a fixed column each. Review and send never apply to
+   * the same invoice, so one of the two columns is always empty — which is
+   * exactly what keeps the buttons aligned down the list. Omit it outside a
+   * list and the button renders whatever applies.
+   */
+  slot?: 'review' | 'send';
 }) {
   const { toast } = useToast();
   const { user } = useAuth();
@@ -103,6 +112,13 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
   };
 
   if (invoice.status === 'void') return null;
+  // In a list, hold this invoice's one action to its own column. The sales
+  // "awaiting approval" note stands in for the review button, so it belongs
+  // in that same column rather than vanishing.
+  if (slot) {
+    const mine = invoiceActionSlot(invoice, { approver, salesMode, salesCanSubmit });
+    if (!(mine === slot || (slot === 'review' && mine === 'waiting'))) return null;
+  }
   const panel = (
     <ApprovalPanel kind="invoice" approval={invoice.approval} canApprove={approver}
       approverLabel="a Super Admin or Payroll Admin"
@@ -112,15 +128,16 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
   );
   // Sales: nothing to do until the office has approved it.
   if (needsApproval && salesMode && !salesCanSubmit) {
-    return <span className="text-[11px] text-text-muted whitespace-nowrap">{invoice.approval?.status === 'pending' ? 'Awaiting approval' : 'Not approved yet'}</span>;
+    return <span className={cn('text-[11px] text-text-muted', slot ? 'block truncate' : 'whitespace-nowrap')}>{invoice.approval?.status === 'pending' ? 'Awaiting approval' : 'Not approved yet'}</span>;
   }
   // Not an approver and not approved yet: submit / waiting / resubmit instead of Send.
   if (needsApproval && !approver) {
     const st = invoice.approval?.status;
     return (
-      <span onClick={e => e.stopPropagation()} className="inline-flex">
+      <span onClick={e => e.stopPropagation()} className={cn(slot ? 'flex w-full' : 'inline-flex')}>
         <Button size={size} variant={st === 'pending' ? 'outline' : 'default'} className={className} onClick={e => { e.stopPropagation(); setReviewOpen(true); }}>
-          <Send size={13} className="mr-1.5" /> {st === 'pending' ? 'Awaiting approval' : st === 'returned' ? 'Sent back — review' : 'Submit for approval'}
+          <ClipboardCheck size={13} className="mr-1.5 shrink-0" />
+          <span className="truncate">{st === 'pending' ? 'Awaiting approval' : st === 'returned' ? 'Sent back — review' : 'Submit for approval'}</span>
         </Button>
         <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
           <DialogContent className="sm:max-w-md" onClick={e => e.stopPropagation()}>
@@ -137,9 +154,10 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
   // The span keeps clicks in the button / dialog (a portal, but React events
   // still bubble) from also opening the invoice row they sit in.
   return (
-    <span onClick={e => e.stopPropagation()} className="inline-flex">
+    <span onClick={e => e.stopPropagation()} className={cn(slot ? 'flex w-full' : 'inline-flex')}>
       <Button size={size} variant={invoice.status === 'draft' ? 'default' : 'outline'} className={className} onClick={e => { e.stopPropagation(); start(); }}>
-        {invoice.status === 'draft' ? 'Send' : 'Resend'}
+        <Send size={13} className="mr-1.5 shrink-0" />
+        <span className="truncate">{invoice.status === 'draft' ? 'Send' : 'Resend'}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md" onClick={e => e.stopPropagation()}>

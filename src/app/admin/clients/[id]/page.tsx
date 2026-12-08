@@ -58,6 +58,8 @@ const CDOC_TYPE_LABELS: Record<string, string> = {
 import { withAccountContact, isAccountContact } from '@/lib/client-contacts';
 import { invoiceForJob, jobsAwaitingInvoice } from '@/lib/job-invoicing';
 import { BillJobsDialog } from '@/components/job-invoice';
+import { ClientLaborRatesEditor } from '@/components/client-labor-rates-editor';
+import { normalizeClientLaborRates, validateClientLaborRates, type ClientLaborRate } from '@/lib/client-labor-rates';
 import { invoiceTitle } from '@/lib/invoice-title';
 import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
 
@@ -123,6 +125,8 @@ export default function ClientWorkspacePage() {
         billingTerms: DEFAULT_PAYMENT_TERMS,
     });
     const [editClientSaving, setEditClientSaving] = useState(false);
+    const [laborRates, setLaborRates] = useState<ClientLaborRate[]>([]);
+    const [laborRatesError, setLaborRatesError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!id) return;
@@ -337,11 +341,18 @@ export default function ClientWorkspacePage() {
             billingPhone: client.billingDetails?.phone || '',
             billingTerms: normalizeTerms(client.billingDetails?.terms) || DEFAULT_PAYMENT_TERMS,
         });
+        setLaborRates(normalizeClientLaborRates(client.clientLaborRates));
+        setLaborRatesError(null);
         setEditClientOpen(true);
     };
 
     const handleSaveClient = async () => {
         if (!id) return;
+        // A half-filled rate row looks saved on screen, so it is reported
+        // rather than quietly dropped.
+        const { rates, error } = validateClientLaborRates(laborRates);
+        if (error) { setLaborRatesError(error); return; }
+        setLaborRatesError(null);
         setEditClientSaving(true);
         try {
             await updateDoc(doc(db, 'users', id), {
@@ -361,6 +372,7 @@ export default function ClientWorkspacePage() {
                     phone: editClientForm.billingPhone.trim(),
                     terms: editClientForm.billingTerms,
                 },
+                clientLaborRates: rates,
                 updatedAt: new Date().toISOString(),
             });
             setClient(prev => prev ? {
@@ -379,6 +391,7 @@ export default function ClientWorkspacePage() {
                 email: editClientForm.email,
                 phone: editClientForm.phone,
                 accountStatus: editClientForm.accountStatus as Technician['accountStatus'],
+                clientLaborRates: rates,
             } : prev);
             setEditClientOpen(false);
         } finally {
@@ -1204,6 +1217,13 @@ export default function ClientWorkspacePage() {
                                 Invoices go here. Without a billing email they go to the primary
                                 contact instead; a contact marked accounts payable beats both.
                             </p>
+
+                            {/* What we CHARGE them, which is not what we pay
+                                the tech — those were one number, so billing a
+                                client more meant paying the tech more. */}
+                            <div className="border-t border-border-sub pt-3">
+                                <ClientLaborRatesEditor rows={laborRates} onChange={setLaborRates} error={laborRatesError} />
+                            </div>
                         </div>
 
                         <div className="space-y-1">

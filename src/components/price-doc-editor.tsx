@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { DOC_BRAND, DocKindHeader, PriceBookPicker } from '@/components/price-book-picker';
 import { ClientPicker } from '@/components/client-picker';
 import { Switch } from '@/components/ui/switch';
-import { Hammer, Package, Plus, Trash2, Loader2, BadgePercent, Undo2, BookmarkCheck } from 'lucide-react';
+import { Hammer, Package, Plus, Trash2, Loader2, BadgePercent, Undo2, BookmarkCheck, Scissors } from 'lucide-react';
 import { useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/hooks/use-toast';
 import { savePriceToBook } from '@/lib/price-book-actions';
@@ -119,6 +119,7 @@ const areaCls = 'w-full text-[12px] bg-bg-secondary border border-border-main ro
 export function PriceDocEditor({
   open, onClose, kind, initial, initialDiscount, title, saveLabel, saving, onSave, externalOnly = false,
   onDelete, deleting = false, deleteLabel, headerExtra, draftOnly = false, loggedTime,
+  onSplitJob, splittingJobId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -137,6 +138,10 @@ export function PriceDocEditor({
   /** Editing an existing doc: shows a Delete button (the caller confirms and deletes). */
   onDelete?: () => void;
   deleting?: boolean;
+  /** Batch invoices: move one job's lines onto an invoice of its own. */
+  onSplitJob?: (jobId: string) => void;
+  /** The job currently being split, so its button can show progress. */
+  splittingJobId?: string | null;
   deleteLabel?: string;
   /**
    * Time the techs actually logged, per labor line id.
@@ -600,11 +605,34 @@ export function PriceDocEditor({
                         {batchJobIds.length} {batchJobIds.length === 1 ? 'job' : 'jobs'} selected
                       </p>
                       <ul aria-label="Jobs on this invoice" tabIndex={batchJobIds.length > 3 ? 0 : undefined}
-                        className="mt-1 max-h-[4.5rem] overflow-y-auto">
+                        className="mt-1 max-h-[7rem] overflow-y-auto">
                         {batchJobIds.map(id => {
                           const { title, location } = invoiceJobRef(id);
-                          return <li key={id} title={[title, location].filter(Boolean).join(' · ')}
-                            className="h-6 truncate px-1 text-[11px] leading-6 text-text-muted">{title}{location ? ` · ${location}` : ''}</li>;
+                          return (
+                            <li key={id} title={[title, location].filter(Boolean).join(' · ')}
+                              className="flex items-center gap-2 px-1 py-0.5">
+                              <span className="min-w-0 flex-1 truncate text-[11px] leading-6 text-text-muted">
+                                {title}{location ? ` · ${location}` : ''}
+                              </span>
+                              {/* One job has to go out on its own — a different
+                                  PO, a landlord paying for one site, a job the
+                                  client disputes that the rest shouldn't wait
+                                  on. Rebuilding both halves by hand was the
+                                  only way before. */}
+                              {onSplitJob && (
+                                <Button type="button" size="sm" variant="outline"
+                                  className="h-6 shrink-0 px-1.5 text-[10px]"
+                                  disabled={!!splittingJobId}
+                                  onClick={() => onSplitJob(id)}
+                                  title="Move this job's lines onto an invoice of its own">
+                                  {splittingJobId === id
+                                    ? <Loader2 size={11} className="mr-1 animate-spin" />
+                                    : <Scissors size={11} className="mr-1" />}
+                                  Own invoice
+                                </Button>
+                              )}
+                            </li>
+                          );
                         })}
                       </ul>
                     </div>

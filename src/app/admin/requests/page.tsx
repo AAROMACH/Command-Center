@@ -57,7 +57,7 @@ function Pill({ label, tone = 'neutral' }: { label: string; tone?: Tone }) {
 function TabCount({ n }: { n: number }) {
   if (!n) return null;
   return (
-    <span className="ml-1 inline-flex items-center justify-center rounded-full bg-brand-red text-white text-[10px] font-bold min-w-[16px] h-4 px-1 leading-none">
+    <span className="tab-badge">
       {n > 99 ? '99+' : n}
     </span>
   );

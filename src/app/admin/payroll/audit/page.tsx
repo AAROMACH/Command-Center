@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ProjectTimesheets } from './components/project-timesheets';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, Receipt, Search, ChevronDown, ChevronRight, DollarSign, CheckCircle, Clock, X, Download, Plus, SlidersHorizontal, MergeIcon, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Receipt, Search, ChevronDown, ChevronRight, DollarSign, CheckCircle, Clock, X, Download, Plus, SlidersHorizontal, MergeIcon, AlertTriangle, FileText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, parseISO, isWithinInterval } from 'date-fns';
 import type { Technician, WeeklyLog, WeeklyLogItem, WorkOrder, FinancialRecord } from '@/lib/types';
@@ -300,11 +300,28 @@ export default function PayrollAuditPage() {
             .sort(byWeekDesc);
     }, [weeklyLogs, technicians, techFilter, techQuery, statusFilter, dateFrom, dateTo]);
 
-    const totals = useMemo(() => ({
-        approved: filteredLogs.filter(l => l.status === 'Approved').reduce((s, l) => s + weeklyTotalOf(l), 0),
-        pending: filteredLogs.filter(l => l.status === 'Submitted').reduce((s, l) => s + weeklyTotalOf(l), 0),
-        count: filteredLogs.length,
-    }), [filteredLogs, payByLogId, staffPaidByLog]); // eslint-disable-line react-hooks/exhaustive-deps
+    /**
+     * Pending, approved and paid, as three separate pots of money.
+     *
+     * A paid log still has status 'Approved' — `paid` is a flag on top of it —
+     * so summing on the status alone put paid money in the Approved card. On
+     * the Paid tab that read "$12,000 approved" for money already out the
+     * door, and on All it counted the same dollars as both approved and paid.
+     * logDisplayStatus is what the tabs filter on, so the cards now agree
+     * with the tab you are standing on: Approved is what has cleared and NOT
+     * yet been paid.
+     */
+    const totals = useMemo(() => {
+        const sumWhere = (status: string) => filteredLogs
+            .filter(l => logDisplayStatus(l) === status)
+            .reduce((s, l) => s + weeklyTotalOf(l), 0);
+        return {
+            pending: sumWhere('Submitted'),
+            approved: sumWhere('Approved'),
+            paid: sumWhere('Paid'),
+            count: filteredLogs.length,
+        };
+    }, [filteredLogs, payByLogId, staffPaidByLog]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Multiple Drafts are a data-integrity issue; a Draft beside an Approved
     // log can also hold later work that needs a fresh payroll review.
@@ -703,10 +720,17 @@ export default function PayrollAuditPage() {
                 hand-built chips, so the eye read them as unrelated things. */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 {[
-                    { icon: CheckCircle, label: 'Approved', value: `$${totals.approved.toFixed(2)}`, tone: 'done' as const },
+                    // The money's three states, in the order it moves through
+                    // them, so the row reads as one pipeline.
                     { icon: Clock, label: 'Pending', value: `$${totals.pending.toFixed(2)}`, tone: 'progress' as const },
-                    { icon: DollarSign, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
-                    { icon: AlertTriangle, label: 'Needs a decision', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
+                    { icon: CheckCircle, label: 'Approved', value: `$${totals.approved.toFixed(2)}`, tone: 'info' as const },
+                    { icon: DollarSign, label: 'Paid', value: `$${totals.paid.toFixed(2)}`, tone: 'done' as const },
+                    { icon: FileText, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
+                    // Names what it actually counts — pending adjustments and
+                    // held jobs, the same number as the Adjustments & holds
+                    // tab. It said "Needs a decision", which read as logs
+                    // waiting for approval and is not what it has ever been.
+                    { icon: AlertTriangle, label: 'Adjustments & holds', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
                 ].map(c => (
                     <div key={c.label} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border-sub bg-bg-secondary px-3 py-2 sm:flex-none">
                         <c.icon size={13} className={cn('shrink-0', TONE_TEXT[c.tone])} />

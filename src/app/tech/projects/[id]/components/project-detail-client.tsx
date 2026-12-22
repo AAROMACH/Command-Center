@@ -776,6 +776,7 @@ export function ProjectDetailClient({ project, dailyLogs, technicians, documents
     const nameOf = (id: string) => technicians.find(t => t.id === id)?.name || 'Crew member';
     const [activeTab, _setActiveTabRaw] = useState(() => { try { return localStorage.getItem('cc:project-detail:tab') || 'overview'; } catch { return 'overview'; } });
     const setActiveTab = (v: string) => { _setActiveTabRaw(v); try { localStorage.setItem('cc:project-detail:tab', v); } catch {} };
+    useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'timesheets') setActiveTab('timesheets'); }, [project.id]);
     // A saved "Plan" tab from a project they lead falls back to Tasks elsewhere.
     useEffect(() => { if (!canLead && activeTab === 'plan') setActiveTab('milestones'); }, [canLead, activeTab]);
     const { toast } = useToast();

@@ -811,7 +811,7 @@ service cloud.firestore {
 
     function projectControlKeys() {
       return ['team', 'assignedTechnicianIds', 'projectLeadId', 'status', 'client', 'clientId',
-              'projectBudget', 'actualBudget', 'sourceLeadId', 'sourceQuoteId'];
+              'projectBudget', 'actualBudget', 'sourceLeadId', 'sourceQuoteId', 'projectSchedule'];
     }
 
     function canReadMessage() {

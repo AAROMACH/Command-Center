@@ -468,6 +468,8 @@ export type Project = {
   status: 'active' | 'on-hold' | 'completed';
   startDate: string;
   startTime?: string;
+  /** Explicit work dates and crew-specific exceptions; not attendance/pay records. */
+  projectSchedule?: import("./project-schedule").ProjectSchedule;
   estimatedDuration: string;
   /** Crew ids, derived from `team` on every team change (lib/project-access crewFields). */
   assignedTechnicianIds: string[]; 

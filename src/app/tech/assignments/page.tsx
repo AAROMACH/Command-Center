@@ -3,6 +3,8 @@ import { useSessionState } from '@/hooks/use-session-state';
 
 import { externalWorkOrderId } from '@/lib/work-order-identity';
 import { subscribeTechAssignments } from '@/lib/tech-assignments';
+import { useProjectSchedule } from '@/hooks/use-project-schedule';
+import { ScheduledProjectCard } from '@/components/scheduled-project-card';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import { SearchField } from '@/components/search-field';
@@ -91,6 +93,16 @@ export default function TechAssignmentsPage() {
     const [dateRange, setDateRange] = useSessionState<DateRange | undefined>('tech/assignments:dateRange', undefined,
     r => r ? { from: r.from ? new Date(r.from) : undefined, to: r.to ? new Date(r.to) : undefined } : undefined);
     const [activePriorities, setActivePriorities] = useState<string[]>([]);
+    const projectSchedule = useProjectSchedule(currentTechId);
+    const scheduledProjects = useMemo(() => {
+        const today = format(new Date(), 'yyyy-MM-dd');
+        const search = deferredSearch.trim().toLowerCase();
+        const from = dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : today;
+        const to = dateRange?.to ? format(dateRange.to, 'yyyy-MM-dd') : dateRange?.from ? from : undefined;
+        return projectSchedule.entries.filter(entry => entry.date >= from && (!to || entry.date <= to)
+            && (!search || [entry.name, entry.projectId, entry.client, entry.location].filter(Boolean).join(' ').toLowerCase().includes(search)))
+            .sort((a, b) => (dateAsc ? 1 : -1) * a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+    }, [projectSchedule.entries, deferredSearch, dateRange, dateAsc]);
     const activeFilterCount = activePriorities.length; // date has its own button
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'active');
 
@@ -319,7 +331,7 @@ export default function TechAssignmentsPage() {
                 eyebrow="Jobs"
                 icon={Wrench}
                 title="My jobs"
-                subtitle="Your scheduled jobs and the ones you've finished."
+                subtitle="Your scheduled jobs, projects and the ones you’ve finished."
                 actions={<>
                     <Button
                         variant="outline"
@@ -382,7 +394,7 @@ export default function TechAssignmentsPage() {
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <TabsList className="tabs mb-4 h-auto flex-nowrap justify-start bg-transparent p-0">
                     <TabsTrigger value="active" className="tab data-[state=active]:bg-brand-red data-[state=active]:text-white">
-                        Active <span className="tab-count">({activeAssignments.length})</span>
+                        Active <span className="tab-count">({activeAssignments.length + scheduledProjects.length})</span>
                     </TabsTrigger>
                     <TabsTrigger value="history" className="tab data-[state=active]:bg-brand-red data-[state=active]:text-white">
                         History <span className="tab-count">({completedAssignments.length})</span>
@@ -390,6 +402,12 @@ export default function TechAssignmentsPage() {
                 </TabsList>
                 
                 <TabsContent value="active" className="mt-0">
+                    {(scheduledProjects.length > 0 || projectSchedule.loading || projectSchedule.error) && <section className="mb-4 space-y-2">
+                        <h2 className="text-sm font-semibold">Scheduled projects ({scheduledProjects.length})</h2>
+                        {projectSchedule.error && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
+                        {projectSchedule.loading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
+                        {scheduledProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
+                    </section>}
                     {/* Mobile: card view */}
                     <div className="md:hidden space-y-3">
                         {activePager.items.map((wo) => (
@@ -495,7 +513,7 @@ export default function TechAssignmentsPage() {
                                 </div>
                             </div>
                         ))}
-                        {activeAssignments.length === 0 && noMatches('jobs')}
+                        {activeAssignments.length === 0 && scheduledProjects.length === 0 && noMatches('jobs')}
                     </div>
                     {/* Desktop: table view */}
                     <div className="table-wrap hidden md:block">
@@ -641,7 +659,7 @@ export default function TechAssignmentsPage() {
                                         </td>
                                     </tr>
                                 ))}
-                                {activeAssignments.length === 0 && (
+                                {activeAssignments.length === 0 && scheduledProjects.length === 0 && (
                                     <tr className="hover:bg-transparent">
                                         <td colSpan={5} className="p-4">{noMatches('jobs')}</td>
                                     </tr>

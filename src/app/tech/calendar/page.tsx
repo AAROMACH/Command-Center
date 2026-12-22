@@ -1,6 +1,8 @@
 'use client';
 
 import { subscribeTechAssignments } from '@/lib/tech-assignments';
+import { useProjectSchedule } from '@/hooks/use-project-schedule';
+import { ScheduledProjectCard } from '@/components/scheduled-project-card';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -127,6 +129,7 @@ export default function TechCalendarPage() {
   const { toast } = useToast();
 
   const [currentTechId, setCurrentTechId] = useState<string | null>(null);
+  const projectSchedule = useProjectSchedule(currentTechId);
   const [loading, setLoading] = useState(true);
   const [rawAssignments, setRawAssignments] = useState<JobWithSrc[]>([]);
   const [rawWorkOrders, setRawWorkOrders] = useState<JobWithSrc[]>([]);
@@ -230,6 +233,8 @@ export default function TechCalendarPage() {
     [allJobs, routePreference, homeCoords]);
 
   const selectedDateJobs = useMemo(() => jobsForDate(selectedDate), [selectedDate, jobsForDate]);
+  const projectsForDate = useCallback((day: Date) => projectSchedule.entries.filter(entry => entry.date === format(day, 'yyyy-MM-dd')), [projectSchedule.entries]);
+  const selectedDateProjects = projectsForDate(selectedDate);
 
   // Route mileage for the selected day: home -> stop 1 -> ... -> stop N -> home.
   // Jobs already carry resolved lat/lng from the schedule map fix; anything
@@ -402,11 +407,11 @@ export default function TechCalendarPage() {
           </div>
           <div className="grid grid-cols-7 gap-1">
             {Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(selectedDate), i)).map(day => {
-              const n = jobsForDate(day).length;
+              const n = jobsForDate(day).length + projectsForDate(day).length;
               const sel = isSameDay(day, selectedDate);
               return (
                 <button key={day.toISOString()} type="button" onClick={() => pickDay(day)}
-                  aria-label={`${format(day, 'EEEE, MMM d')}: ${n} job${n === 1 ? '' : 's'}`}
+                  aria-label={`${format(day, 'EEEE, MMM d')}: ${n} scheduled item${n === 1 ? '' : 's'}`}
                   aria-pressed={sel}
                   className={cn(
                     'flex flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors',
@@ -431,9 +436,11 @@ export default function TechCalendarPage() {
           </div>
           <div className="grid grid-cols-7 divide-x divide-y divide-border-sub">
             {monthDays.map((day, idx) => {
-              const dayJobs   = jobsForDate(day);
-              const visible   = dayJobs.slice(0, 3);
-              const overflow  = dayJobs.length - 3;
+              const dayJobs = jobsForDate(day);
+              const dayProjects = projectsForDate(day);
+              const visibleProjects = dayProjects.slice(0, 3);
+              const visible = dayJobs.slice(0, Math.max(0, 3 - visibleProjects.length));
+              const overflow = dayJobs.length + dayProjects.length - visibleProjects.length - visible.length;
               const inMonth       = day.getMonth() === monthDate.getMonth();
               const isCurrentDay  = isToday(day);
               const isSelectedDay = isSameDay(day, selectedDate);
@@ -461,14 +468,16 @@ export default function TechCalendarPage() {
                     !isCurrentDay && !isSelectedDay && 'text-text-muted',
                   )}>{format(day, 'd')}</span>
                   {/* Phones: a dot per job — cells are too narrow for titles */}
-                  {dayJobs.length > 0 && (
+                  {(dayJobs.length > 0 || dayProjects.length > 0) && (
                     <div className="flex md:hidden flex-wrap gap-0.5 pl-0.5 pointer-events-none">
-                      {dayJobs.slice(0, 4).map(wo => (
+                      {dayProjects.slice(0, 4).map(entry => <span key={entry.projectId} className="h-1.5 w-1.5 rounded-full bg-brand-blue"/>)}
+                      {dayJobs.slice(0, Math.max(0, 4 - dayProjects.length)).map(wo => (
                         <span key={wo.id} className={cn('h-1.5 w-1.5 rounded-full', TONE_DOT[statusTone('job', wo.status)])} />
                       ))}
                     </div>
                   )}
                   <div className="hidden md:contents">
+                  {visibleProjects.map(entry => <span key={entry.projectId} className="rounded px-1 py-0.5 text-[10px] truncate border border-brand-blue/30 bg-brand-blue/10 text-brand-blue" title={entry.name}>Project · {entry.name}</span>)}
                   {visible.map((wo, i) => (
                     <CalendarChip
                       key={wo.id}
@@ -567,17 +576,20 @@ export default function TechCalendarPage() {
           )}>
             <div className="flex items-center gap-2 px-3 py-2 border-b border-border-sub shrink-0">
               <span className="text-[12px] font-medium text-text-primary flex-1">
-                Jobs for <span className="font-semibold">{format(selectedDate, 'EEE, MMM d, yyyy')}</span>
+                Schedule for <span className="font-semibold">{format(selectedDate, 'EEE, MMM d, yyyy')}</span>
               </span>
               <span className="text-[11px] font-medium text-text-muted bg-bg-tertiary px-1.5 py-0.5 rounded-full border border-border-sub">
-                {selectedDateJobs.length} {selectedDateJobs.length === 1 ? 'job' : 'jobs'}
+                {selectedDateJobs.length + selectedDateProjects.length} scheduled
               </span>
             </div>
             <div className="flex-1 md:overflow-y-auto p-2 space-y-1.5">
+              {projectSchedule.error && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
+              {projectSchedule.loading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
+              {selectedDateProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
               {loading ? (
                 <LoadingState label="Loading your jobs…" rows={3} />
               ) : selectedDateJobs.length === 0 ? (
-                <EmptyState compact icon={CalendarIcon} title="No jobs this day" description="Pick another day." className="h-full border-0" />
+                !selectedDateProjects.length && !projectSchedule.loading && !projectSchedule.error ? <EmptyState compact icon={CalendarIcon} title="No jobs or projects this day" description="Pick another day." className="h-full border-0" /> : null
               ) : (
                 selectedDateJobs.map((wo, idx) => {
                   const isSelected = selectedJobId === wo.id;

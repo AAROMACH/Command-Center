@@ -11,10 +11,11 @@ import { Plus, Trash2, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { db } from '@/lib/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { isAssignableTechnician } from '@/lib/utils';
 import { crewFields } from '@/lib/project-access';
+import { readProjectSchedule, inheritProjectDates } from '@/lib/project-schedule';
 import { NotificationService } from '@/lib/notification-service';
 
 type ManageTeamDialogProps = {
@@ -78,7 +79,18 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
         try {
             const docRef = doc(db, 'projects', project.id);
             // Keep the crew ids / named lead the security rules read in step.
-            await updateDoc(docRef, { team, ...crewFields(team) });
+            await runTransaction(db, async transaction => {
+                const snapshot = await transaction.get(docRef);
+                if (!snapshot.exists()) throw new Error('Project no longer exists.');
+                const live = { ...snapshot.data(), id: snapshot.id } as Project;
+                const nextIds = new Set(team.map(member => member.techId));
+                const schedule = readProjectSchedule(live);
+                const removed = Object.keys(schedule.technicianDates).filter(id => !nextIds.has(id));
+                transaction.update(docRef, {
+                    team, ...crewFields(team),
+                    ...(live.projectSchedule && removed.length ? { projectSchedule: inheritProjectDates(schedule, removed) } : {}),
+                });
+            });
             NotificationService.notifyProjectManagers(project.id, 'Crew updated', `${project.name} crew is now ${team.length} ${team.length === 1 ? 'person' : 'people'}.`);
             const before = new Set((project.team || []).map(m => m.techId));
             team.filter(m => !before.has(m.techId)).forEach(m => NotificationService.notify(m.techId,

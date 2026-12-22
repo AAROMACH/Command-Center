@@ -36,6 +36,8 @@ import { MilestonesTab } from './milestones-tab';
 import { DocumentsTab } from './documents-tab';
 import { TimesheetsTab } from './timesheets-tab';
 import { PayoutsTab } from './payouts-tab';
+import { ScheduleTab } from './schedule-tab';
+import { readProjectSchedule } from '@/lib/project-schedule';
 import {
   Dialog,
   DialogContent,
@@ -158,9 +160,9 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
     const handleSaveEdit = async () => {
         try {
             const docRef = doc(db, 'projects', project.id);
-            await updateDoc(docRef, {
-                ...editedProject
-            });
+            // The schedule tab owns its own concurrent edits. Do not overwrite it from this dialog.
+            const { projectSchedule: _schedule, ...details } = editedProject;
+            await updateDoc(docRef, details);
             if (editedProject.status !== project.status) {
                 NotificationService.notifyProjectManagers(project.id, 'Project status changed',
                     `${project.name} is now ${editedProject.status} (was ${project.status}).`, false);
@@ -220,6 +222,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                         <div className="pdh-meta">
                             <div className="pdh-meta-item"><MapPin size={12}/>{project.location}</div>
                             <div className="pdh-meta-item"><Calendar size={12}/>Started {formatDateDisplay(project.startDate)}</div>
+                            <button type="button" onClick={() => setActiveTab('schedule')} className="pdh-meta-item hover:underline"><Calendar size={12}/>{readProjectSchedule(project).dates.length} project work dates · Edit schedule</button>
                             <div className="pdh-meta-item"><Clock size={12}/>Est. {project.estimatedDuration}</div>
                             <div className="pdh-meta-item"><User size={12}/>Lead: {projectLead(project, technicians)?.name || 'unassigned'}</div>
                             <div className="pdh-meta-item"><Users size={12}/>{(project.team || []).length} Technician(s)</div>
@@ -237,6 +240,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
 
             <div className="detail-tabs justify-center">
                 <button className={`detail-tab ${activeTab === 'overview' ? 'active' : ''}`} onClick={() => setActiveTab('overview')}>Overview</button>
+                <button className={`detail-tab ${activeTab === 'schedule' ? 'active' : ''}`} onClick={() => setActiveTab('schedule')}>Schedule</button>
                 <button className={`detail-tab ${activeTab === 'milestones' ? 'active' : ''}`} onClick={() => setActiveTab('milestones')}>Milestones</button>
                 <button className={`detail-tab ${activeTab === 'documents' ? 'active' : ''}`} onClick={() => setActiveTab('documents')}>Documents</button>
                 <button className={`detail-tab ${activeTab === 'timesheets' ? 'active' : ''}`} onClick={() => setActiveTab('timesheets')}>Timesheets</button>
@@ -245,6 +249,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
 
             <div className="tab-content">
                 {activeTab === 'overview' && <OverviewTab project={project} allTechnicians={technicians} dailyLogs={timesheets} showMoney={!manager || isAssignedManager(project, currentUser?.id)} economicsFromServer={manager} />}
+                {activeTab === 'schedule' && <ScheduleTab key={project.id} project={project} technicians={technicians} readOnly={isReadOnly} />}
                 {activeTab === 'milestones' && <MilestonesTab project={project} technicians={technicians} documents={documents} />}
                 {activeTab === 'documents' && <DocumentsTab project={project} documents={documents} />}
                 {activeTab === 'timesheets' && <TimesheetsTab timesheets={timesheets} technicians={technicians} project={project} />}

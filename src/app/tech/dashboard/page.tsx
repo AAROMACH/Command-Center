@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 
 import { ScheduleBox } from './components/schedule-box';
+import { useProjectSchedule } from '@/hooks/use-project-schedule';
 import { ActiveProjectsCard } from './components/active-projects-card';
 import { PageHeader } from '@/components/page-header';
 import { PageLoading, EmptyState } from '@/components/empty-state';
@@ -58,6 +59,7 @@ export default function TechDashboardPage() {
     const { user: tech, hasPermission } = useAuth();
     const hasSiteWalks = hasPermission('tech.site_walks.create');
     const currentTechId = tech?.id || null;
+    const projectSchedule = useProjectSchedule(currentTechId);
     // Files a completed job this tech helped on into their own weekly log —
     // mounted here too (not just tech/logs) so it fires as soon as a helper
     // lands on their dashboard, not only when they specifically open Logs.
@@ -253,7 +255,7 @@ export default function TechDashboardPage() {
                         <EmptyState compact icon={CheckCircle2} title="No job in progress" description="Your next job shows up here when it's assigned to you." />
                     )}
 
-                    <ScheduleBox workOrders={allWorkOrders} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
+                    <ScheduleBox workOrders={allWorkOrders} projectEntries={projectSchedule.entries} projectLoading={projectSchedule.loading} projectError={projectSchedule.error} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
 
                     <MyTasksCard techId={currentTechId} />
                     <ActiveProjectsCard techId={currentTechId} />

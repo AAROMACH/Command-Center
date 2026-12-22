@@ -390,7 +390,7 @@ const OverviewTab = ({ project, technicians, dailyLogCount, isManager }: { proje
 
 const DocumentRow = ({ doc, taskName, onView }: { doc: ProjectDocument, taskName?: string, onView: (d: ProjectDocument) => void }) => (
     <div className="p-2.5 rounded-xl border border-border-main bg-bg-secondary flex items-center justify-between gap-3">
-        <button type="button" onClick={() => doc.url && onView(doc)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
+        <button type="button" onClick={() => onView(doc)} aria-label={`Preview ${doc.name}`} className="flex items-center gap-3 min-w-0 flex-1 text-left">
             {doc.url && isImageDoc(doc) ? (
                 // Photos show a thumbnail so you can see them before tapping.
                 // eslint-disable-next-line @next/next/no-img-element

@@ -1,4 +1,5 @@
 import type { AssignmentHistoryEntry, WorkOrder } from './types';
+import { activeCorrection } from './site-time-corrections';
 import type { Tone } from './status-styles';
 import { helperProgressOf } from './helper-progress';
 import { parseCoordText, storedPresence, type SitePresence } from './site-presence';
@@ -112,6 +113,8 @@ function displayLocation(
 function classify(type: string, details: string): { category: EventCategory; label: string } {
   const d = details.toLowerCase();
   const t = (type || '').toLowerCase();
+
+  if (t === 'site_time_correction') return { category: 'note', label: 'Site time corrected' };
 
   // Breaks must be read before arrivals and departures: a break ends a
   // session and coming back starts one, so misreading either would put a
@@ -266,6 +269,8 @@ export type SiteTime = {
   /** Every in/out pair, so a job worked around a break reads correctly. */
   sessions: SiteSession[];
   onSiteNow: boolean;
+  correctedAt?: string;
+  correctionRevision?: string;
   /** Arrival location from the matching history row, when one exists. */
   location: string | null;
   /** On-site verdict for that arrival, when it carried a GPS fix. */
@@ -411,6 +416,19 @@ export function buildSiteTimes(
           : null);
 
     const arrival = nearestArrival(checkInAt);
+    const correction = job && activeCorrection(job, techId);
+    if (correction) {
+      const corrected = correction.sessions.map(s => ({
+        in: new Date(s.in), out: new Date(s.out),
+        minutes: Math.round((Date.parse(s.out) - Date.parse(s.in)) / 60000),
+      }));
+      return {
+        techId, role, checkInAt: corrected[0].in, checkOutAt: corrected[corrected.length - 1].out,
+        minutes: corrected.reduce((total, s) => total + s.minutes, 0), sessions: corrected, onSiteNow: false,
+        location: arrival?.location ?? null, presence: arrival?.presence ?? null,
+        correctedAt: correction.correctedAt, correctionRevision: correction.revision,
+      };
+    }
     return {
       techId, role, checkInAt, checkOutAt, minutes, sessions,
       onSiteNow: !!checkInAt && !checkOutAt,

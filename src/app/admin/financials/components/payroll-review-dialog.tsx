@@ -4,6 +4,7 @@ import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import type { WeeklyLog, Technician, WorkOrder, WeeklyLogItem, FinancialRecord, PayrollDispute, TripLog, MissingAssignmentReport, DisputeKind, DisputeResolution, PayAdjustment } from '@/lib/types';
 import { onSiteSessions } from '@/lib/time-on-site';
+import { applySiteCorrections } from '@/lib/site-time-corrections';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -715,12 +716,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         );
     }, [isOpen, technician?.id]);
     const getHoursOnsite = useCallback((woId: string) => {
-        const sessions = techSessions.filter(s => s.workOrderId === woId);
+        const sessions = applySiteCorrections(techSessions, allJobs, technician?.id).filter(s => s.workOrderId === woId);
         if (sessions.length === 0) return 'TBD';
         if (sessions.some(s => !s.checkOutTime)) return 'ACTIVE';
         const mins = sessions.reduce((sum, s) => sum + (s.minutesWorked || 0), 0);
         return (mins / 60).toFixed(1) + 'h';
-    }, [techSessions]);
+    }, [techSessions, allJobs, technician?.id]);
 
     // Shared with the Payroll Audit Weekly tab, CSV export, and
     // Paystub History via computeWeeklyLogSettlement() so this dialog's "Net

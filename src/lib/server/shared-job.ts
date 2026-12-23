@@ -10,7 +10,7 @@ const JOB_PRIVATE = [
   'payChangeRequest', 'reimbursements', 'auditReimbursement', 'auditOverhead',
   'isAudited', 'auditedAt', 'auditedBy', 'fieldNationFeeRate', 'payrollExcluded',
   // Free-text history lines can mention pay changes ("pay $120 → $150").
-  'history',
+  'history', 'siteTimeCorrections',
 ];
 const PROJECT_PRIVATE = ['addedParts', 'actualBudget', 'projectBudget', 'actualHours', 'estimatedHours', 'projectSchedule'];
 
@@ -20,5 +20,9 @@ const strip = (doc: Record<string, unknown>, keys: string[]) => {
   return JSON.parse(JSON.stringify(out)); // Firestore Timestamps etc. → plain JSON
 };
 
-export const sharedJob = (id: string, data: Record<string, unknown>) => ({ ...strip(data, JOB_PRIVATE), id });
+export const sharedJob = (id: string, data: Record<string, unknown>, helperUid?: string) => {
+  const map = data.siteTimeCorrections as Record<string, unknown> | undefined;
+  const own = helperUid && map && Object.prototype.hasOwnProperty.call(map, helperUid) ? map[helperUid] : undefined;
+  return { ...strip(data, JOB_PRIVATE), id, ...(helperUid && own ? { siteTimeCorrections: { [helperUid]: own } } : {}) };
+};
 export const sharedProject = (id: string, data: Record<string, unknown>) => ({ ...strip(data, PROJECT_PRIVATE), id });

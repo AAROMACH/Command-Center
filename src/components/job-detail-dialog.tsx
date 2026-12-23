@@ -49,6 +49,7 @@ import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { useToast } from '@/hooks/use-toast';
 import { flagRemovedHelperEntries } from '@/lib/helper-progress';
 import { onSiteSessions, formatClock } from '@/lib/time-on-site';
+import { applySiteCorrections, canCorrectSiteTime } from '@/lib/site-time-corrections';
 import { effectiveJobPay } from '@/lib/payroll';
 import { parseLocalDate } from '@/lib/jobs';
 import { invoiceTitle } from '@/lib/invoice-title';
@@ -306,7 +307,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
       setAdminData({
         weeklyLog,
         jobItem: weeklyLog?.items?.find(i => i.workOrderId === woId) || null,
-        sessionLogs: tripSnap ? onSiteSessions(tripSnap.docs.map(d => ({ ...d.data(), id: d.id } as TripLog))) : [],
+        sessionLogs: applySiteCorrections(tripSnap ? onSiteSessions(tripSnap.docs.map(d => ({ ...d.data(), id: d.id } as TripLog))) : [], [mission]),
       });
       setAuditEvents(auditSnap.docs.map(d => d.data()));
     }).catch(console.error).finally(() => setLoadingAdmin(false));
@@ -887,7 +888,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                     )}
                   </div>
                   <div>
-                    <SectionLabel>Time on site</SectionLabel>
+                    <div className="flex items-center justify-between"><SectionLabel>Time on site</SectionLabel>{canCorrectSiteTime(authUser) && <a href={`/admin/assignments/${encodeURIComponent(mission.id)}?tab=timeline`} className="text-xs text-text-secondary hover:underline">Correct site time</a>}</div>
                     <div className="space-y-2">
                       {adminData.sessionLogs.length > 0 ? adminData.sessionLogs.map(log => (
                         <div key={log.id} className="p-3 rounded-xl border border-border-main bg-bg-secondary flex items-center justify-between gap-3">

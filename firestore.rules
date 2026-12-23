@@ -336,15 +336,21 @@ service cloud.firestore {
       // ...and only while they are the job's ASSIGNED tech: a stale techId left
       // by an out-of-sync swap (assignedTechnicianId now someone else) can't
       // be used to change status / complete the job.
-      allow update: if isAdmin()
+      allow update: if (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['siteTimeCorrections']))
           || (isTech() && resource.data.techId == request.auth.uid
               && (resource.data.get('assignedTechnicianId', null) == null
                   || resource.data.assignedTechnicianId == request.auth.uid)
+              && (resource.data.get('siteTimeCorrections', {}).get(request.auth.uid, null) == null
+                  || resource.data.get('status', '') != 'completed'
+                  || !request.resource.data.diff(resource.data).affectedKeys()
+                      .hasAny(['status', 'checkInAt', 'checkOutAt', 'breakStartedAt']))
+              && (resource.data.get('siteTimeCorrections', {}).size() == 0
+                  || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['helperProgress']))
               && !request.resource.data.diff(resource.data).affectedKeys()
                   .hasAny(['id', 'workOrderId', 'techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
                             'clientId', 'clientName', 'pay', 'payType', 'blendedFixedPay', 'blendedIncludedHours', 'blendedHourlyRate',
                             'finalPay', 'auditReimbursement', 'auditOverhead', 'isAudited', 'auditedAt', 'auditedBy',
-                            'source', 'payrollExcluded', 'fieldNationFeeRate']))
+                            'source', 'payrollExcluded', 'fieldNationFeeRate', 'siteTimeCorrections']))
           // A helper runs their own workflow (lib/helper-progress): they may
           // write only THEIR helperProgress entry plus a history note —
           // never the job's status, pay, or anyone else's progress.
@@ -352,7 +358,10 @@ service cloud.firestore {
               && request.auth.uid in resource.data.get('additionalTechnicianIds', [])
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helperProgress', 'history'])
               && request.resource.data.get('helperProgress', {})
-                   .diff(resource.data.get('helperProgress', {})).affectedKeys().hasOnly([request.auth.uid]));
+                   .diff(resource.data.get('helperProgress', {})).affectedKeys().hasOnly([request.auth.uid])
+              && (resource.data.get('siteTimeCorrections', {}).get(request.auth.uid, null) == null
+                  || resource.data.get('helperProgress', {}).get(request.auth.uid, {}).get('status', resource.data.get('status', '')) != 'completed'
+                  || request.resource.data.get('helperProgress', {}).get(request.auth.uid, {}) == resource.data.get('helperProgress', {}).get(request.auth.uid, {})));
       allow delete: if isAdmin();
     }
 
@@ -371,15 +380,19 @@ service cloud.firestore {
       // Same financial-field lockout as assignments (see comment above) —
       // workOrders and assignments are the same doc shape, just pre/post
       // dispatch.
-      allow update: if isAdmin()
+      allow update: if (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['siteTimeCorrections']))
           || (isTech() && (resource.data.get('assignedTechnicianId', null) == request.auth.uid
               || (resource.data.techId == request.auth.uid
                   && resource.data.get('assignedTechnicianId', null) == null))
+              && (resource.data.get('siteTimeCorrections', {}).get(request.auth.uid, null) == null
+                  || resource.data.get('status', '') != 'completed'
+                  || !request.resource.data.diff(resource.data).affectedKeys()
+                      .hasAny(['status', 'checkInAt', 'checkOutAt', 'breakStartedAt']))
               && !request.resource.data.diff(resource.data).affectedKeys()
                   .hasAny(['id', 'workOrderId', 'techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
                             'clientId', 'clientName', 'pay', 'payType', 'blendedFixedPay', 'blendedIncludedHours', 'blendedHourlyRate',
                             'finalPay', 'auditReimbursement', 'auditOverhead', 'isAudited', 'auditedAt', 'auditedBy',
-                            'source', 'payrollExcluded', 'fieldNationFeeRate']));
+                            'source', 'payrollExcluded', 'fieldNationFeeRate', 'siteTimeCorrections']));
       allow delete: if isAdmin();
     }
 
@@ -938,7 +951,8 @@ service cloud.firestore {
         allow read: if isAdmin();
         // The event must record the real actor — otherwise anyone signed in
         // could plant an audit entry attributed to someone else.
-        allow create: if isSignedIn() && request.resource.data.changedBy == request.auth.uid;
+        allow create: if isSignedIn() && request.resource.data.changedBy == request.auth.uid
+            && request.resource.data.get('field', '') != 'siteTimeCorrection';
       }
     }
 

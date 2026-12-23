@@ -1,4 +1,5 @@
 import { onSiteSessions } from './time-on-site';
+import { applySiteCorrections } from './site-time-corrections';
 import type { LaborRate, PricingSettings } from './billing';
 import type { PriceLine } from './price-lines';
 import type { Invoice, Technician, TripLog, WorkOrder } from './types';
@@ -23,9 +24,9 @@ export function billableHours(minutes: number): number {
 }
 
 /** Minutes on site per job id, from trip logs (all techs, finished visits only). */
-export function minutesOnSiteByJob(trips: TripLog[]): Map<string, number> {
+export function minutesOnSiteByJob(trips: TripLog[], jobs: Partial<WorkOrder>[] = [], onlyTechId?: string): Map<string, number> {
   const m = new Map<string, number>();
-  for (const s of onSiteSessions(trips)) {
+  for (const s of applySiteCorrections(onSiteSessions(trips), jobs, onlyTechId)) {
     if (!s.workOrderId || !s.minutesWorked) continue;
     m.set(s.workOrderId, (m.get(s.workOrderId) || 0) + s.minutesWorked);
   }
@@ -181,9 +182,9 @@ export type LoggedTime = {
  * emailed invoice. The client is billed the Hours on the line; this is only
  * how the office decides what that number should be.
  */
-export function loggedTimeByJob(trips: TripLog[]): Map<string, LoggedTime> {
+export function loggedTimeByJob(trips: TripLog[], jobs: Partial<WorkOrder>[] = []): Map<string, LoggedTime> {
   const perJob = new Map<string, Map<string, number>>();
-  for (const s of onSiteSessions(trips)) {
+  for (const s of applySiteCorrections(onSiteSessions(trips), jobs)) {
     if (!s.workOrderId || !s.minutesWorked) continue;
     const techs = perJob.get(s.workOrderId) || new Map<string, number>();
     techs.set(s.techId, (techs.get(s.techId) || 0) + s.minutesWorked);

@@ -180,6 +180,8 @@ export type WorkOrder = {
    */
   checkInAt?: string;
   checkOutAt?: string;
+  /** Admin corrections, separate from raw GPS and trip facts. */
+  siteTimeCorrections?: Record<string, import('./site-time-corrections').SiteTimeCorrection>;
   /**
    * Set while the lead is on a break. A pause and a real check-out both leave
    * the job 'checked-out', so without this the app cannot tell whether the

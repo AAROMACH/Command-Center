@@ -64,8 +64,8 @@ export async function GET(req: NextRequest) {
     snaps.forEach(s => s.docs.forEach(d => tripsById.set(d.id, { ...d.data(), id: d.id } as TripLog)));
   }
   const trips = [...tripsById.values()];
-  const minutes = minutesOnSiteByJob(trips);
-  const logged = loggedTimeByJob(trips);
+  const minutes = minutesOnSiteByJob(trips, jobs);
+  const logged = loggedTimeByJob(trips, jobs);
 
   const users = usersSnap.docs.map(d => ({ ...d.data(), id: d.id } as Technician & { accountStatus?: string }));
   const clientUsers = users.filter(u => isClient(u) && u.accountStatus !== 'inactive');

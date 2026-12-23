@@ -401,7 +401,7 @@ function TechWeeklyLogPageContent() {
     // only what a tech may change — pay comes from the job records and new
     // reimbursements are always pending payroll review.
     // Checked-in time per job (check-in → check-out on the tech's trips).
-    const onsiteMinutesByJob = useMemo(() => minutesOnSiteByJob(tripLogs), [tripLogs]);
+    const onsiteMinutesByJob = useMemo(() => minutesOnSiteByJob(tripLogs, allJobs, currentTechId || undefined), [tripLogs, allJobs, currentTechId]);
     // Techs often check in late or not at all — they enter the hours they worked.
     const handleSetHours = async (itemId: string, hours: number | null) => {
         if (!activeLog || isLocked) return;

@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 
 import { useEffect, useMemo, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
@@ -23,6 +25,10 @@ const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3
  * it is told and sends it to the client (lib/approvals).
  */
 export default function TechApprovalsPage() {
+    return <Suspense fallback={null}><TechApprovalsPageContent /></Suspense>;
+}
+
+function TechApprovalsPageContent() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [quotes, setQuotes] = useState<Quote[]>([]);
@@ -35,6 +41,11 @@ export default function TechApprovalsPage() {
     snap => { setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)).filter(q => q.status === 'draft')); setLoading(false); setError(''); },
     e => { setLoading(false); setError(e.code === 'permission-denied' ? 'Your account can’t read quotes yet — the office needs to publish the updated database rules.' : e.message); },
   ), []);
+
+  useRecordLink('quote', quotes, !loading, quote => setOpenId(quote.id), () => {
+    setOpenId(null);
+    toast({ title: 'Quote unavailable', description: 'This quote is no longer waiting for approval.' });
+  });
 
   const sorted = useMemo(() => [...quotes].sort((a, b) => (a.internalApproval?.requestedAt || '').localeCompare(b.internalApproval?.requestedAt || '')), [quotes]);
   const open = quotes.find(q => q.id === openId) || null;

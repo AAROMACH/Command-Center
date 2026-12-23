@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink, clearRecordLink } from '@/hooks/use-record-link';
 
 import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
@@ -205,6 +207,10 @@ function BarRows({ rows }: { rows: { label: string; value: number; display: stri
 }
 
 export default function CRMPage() {
+    return <Suspense fallback={null}><CRMPageContent /></Suspense>;
+}
+
+function CRMPageContent() {
   const { toast } = useToast();
   const router = useRouter();
   const paths = useCrmPaths();
@@ -268,9 +274,8 @@ export default function CRMPage() {
 
     // Deep links from the Accounts page: ?lead=<id> opens a deal, ?newDealFor=<companyId> starts one.
     const params = new URLSearchParams(window.location.search);
-    if (params.get('lead')) setPendingLeadId(params.get('lead'));
     if (params.get('newDealFor')) setPendingLeadId(`company:${params.get('newDealFor')}`);
-    if (params.has('lead') || params.has('newDealFor')) window.history.replaceState(null, '', window.location.pathname);
+    if (params.has('newDealFor')) clearRecordLink('newDealFor');
 
     return () => { unsubLeads(); unsubActivities(); unsubCompanies(); unsubContacts(); };
   }, []);
@@ -297,6 +302,11 @@ export default function CRMPage() {
       if (l) { setSelectedLead(l); setPendingLeadId(null); }
     }
   }, [pendingLeadId, leads, companies]);
+
+  useRecordLink('lead', leads, !loading, setSelectedLead, () => {
+    setSelectedLead(null);
+    toast({ title: 'Lead unavailable', description: 'This lead is no longer available to your account.' });
+  });
 
   // Keep the open drawer in sync with live Firestore data.
   useEffect(() => {

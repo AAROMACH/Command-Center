@@ -1,4 +1,8 @@
 'use client';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { clearRecordLink } from '@/hooks/use-record-link';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { projectLead } from '@/components/project-views';
 import { useSessionState } from '@/hooks/use-session-state';
 
@@ -35,6 +39,10 @@ import { SearchField } from '@/components/search-field';
 import { EmptyState } from '@/components/empty-state';
 
 export default function ClientProjectsPage() {
+    return <Suspense fallback={null}><ClientProjectsContent /></Suspense>;
+}
+
+function ClientProjectsContent() {
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
     const [allLogs, setAllLogs] = useState<ProjectDailyLog[]>([]);
     // Crew names/avatars from the public directory (clients can't read `users`).
@@ -53,6 +61,8 @@ export default function ClientProjectsPage() {
     }, []);
 
     const allProjects = useClientProjects(currentUser);
+    const targetId = useSearchParams().get('project');
+    const linkedProject = allProjects.find(p => p.id === targetId);
 
     // Daily logs per project — a client may read only their own projects'
     // logs, so an unfiltered collection read was rejected outright.
@@ -140,11 +150,19 @@ export default function ClientProjectsPage() {
                     <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
                 </TabsContent>
             </Tabs>
+            <Dialog open={!!targetId} onOpenChange={open => { if (!open) clearRecordLink('project'); }}>
+                <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader><DialogTitle>{linkedProject?.name || 'Project'}</DialogTitle>
+                        <DialogDescription>{linkedProject ? 'Project details and progress' : 'Loading project, or it is no longer available to your account.'}</DialogDescription>
+                    </DialogHeader>
+                    {linkedProject && <ProjectsList projects={[linkedProject]} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode="grid" searching={false} expandPhases />}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
 
-function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean }) {
+function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, expandPhases?: boolean }) {
     if (projects.length === 0) {
         return (
             <EmptyState icon={Briefcase} title={searching ? 'No projects match your search' : 'No projects here yet'} />
@@ -211,7 +229,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                             </div>
                         </CardHeader>
                         <CardContent className="p-0">
-                            <Accordion type="single" collapsible className="w-full">
+                            <Accordion type="single" defaultValue={expandPhases ? "phases" : undefined} collapsible className="w-full">
                                 <AccordionItem value="phases" className="border-none">
                                     <AccordionTrigger className="px-6 py-4 hover:bg-bg-tertiary transition-colors hover:no-underline border-b border-border-sub">
                                         <div className="flex items-center gap-2 text-[13px] font-medium text-text-secondary">

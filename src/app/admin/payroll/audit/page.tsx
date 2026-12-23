@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 import { logDisplayStatus, pickPrimaryLog, staffBankLogForWeek } from '@/lib/weekly-log-core';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
@@ -6,7 +8,7 @@ import { statusTone, TONE_BADGE, TONE_TEXT } from '@/lib/status-styles';
 import { emptyBreakdown, PAY_KIND_TEXT, presentKinds } from '@/lib/pay-kinds';
 import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import { db, auth } from '@/lib/firebase';
 import { NotificationService } from '@/lib/notification-service';
@@ -93,9 +95,14 @@ function duplicateGroupSignature(group: WeeklyLog[]): string {
 }
 
 export default function PayrollAuditPage() {
+    return <Suspense fallback={null}><PayrollAuditPageContent /></Suspense>;
+}
+
+function PayrollAuditPageContent() {
     const router = useRouter();
     const [technicians, setTechnicians] = useState<Technician[]>([]);
     const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLog[]>([]);
+    const [logsReady, setLogsReady] = useState(false);
     const [staffPayPlans, setStaffPayPlans] = useState<StaffPayPlan[]>([]);
     const [staffPayEntries, setStaffPayEntries] = useState<StaffPayEntry[]>([]);
     // Weekly tab: one technician (or all), picked from an A–Z list.
@@ -190,7 +197,8 @@ export default function PayrollAuditPage() {
         });
         const unsubL = onSharedSnapshot('weeklyLogs', snap => {
             setWeeklyLogs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog)));
-        });
+            setLogsReady(true);
+        }, () => setLogsReady(true));
         const unsubAdj = onSharedSnapshot('payrollAdjustments', snap => {
             setAdjustments(snap.docs.map(d => ({ ...d.data(), id: d.id })));
         });
@@ -219,15 +227,12 @@ export default function PayrollAuditPage() {
     };
     const openReview = (log: WeeklyLog) => { setReviewLog(log); setReviewOpen(true); setLogParam(log.id); };
     const setReviewOpenAndUrl = (open: boolean) => { setReviewOpen(open); if (!open) setLogParam(null); };
-    const restoredLog = useRef(false);
-    useEffect(() => {
-        if (restoredLog.current || !weeklyLogs.length) return;
-        restoredLog.current = true;
-        const id = new URLSearchParams(window.location.search).get('log');
-        const log = id ? weeklyLogs.find(l => l.id === id) : undefined;
-        if (log) { setReviewLog(log); setReviewOpen(true); }
-        else if (id) setLogParam(null);
-    }, [weeklyLogs]);
+    useRecordLink('log', weeklyLogs, logsReady, log => {
+        setReviewLog(log); setReviewOpen(true);
+    }, () => {
+        setReviewOpen(false); setReviewLog(null);
+        toast({ title: 'Weekly log unavailable', description: 'This log is no longer available to your account.' });
+    }, { consume: false });
 
     // Clicking a job inside an expanded log opens the shared job side panel.
     const [panelJob, setPanelJob] = useState<WorkOrder | null>(null);

@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { InvoicePreviewButton } from '@/components/doc-preview-button';
 import { numberSortKey } from '@/lib/doc-number';
@@ -143,6 +145,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     viewMode?: ViewMode;
 }) {
     const [invoices, setInvoices] = useState<Invoice[]>([]);
+    const [invoicesReady, setInvoicesReady] = useState(false);
     const [invStatusFilter, setInvStatusFilter] = useState('all');
     const [invSort, setInvSort] = useState('date');
     const [invSortAsc, setInvSortAsc] = useState(false);
@@ -164,12 +167,19 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     useEffect(() => {
         if (!user?.id) return;
         setInvoices([]);
+        setInvoicesReady(false);
         return onSalesDocumentSnapshot('invoices', salesOwner, snap => {
             setInvoices(snap.docs.map(d => ({ ...d.data(), id: d.id } as Invoice)));
-        });
+            setInvoicesReady(true);
+        }, () => setInvoicesReady(true));
     }, [user?.id, salesOwner]);
 
 
+    const openLinkedInvoice = (invoice: Invoice) => { setSelectedInvoice(invoice); setIsEditorOpen(true); };
+    const unavailableLinkedInvoice = () => {
+        setSelectedInvoice(null); setIsEditorOpen(false);
+        toast({ title: 'Invoice unavailable', description: 'This invoice is no longer available to your account.' });
+    };
     // Status options come from the invoices that exist, with counts.
     const invoiceStatusOptions = useMemo(() => {
         const counts = new Map<string, number>();
@@ -280,6 +290,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
 
     return (
         <>
+            <Suspense fallback={null}><LinkedInvoice invoices={invoices} ready={invoicesReady} onOpen={openLinkedInvoice} onUnavailable={unavailableLinkedInvoice} /></Suspense>
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                     <div className="text-left">
@@ -402,4 +413,12 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
             />
         </>
     );
+}
+
+
+function LinkedInvoice({ invoices, ready, onOpen, onUnavailable }: {
+    invoices: Invoice[]; ready: boolean; onOpen: (invoice: Invoice) => void; onUnavailable: () => void;
+}) {
+    useRecordLink('invoice', invoices, ready, onOpen, onUnavailable);
+    return null;
 }

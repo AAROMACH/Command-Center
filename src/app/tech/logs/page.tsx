@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink, clearRecordLink } from '@/hooks/use-record-link';
 import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { buildDailyRoute } from '@/lib/daily-route';
 import { useSessionState } from '@/hooks/use-session-state';
@@ -124,9 +126,14 @@ function jobDateTimeValue(dateStr?: string | null, timeStr?: string | null): num
 }
 
 export default function TechWeeklyLogPage() {
+    return <Suspense fallback={null}><TechWeeklyLogPageContent /></Suspense>;
+}
+
+function TechWeeklyLogPageContent() {
     const [currentTechId, setCurrentTechId] = useState<string | null>(null);
     const [selectedLogId, setSelectedLogId] = useState<string | null>(null);
     const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLog[]>([]);
+    const [logsReady, setLogsReady] = useState(false);
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
     const [assignedWorkOrders, setAssignedWorkOrders] = useState<WorkOrder[]>([]);
     const [myPayrollDisputes, setMyPayrollDisputes] = useState<PayrollDispute[]>([]);
@@ -198,7 +205,8 @@ export default function TechWeeklyLogPage() {
         if (userId) {
             const unsubLogs = onSnapshot(query(collection(db, 'weeklyLogs'), where('techId', '==', userId)), (snap) => {
                 setWeeklyLogs(snap.docs.map(d => ({ ...d.data(), id: d.id } as WeeklyLog)));
-            });
+                setLogsReady(true);
+            }, () => setLogsReady(true));
             const unsubWO = onSnapshot(query(collection(db, 'assignments'), where('techId', '==', userId)), (snap) => {
                 setWorkOrders(snap.docs.map(d => ({ ...d.data(), id: d.id } as WorkOrder)));
             });
@@ -223,6 +231,20 @@ export default function TechWeeklyLogPage() {
             };
         }
     }, []);
+
+    useRecordLink('log', weeklyLogs, logsReady, log => {
+        setLogView('work');
+        setSelectedLogId(log.id);
+        setIsDisputeModeOn(false);
+        setIsPayrollDisputeOpen(false);
+        setIsUnsubmitDialogOpen(false);
+        setIsDirectUnsubmitOpen(false);
+        setMoveItem(null);
+    }, () => {
+        setSelectedLogId(null);
+        setLogView('work');
+        toast({ title: 'Weekly log unavailable', description: 'This log is no longer available to your account.' });
+    }, { consume: false });
 
     // 2. Active Log Resolution (Reactive)
     const activeLog = useMemo(() => {
@@ -548,6 +570,7 @@ export default function TechWeeklyLogPage() {
                 description: "Your weekly log was sent to payroll.",
             });
             setSelectedLogId(null);
+            clearRecordLink('log');
         } catch (e: any) {
             toast({ variant: "destructive", title: "Could not submit", description: e.message });
         }
@@ -892,7 +915,7 @@ export default function TechWeeklyLogPage() {
     return (
         <div className="space-y-8 animate-in fade-in duration-500 text-left">
             <div className="text-left">
-                <Button variant="ghost" size="sm" onClick={() => setSelectedLogId(null)} className="h-10 -ml-2 px-2 text-text-muted hover:text-text-primary">
+                <Button variant="ghost" size="sm" onClick={() => { clearRecordLink('log'); setSelectedLogId(null); }} className="h-10 -ml-2 px-2 text-text-muted hover:text-text-primary">
                     <ArrowLeft size={14} className="mr-1.5"/> All weekly logs
                 </Button>
             </div>

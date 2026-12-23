@@ -32,6 +32,9 @@ import {
 import { PayHistorySection, useAssignmentPayHistory } from './pay-history';
 import { DetailCard, DetailFields, DetailMetaRow, DetailTabBar, SectionLabel } from '@/components/detail-card';
 
+import { AssignmentPhotos } from '@/components/assignment-photos';
+import { isManualPhotoJob } from '@/lib/assignment-photos';
+
 type DetailView = 'overview' | 'scope' | 'timeline' | 'admin' | 'pay';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -537,7 +540,7 @@ export default function AssignmentDetailPage() {
       {/* Client invoice (manual jobs) */}
       <JobInvoicePanel job={{ ...assignment, id: assignmentId } as WorkOrder} />
 
-      <DetailTabBar<DetailView>
+      <DetailTabBar<DetailView> compact
         value={detailView}
         onChange={setDetailView}
         tabs={[
@@ -693,6 +696,10 @@ export default function AssignmentDetailPage() {
             </Button>
           </div>
         </DetailCard>
+
+        {isManualPhotoJob(assignment) && assignment.id === assignmentId && (
+          <AssignmentPhotos key={assignmentId + ':' + currentUserId} assignmentId={assignmentId} canUpload={false} active />
+        )}
 
         {/* Pay ledger: this job's pay on each weekly log (FN fee/split applied) */}
         <DetailCard icon={DollarSign} title="Pay ledger" bodyClassName="p-4"

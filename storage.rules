@@ -73,6 +73,12 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
 
+    // Job photos are served exclusively by the authenticated assignment-photos
+    // server route. Never expose direct client access or long-lived URL tokens.
+    match /assignmentPhotos/{jobId}/{photoId} {
+      allow read, write: if false;
+    }
+
     // Project documents: admin/tech upload and read everything (matches the
     // company-wide visibility model in firestore.rules' `projects` read
     // rule — any tech can see any project). Clients only read their own

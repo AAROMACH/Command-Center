@@ -20,9 +20,9 @@ export function PortalSwitchButton() {
   const other = getAvailablePortals(user).find(p => (p.id === 'admin' || p.id === 'tech') && p.id !== here);
   if (!here || !other) return null;
   return (
-    <Button variant="outline" size="sm" onClick={() => router.push(other.path)}>
-      <ArrowLeftRight size={14} className="mr-1.5 text-text-muted" />
-      Switch to {NAMES[other.id]}
+    <Button variant="outline" size="icon" className="shrink-0 sm:w-auto sm:px-3" aria-label={`Switch to ${NAMES[other.id]}`} title={`Switch to ${NAMES[other.id]}`} onClick={() => router.push(other.path)}>
+      <ArrowLeftRight size={16} className="text-text-muted" aria-hidden />
+      <span className="hidden sm:inline">{other.id === 'tech' ? 'Tech portal' : 'Admin portal'}</span>
     </Button>
   );
 }

@@ -341,7 +341,7 @@ service cloud.firestore {
               && (resource.data.get('assignedTechnicianId', null) == null
                   || resource.data.assignedTechnicianId == request.auth.uid)
               && !request.resource.data.diff(resource.data).affectedKeys()
-                  .hasAny(['techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
+                  .hasAny(['id', 'workOrderId', 'techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
                             'clientId', 'clientName', 'pay', 'payType', 'blendedFixedPay', 'blendedIncludedHours', 'blendedHourlyRate',
                             'finalPay', 'auditReimbursement', 'auditOverhead', 'isAudited', 'auditedAt', 'auditedBy',
                             'source', 'payrollExcluded', 'fieldNationFeeRate']))
@@ -376,7 +376,7 @@ service cloud.firestore {
               || (resource.data.techId == request.auth.uid
                   && resource.data.get('assignedTechnicianId', null) == null))
               && !request.resource.data.diff(resource.data).affectedKeys()
-                  .hasAny(['techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
+                  .hasAny(['id', 'workOrderId', 'techId', 'assignedTechnicianId', 'assignedTechIds', 'additionalTechnicianIds',
                             'clientId', 'clientName', 'pay', 'payType', 'blendedFixedPay', 'blendedIncludedHours', 'blendedHourlyRate',
                             'finalPay', 'auditReimbursement', 'auditOverhead', 'isAudited', 'auditedAt', 'auditedBy',
                             'source', 'payrollExcluded', 'fieldNationFeeRate']));

@@ -385,6 +385,7 @@ export default function DashboardPage() {
     return (
         <div className="animate-in fade-in duration-500 text-left">
             <PageHeader
+                className="!flex-row !items-start !justify-between [&>.page-header-right]:shrink-0"
                 eyebrow={TERMINOLOGY.PORTAL.ADMIN}
                 icon={LayoutDashboard}
                 title="Dashboard"
@@ -392,7 +393,7 @@ export default function DashboardPage() {
                     : focus === 'payroll' ? 'What needs paying out, approving and deciding.'
                     : "Today's jobs, open requests and what needs attention."}
                 actions={
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-2">
                         <PortalSwitchButton />
                     </div>
                 }

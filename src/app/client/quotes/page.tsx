@@ -324,7 +324,7 @@ export default function ClientQuotesPage() {
                     {actionable && (
                         <div className="flex items-center gap-3 pt-2 border-t border-border-sub">
                             <Button
-                                className="bg-text-green hover:bg-text-green/90 text-white"
+                                className="bg-text-green hover:bg-text-green/90 text-on-positive"
                                 onClick={() => openApprove(quote)}
                             >
                                 <CheckCircle2 size={14} className="mr-2" /> Accept quote
@@ -474,7 +474,7 @@ export default function ClientQuotesPage() {
                         </Button>
                         <Button
                             disabled={!approverName.trim() || !approverEmail.trim() || saving}
-                            className="flex-1 bg-text-green hover:bg-text-green/90 text-white"
+                            className="flex-1 bg-text-green hover:bg-text-green/90 text-on-positive"
                             onClick={handleApprove}
                         >
                             <CheckCircle2 size={13} className="mr-1.5" />

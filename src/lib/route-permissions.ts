@@ -1,3 +1,4 @@
+import { isAccountEnabled } from './account-access';
 import { getPortalAccess, hasPermission, type Permission } from './permissions';
 import type { Technician } from './types';
 
@@ -95,7 +96,7 @@ export function portalForPath(pathname: string): 'admin' | 'tech' | 'client' | '
  * backstop for data reads/writes. This is the documented precedence for the app.
  */
 export function canAccessPath(user: Technician | null | undefined, pathname: string): boolean {
-  if (!user) return false;
+  if (!user || !isAccountEnabled(user)) return false;
   const portal = portalForPath(pathname);
   if (portal && !getPortalAccess(user)[portal]) return false;
   const required = requiredPermissionForPath(pathname);

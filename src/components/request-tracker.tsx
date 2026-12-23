@@ -159,7 +159,7 @@ export function RequestTracker({ track, audience, collapsible = false }: { track
               <li key={s.key} className="relative flex gap-3 pb-4 last:pb-0">
                 {!last && <span aria-hidden className={cn('absolute left-[11px] top-6 bottom-0 w-0.5', s.state === 'done' ? 'bg-text-green/60' : 'bg-border-sub')} />}
                 <span className={cn('relative z-10 mt-0.5 h-6 w-6 shrink-0 rounded-full flex items-center justify-center border-2',
-                  s.state === 'done' ? 'border-text-green bg-text-green text-white'
+                  s.state === 'done' ? 'border-text-green bg-text-green text-on-positive'
                     : s.state === 'current' ? 'border-brand-red bg-bg-elevated text-brand-red'
                     : s.state === 'stopped' ? 'border-text-red bg-bg-elevated text-text-red'
                     : 'border-border-main bg-bg-elevated text-text-muted')}>

@@ -25,7 +25,6 @@ import {
     CheckCircle2,
     History,
     FileText,
-    Download,
     FolderOpen,
     ChevronRight,
     TrendingUp,
@@ -71,7 +70,6 @@ export default function SiteDetailPage() {
     const router = useRouter();
     const { toast } = useToast();
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
-    const [allDocuments, setAllDocuments] = useState<ProjectDocument[]>([]);
     const [liveCheckIns, setLiveCheckIns] = useState<AssignmentTimeLog[]>([]);
     const [mounted, setMounted] = useState(false);
     
@@ -123,11 +121,6 @@ export default function SiteDetailPage() {
             activeAssignments,
             historicalAssignments,
             siteProjects,
-            contact: 'Site Manager',
-            documents: [
-                { id: 'sd-1', name: 'Site_Safety_Plan_v2.pdf', size: '1.2MB', date: '01/15/2024' },
-                { id: 'sd-2', name: 'MDF_Rack_Layout_Final.pdf', size: '3.4MB', date: '03/22/2024' }
-            ]
         };
     }, [currentUser, id, allWorkOrders, allProjects]);
 
@@ -170,7 +163,7 @@ export default function SiteDetailPage() {
                             </div>
                             <div className="space-y-1 pt-3 border-t border-border-sub text-left">
                                 <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1.5"><Phone size={12}/> Site contact</p>
-                                <p className="text-[13px] text-text-primary">{siteData.contact}</p>
+                                <p className="text-[13px] text-text-primary">Not provided</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -251,24 +244,7 @@ export default function SiteDetailPage() {
                         </TabsContent>
 
                         <TabsContent value="documents" className="space-y-4 mt-0">
-                            <div className="space-y-2">
-                                {siteData.documents.map(doc => (
-                                    <div key={doc.id} className="p-4 rounded-xl bg-bg-secondary border border-border-main shadow-sm flex items-center justify-between group hover:border-text-muted transition-colors">
-                                        <div className="flex items-center gap-4 text-left">
-                                            <div className="p-2 bg-bg-tertiary rounded-md border border-border-sub text-text-muted">
-                                                <FileText size={18} />
-                                            </div>
-                                            <div className="text-left">
-                                                <p className="text-[13px] font-semibold text-text-primary">{doc.name}</p>
-                                                <p className="text-[12px] text-text-muted mt-0.5">{doc.size} · Uploaded {doc.date}</p>
-                                            </div>
-                                        </div>
-                                        <Button variant="ghost" size="icon" aria-label="Download" className="text-text-muted hover:text-text-primary">
-                                            <Download size={18} />
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
+                            <EmptyState icon={FileText} title="No site documents available" description="Site documents have not been made available in your portal. Contact Aaromach if you need a copy." />
                         </TabsContent>
                     </Tabs>
                 </div>

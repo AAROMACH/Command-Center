@@ -29,6 +29,7 @@ export default function TechProjectDetailPage() {
   // who is also on the crew can flip to the field view to check in.
   const { user, loading: authLoading } = useAuth();
   const [view, setView] = useState<'manage' | 'field'>('manage');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'timesheets') setView('field'); }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -109,6 +110,7 @@ export default function TechProjectDetailPage() {
           dailyLogs={dailyLogs}
           technicians={technicians}
           documents={documents}
+          canWork={onCrew}
           canLead={canLeadProject(user, project)}
           isManager={isAssignedManager(project, user?.id)}
       />

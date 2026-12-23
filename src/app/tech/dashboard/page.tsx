@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 
 import { ScheduleBox } from './components/schedule-box';
+import { useProjectSchedule } from '@/hooks/use-project-schedule';
 import { ActiveProjectsCard } from './components/active-projects-card';
 import { PageHeader } from '@/components/page-header';
 import { PageLoading, EmptyState } from '@/components/empty-state';
@@ -58,6 +59,7 @@ export default function TechDashboardPage() {
     const { user: tech, hasPermission } = useAuth();
     const hasSiteWalks = hasPermission('tech.site_walks.create');
     const currentTechId = tech?.id || null;
+    const projectSchedule = useProjectSchedule(currentTechId);
     // Files a completed job this tech helped on into their own weekly log —
     // mounted here too (not just tech/logs) so it fires as soon as a helper
     // lands on their dashboard, not only when they specifically open Logs.
@@ -207,7 +209,7 @@ export default function TechDashboardPage() {
                                 </div>
                                 <div className="flex flex-wrap gap-2 shrink-0 self-stretch md:self-center">
                                     {canConfirm(activeJob) && (
-                                        <Button onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'confirmed'); }} className="h-10 px-5 bg-accent-gold text-white flex-1 md:flex-none">
+                                        <Button onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'confirmed'); }} className="h-10 px-5 bg-accent-gold text-on-warning flex-1 md:flex-none">
                                             <Check size={14} className="mr-2"/> Confirm
                                         </Button>
                                     )}
@@ -217,7 +219,7 @@ export default function TechDashboardPage() {
                                         </Button>
                                     )}
                                     {canCheckIn(activeJob) && (
-                                        <Button disabled={hasActiveSession} className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'in-progress'); }}>
+                                        <Button disabled={hasActiveSession} className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-on-positive flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleStatusTransition(activeJob.id, 'in-progress'); }}>
                                             <Play size={14} className="mr-2 fill-current"/> Check in
                                         </Button>
                                     )}
@@ -227,7 +229,7 @@ export default function TechDashboardPage() {
                                         </Button>
                                     )}
                                     {canResume(activeJob) && (
-                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'resume'); }}>
+                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-on-positive flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'resume'); }}>
                                             <Play size={14} className="mr-2 fill-current"/> Back from break
                                         </Button>
                                     )}
@@ -242,7 +244,7 @@ export default function TechDashboardPage() {
                                         buttons at a time and ran a check-in a paused job
                                         refuses, which looked like checking in was broken. */}
                                     {canComplete(activeJob) && (
-                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-white flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'complete'); }}>
+                                        <Button className="h-10 px-5 bg-text-green hover:bg-text-green/90 text-on-positive flex-1 md:flex-none" onClick={(e) => { e.stopPropagation(); handleJobAction(activeJob.id, 'complete'); }}>
                                             <CheckCircle2 size={14} className="mr-2"/> Complete
                                         </Button>
                                     )}
@@ -253,7 +255,7 @@ export default function TechDashboardPage() {
                         <EmptyState compact icon={CheckCircle2} title="No job in progress" description="Your next job shows up here when it's assigned to you." />
                     )}
 
-                    <ScheduleBox workOrders={allWorkOrders} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
+                    <ScheduleBox workOrders={allWorkOrders} projectEntries={projectSchedule.entries} projectLoading={projectSchedule.loading} projectError={projectSchedule.error} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
 
                     <MyTasksCard techId={currentTechId} />
                     <ActiveProjectsCard techId={currentTechId} />

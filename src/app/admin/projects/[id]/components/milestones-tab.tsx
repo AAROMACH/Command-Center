@@ -22,7 +22,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { db } from '@/lib/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction } from 'firebase/firestore';
 import { NotificationService } from '@/lib/notification-service';
 import { TaskAnswers, TaskCompletionDialog, taskHasRequirements } from '@/components/task-completion-dialog';
 import { auth } from '@/lib/firebase';
@@ -172,6 +172,7 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
     const crew = (project.team || []).map(m => ({ id: m.techId, name: nameOf(m.techId), role: m.role }));
     const [editablePhases, setEditablePhases] = useState<Phase[]>(project.phases || []);
     const [isEditing, setIsEditing] = useState(false);
+    const [editBase, setEditBase] = useState(project.phases || []);
     const [taskDialogOpen, setTaskDialogOpen] = useState(false);
     const [editingTaskData, setEditingTaskData] = useState<{ phaseId: string, task: Task } | null>(null);
     const { toast } = useToast();
@@ -179,8 +180,8 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
     const isReadOnly = project.status === 'completed';
 
     useEffect(() => {
-        setEditablePhases(project.phases || []);
-    }, [project.phases]);
+        if (!isEditing) setEditablePhases(project.phases || []);
+    }, [project.phases, isEditing]);
 
     const [completing, setCompleting] = useState<{ phaseId: string; task: Task } | null>(null);
     const applyCompletion = (patch: Partial<Task>) => {
@@ -294,7 +295,15 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
         if (isReadOnly) return;
         try {
             const docRef = doc(db, 'projects', project.id);
-            await updateDoc(docRef, { phases: editablePhases });
+            await runTransaction(db, async tx => {
+                const snap = await tx.get(docRef);
+                const fresh = snap.data();
+                if (!fresh || fresh.status === 'completed') throw new Error('The project is closed or unavailable.');
+                if (JSON.stringify(fresh.phases || []) !== JSON.stringify(editBase)) {
+                    throw new Error('Someone changed these milestones while you were editing. Your draft is intact; cancel and reopen to work from the latest version.');
+                }
+                tx.update(docRef, { phases: editablePhases });
+            });
             // Tell each crew member about tasks newly assigned to them.
             const prevOwner = new Map((project.phases || []).flatMap(p => (p.tasks || []).map(t => [t.id, t.assignedTechId || null] as const)));
             const fresh = new Map<string, string[]>();
@@ -330,7 +339,7 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
                     <Button 
                         variant="outline" 
                         size="sm" 
-                        onClick={() => !isReadOnly && setIsEditing(true)} 
+                        onClick={() => { if (!isReadOnly) { setEditBase(project.phases || []); setIsEditing(true); } }}
                         className={cn("h-8 !text-[10px]", isReadOnly && "opacity-50 cursor-not-allowed")}
                     >
                         {isReadOnly ? 'Read only' : 'Edit milestones'}

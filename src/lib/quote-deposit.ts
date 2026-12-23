@@ -12,7 +12,7 @@ export function depositAmountFor(total: number, d: QuoteDeposit | null | undefin
 /** The line that takes a paid deposit off the final invoice. */
 export const depositCreditLine = (amount: number, depositNumber?: string | null) => ({
   id: `dep-${Date.now().toString(36)}`, name: `Less deposit${depositNumber ? ` (${depositNumber})` : ''}`,
-  quantity: 1, unitPrice: -roundCents(amount), section: 'labor' as const, taxable: false, required: true,
+  quantity: 1, unitPrice: -roundCents(amount), section: 'labor' as const, taxable: false, required: true, adjustment: 'deposit-credit' as const,
 });
 
 /** Payment terms a quote can carry; the invoice made from it is due this many days after issue. */
@@ -76,6 +76,11 @@ export function paymentTermsText(terms: string | null | undefined, depositPct: n
 export function selectedAddOnLines(q: { optionalChoices?: { title?: string; options?: { id: string; label: string; priceAdjustment: number; selected: boolean }[] }[] | null }) {
   return (q.optionalChoices || []).flatMap(g => (g.options || []).filter(o => o.selected && Number(o.priceAdjustment)).map(o => ({
     id: `addon-${o.id}`, name: g.title ? `${g.title}: ${o.label}` : o.label,
-    quantity: 1, unitPrice: Number(o.priceAdjustment) || 0, section: 'labor' as const, taxable: false, required: true,
+    quantity: 1, unitPrice: Number(o.priceAdjustment) || 0, section: 'labor' as const, taxable: false, required: true, adjustment: 'approved-addon' as const,
   })));
+}
+
+/** Customer-approved price: base quote total plus the selected fixed adjustments. */
+export function approvedQuoteTotal(q: Parameters<typeof selectedAddOnLines>[0] & { total?: number }): number {
+  return roundCents((Number(q.total) || 0) + selectedAddOnLines(q).reduce((sum, l) => sum + l.unitPrice, 0));
 }

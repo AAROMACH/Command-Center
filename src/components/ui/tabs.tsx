@@ -31,12 +31,12 @@ const TabsTrigger = React.forwardRef<
   // Pages that opt into the shared .tab / .tab-underline styles get their
   // active look from globals.css; the default active utilities would win
   // over it (utilities layer), so leave them off for those triggers.
-  const styled = /(^|\s)(tab|tab-underline|detail-tab)(\s|$)/.test(className ?? "")
+  const styled = /(^|\s)(tab|tab-underline|detail-tab|tab-trigger-(?:plans|job|activity|payroll|dashboard)|crm-tab-trigger)(\s|$)/.test(className ?? "")
   return (
     <TabsPrimitive.Trigger
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex min-h-10 sm:min-h-0 items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
         !styled && "data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm",
         className
       )}

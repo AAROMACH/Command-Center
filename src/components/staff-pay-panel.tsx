@@ -108,7 +108,7 @@ function RecurringWeekRow({ plan, week, current, by }: { plan: StaffPayPlan; wee
         <span className="text-[13px] font-medium text-text-primary">Week of {week.weekOf}{week.weekOf === current ? ' (this week)' : ''} · {money(week.scheduled)}</span>
       </label>
       <span className="text-[11px] text-text-muted">{checked ? 'Paid' : 'Not paid — will be banked'}</span>
-      <Button size="sm" className={cn('h-8', checked ? 'bg-text-green hover:bg-text-green/90 text-white' : '')} variant={checked ? 'default' : 'outline'} disabled={busy} onClick={payOut}>
+      <Button size="sm" className={cn('h-8', checked ? 'bg-text-green hover:bg-text-green/90 text-on-positive' : '')} variant={checked ? 'default' : 'outline'} disabled={busy} onClick={payOut}>
         {busy ? <Loader2 size={13} className="mr-1 animate-spin" /> : <CheckCircle2 size={13} className="mr-1" />} Pay out
       </Button>
     </div>
@@ -225,7 +225,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                   {toMark.map(w => (
                     <div key={w.weekOf} className="flex flex-wrap items-center gap-2 rounded-lg border border-border-sub bg-bg-primary px-3 py-2">
                       <span className="text-[13px] font-medium text-text-primary flex-1 min-w-[150px]">Week of {w.weekOf}{w.weekOf === current ? ' (this week)' : ''} · {money(w.scheduled)}</span>
-                      <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-white" onClick={() => setRecording({ plan, week: w, banked: s.banked })}>
+                      <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" onClick={() => setRecording({ plan, week: w, banked: s.banked })}>
                         <CheckCircle2 size={13} className="mr-1" /> Paid
                       </Button>
                       <Button size="sm" variant="outline" className="h-8" onClick={async () => {
@@ -416,7 +416,7 @@ function RecordPaidDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; wee
           {rec.week.paused
             ? <Button variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
             : <Button variant="outline" disabled={busy} onClick={() => save('skipped')}>Skip week</Button>}
-          <Button className="bg-text-green hover:bg-text-green/90 text-white" disabled={busy || !(Number(amount) > 0)} onClick={() => save('paid')}>
+          <Button className="bg-text-green hover:bg-text-green/90 text-on-positive" disabled={busy || !(Number(amount) > 0)} onClick={() => save('paid')}>
             {busy && <Loader2 size={13} className="mr-1.5 animate-spin" />} Record paid
           </Button>
         </DialogFooter>

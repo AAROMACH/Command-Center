@@ -41,7 +41,7 @@ export async function createDepositInvoice(quoteId: string, origin: string, by =
   const number = docNumber(id, ymd);
   const token = randomBytes(24).toString('hex');
   const label = q.deposit?.kind === 'percent' ? `${q.deposit.value}% deposit` : 'Deposit';
-  await fs.doc(`invoices/${id}`).set({
+  const invoice = {
     id, invoiceNumber: number,
     ...(q.createdBy ? { createdBy: q.createdBy } : {}),
     title: q.title?.trim() ? `Deposit — ${q.title.trim()}` : `Deposit for quote ${q.quoteNumber}`,
@@ -53,14 +53,23 @@ export async function createDepositInvoice(quoteId: string, origin: string, by =
     quoteId, isDeposit: true, publicToken: token,
     notes: `Deposit to start the work in quote ${q.quoteNumber}. It's taken off the final invoice.`,
     approval: { status: 'approved', decidedByName: 'Quote approval', decidedAt: today.toISOString() },
+  };
+  const claim = await fs.runTransaction(async tx => {
+    const current = (await tx.get(qRef)).data();
+    if (!current || current.status !== 'approved' || Number(current.depositAmount) !== amount) throw new Error('Deposit quote changed; retry with fresh approval.');
+    if (current.depositInvoiceId) return { invoiceId: current.depositInvoiceId, payLink: current.depositPayLink || null };
+    tx.set(fs.doc(`invoices/${id}`), invoice);
+    tx.update(qRef, { depositInvoiceId: id, depositInvoiceNumber: number, depositPayLink: null, updatedAt: today.toISOString() });
+    return null;
   });
+  if (claim) return claim;
 
   let payLink: string | null = null;
   if (await getConnection()) {
     const r = await syncInvoiceById(id);
     payLink = r.ok ? r.link || null : null;
   }
-  await qRef.update({ depositInvoiceId: id, depositInvoiceNumber: number, depositPayLink: payLink, updatedAt: today.toISOString() });
+  await qRef.update({ depositPayLink: payLink, updatedAt: today.toISOString() });
 
   // Email the deposit invoice to whoever approved it and the quote's customer.
   const recipients = cleanRecipients([q.approvedByEmail || '', q.customerEmail || '', ...(Array.isArray(q.emailedTo) ? q.emailedTo : String(q.emailedTo || '').split(','))]);

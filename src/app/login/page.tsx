@@ -14,6 +14,7 @@ import { isNativeApp } from '@/lib/native-push';
 import { onAuthStateChanged, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, setPersistence, browserLocalPersistence, browserSessionPersistence } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { PlaceHolderImages } from "@/lib/placeholder-images";
+import { isAccountEnabled } from '@/lib/account-access';
 import { getPortalAccess, getAvailablePortals } from "@/lib/permissions";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff, Loader2, UserPlus } from "lucide-react";
@@ -165,8 +166,7 @@ export default function LoginPage() {
 
       // Gate: no doc, pending, denied, or no roles → do not set cookie, send to pending screen
       const isPending = !userData
-        || (userData as any).approvalStatus === 'pending'
-        || (userData as any).approvalStatus === 'denied'
+        || !isAccountEnabled(userData as any)
         || (!(userData as any).roles?.length && !(userData as any).role);
 
       if (isPending) {

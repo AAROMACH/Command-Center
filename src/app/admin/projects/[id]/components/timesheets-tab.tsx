@@ -1,4 +1,6 @@
 'use client';
+import { mutateProject } from '@/lib/project-time-api';
+import { localInstant, legacyEndDate } from '@/lib/project-time';
 import { isTech } from '@/lib/permissions';
 import { isInactiveTechnician } from '@/lib/utils';
 
@@ -18,10 +20,6 @@ import { format, isWithinInterval, parse, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { LogAssignmentDialog } from './log-assignment-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { db } from '@/lib/firebase';
-import { collection, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { createDocId } from '@/lib/generateId';
-import { ID_PREFIXES } from '@/lib/constants';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -119,7 +117,7 @@ const TimesheetCard = ({ log, tech, viewBy, onEdit }: { log: ProjectDailyLog; te
     )
 };
 
-export function TimesheetsTab({ timesheets, technicians, project }: { timesheets: ProjectDailyLog[]; technicians: Technician[]; project: Project }) {
+export function TimesheetsTab({ timesheets, technicians, project, canCorrect = false }: { timesheets: ProjectDailyLog[]; technicians: Technician[]; project: Project; canCorrect?: boolean }) {
     const [viewBy, setViewBy] = useState<'tech' | 'date'>('date');
     const [date, setDate] = useState<DateRange | undefined>(undefined);
     const [search, setSearch] = useState('');
@@ -194,52 +192,27 @@ export function TimesheetsTab({ timesheets, technicians, project }: { timesheets
         }
     }, [filteredTimesheets, viewBy, getTechnician]);
 
-    const handleManualLog = async (newLog: any) => {
+    const handleManualLog = async (entry: any) => {
         try {
-            const logHours = newLog.totalMinutes / 60;
-            const logId = await createDocId(ID_PREFIXES.PROJECT_DAILY_LOG);
-            await setDoc(doc(db, 'projectDailyLogs', logId), {
-                ...newLog,
-                id: logId,
-                projectId: project.id,
-                hoursWorked: logHours
-            });
-
-            const projectRef = doc(db, 'projects', project.id);
-            await updateDoc(projectRef, {
-                actualHours: (project.actualHours || 0) + logHours
-            });
-
+            await mutateProject(project.id, { action: 'manual', entryId: entry.entryId, entry });
             toast({ title: 'Timesheet Saved', description: 'Timesheet log committed to project.' });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Save failed', description: e.message });
+            throw e;
         }
     };
-
     const handleOpenEdit = (log: ProjectDailyLog) => {
-        if (isReadOnly) return;
+        if (!canCorrect || !log.checkOutTime) {
+            toast({ title: 'Time correction unavailable', description: 'Only office staff can correct checked-out sessions.' });
+            return;
+        }
         setEditingLog(log);
         setIsEditLogOpen(true);
     };
-
-    const handleUpdateLog = async (updatedLog: ProjectDailyLog) => {
+    const handleUpdateLog = async (entry: ProjectDailyLog) => {
         if (!editingLog) return;
         try {
-            const logRef = doc(db, 'projectDailyLogs', updatedLog.id);
-            const oldHours = editingLog.hoursWorked || 0;
-            const newHours = updatedLog.hoursWorked || 0;
-            
-            await updateDoc(logRef, {
-                ...updatedLog
-            });
-
-            if (oldHours !== newHours) {
-                const projectRef = doc(db, 'projects', project.id);
-                await updateDoc(projectRef, {
-                    actualHours: (project.actualHours || 0) - oldHours + newHours
-                });
-            }
-
+            await mutateProject(project.id, { action: 'correct', logId: editingLog.id, entry, expected: editingLog });
             toast({ title: 'Saved', description: 'Timesheet entry updated.' });
             setIsEditLogOpen(false);
             setEditingLog(null);
@@ -247,17 +220,10 @@ export function TimesheetsTab({ timesheets, technicians, project }: { timesheets
             toast({ variant: 'destructive', title: 'Save failed', description: e.message });
         }
     };
-
     const handleDeleteLog = async (logId: string) => {
-        const logToDelete = timesheets.find(l => l.id === logId);
-        if (!logToDelete) return;
-        
+        if (!window.confirm('Remove this session? Its hours will be deducted and any locked payout will block deletion.')) return;
         try {
-            await deleteDoc(doc(db, 'projectDailyLogs', logId));
-            const projectRef = doc(db, 'projects', project.id);
-            await updateDoc(projectRef, {
-                actualHours: Math.max(0, (project.actualHours || 0) - (logToDelete.hoursWorked || 0))
-            });
+            await mutateProject(project.id, { action: 'delete', logId, expected: editingLog });
             toast({ title: 'Deleted', description: 'Timesheet entry removed.' });
             setIsEditLogOpen(false);
             setEditingLog(null);
@@ -458,36 +424,28 @@ function EditLogDialog({
 
     const [formData, setFormData] = useState<ProjectDailyLog>({ 
         ...log,
-        date: normalizeDate(log.date)
+        date: normalizeDate(log.date),
+        checkOutDate: log.checkOutDate || legacyEndDate(normalizeDate(log.date), log.checkInTime, log.checkOutTime)
     });
 
     useEffect(() => {
         setFormData({
             ...log,
-            date: normalizeDate(log.date)
+            date: normalizeDate(log.date),
+        checkOutDate: log.checkOutDate || legacyEndDate(normalizeDate(log.date), log.checkInTime, log.checkOutTime)
         });
     }, [log, normalizeDate]);
 
+    const { toast } = useToast();
     const handleSave = () => {
         try {
-            const checkIn = parse(`${formData.date}T${formData.checkInTime}`, "yyyy-MM-dd'T'HH:mm", new Date());
-            const checkOut = parse(`${formData.date}T${formData.checkOutTime}`, "yyyy-MM-dd'T'HH:mm", new Date());
-            const diffMs = checkOut.getTime() - checkIn.getTime();
-            
-            if (diffMs < 0) return;
-
-            const totalMinutes = Math.round(diffMs / 60000);
-            const hours = Math.floor(totalMinutes / 60);
-            const minutes = totalMinutes % 60;
-            const hoursWorked = parseFloat((totalMinutes / 60).toFixed(1));
-
-            onSave({
-                ...formData,
-                hoursWorked,
-                totalHours: `${hours}h ${minutes}m`
-            });
-        } catch (e) {
-            console.error("Temporal parsing error:", e);
+            const checkInAt = formData.date === log.date && formData.checkInTime === log.checkInTime && log.checkInAt ? log.checkInAt : localInstant(formData.date, formData.checkInTime || '');
+            const checkOutDate = formData.checkOutDate || formData.date;
+            const checkOutAt = checkOutDate === log.checkOutDate && formData.checkOutTime === log.checkOutTime && log.checkOutAt ? log.checkOutAt : localInstant(checkOutDate, formData.checkOutTime || '');
+            if (Date.parse(checkOutAt) < Date.parse(checkInAt)) throw new Error('Check-out cannot precede check-in. Set the actual check-out date for overnight shifts.');
+            onSave({ ...formData, checkOutDate, checkInAt, checkOutAt });
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Invalid times', description: e.message });
         }
     };
 
@@ -505,7 +463,7 @@ function EditLogDialog({
                         <Pencil className="text-brand-red h-5 w-5" />
                         <DialogTitle className="text-lg font-bold">Edit Timesheet Log</DialogTitle>
                     </div>
-                    <DialogDescription className="text-xs font-bold text-text-muted">Change the times and summary for this entry.</DialogDescription>
+                    <DialogDescription className="text-xs font-bold text-text-muted">Correct the times for this entry. Original field notes are preserved.</DialogDescription>
                 </DialogHeader>
 
                 <div className="p-6 space-y-6 text-left flex-1 overflow-y-auto">
@@ -563,6 +521,8 @@ function EditLogDialog({
                                 />
                             </div>
                             <div className="space-y-2">
+                                <Label className="text-[10px] font-bold text-text-muted ml-1">Check-Out Date</Label>
+                                <Input type="date" value={formData.checkOutDate || formData.date} onChange={e => setFormData({...formData, checkOutDate: e.target.value})} />
                                 <Label className="text-[10px] font-bold text-text-muted ml-1">Check-Out Time</Label>
                                 <Input 
                                     type="time" 
@@ -577,7 +537,7 @@ function EditLogDialog({
                             <Label className="text-[10px] font-bold text-text-muted ml-1">Field Summary</Label>
                             <Textarea 
                                 value={formData.workSummary} 
-                                onChange={e => setFormData({...formData, workSummary: e.target.value})} 
+                                readOnly
                                 className="bg-bg-primary text-xs min-h-[100px] leading-relaxed font-medium"
                                 placeholder="Edit report summary..."
                             />

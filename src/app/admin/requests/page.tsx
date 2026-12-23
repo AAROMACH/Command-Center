@@ -584,7 +584,7 @@ export default function RequestsPage() {
                   <div className="grid grid-cols-2 gap-2">
                     {isOpen(selected) && (
                       <>
-                        <Button size="sm" disabled={acting} className="text-[12px] font-semibold h-8 bg-text-green hover:bg-text-green/90 text-white"
+                        <Button size="sm" disabled={acting} className="text-[12px] font-semibold h-8 bg-text-green hover:bg-text-green/90 text-on-positive"
                           onClick={() => writeStatus(selected, 'approved')}>
                           <CheckCircle2 size={12} className="mr-1.5" />Approve
                         </Button>

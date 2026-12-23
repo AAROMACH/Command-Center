@@ -1,0 +1,95 @@
+// Run with FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST set by
+// firebase emulators:exec. No credentials, live data or deployed writes.
+import assert from 'node:assert/strict';
+import { initializeApp as initAdmin } from 'firebase-admin/app';
+import { getFirestore as getAdmin } from 'firebase-admin/firestore';
+import { initializeApp } from 'firebase/app';
+import { getAuth, connectAuthEmulator, signInAnonymously } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator, setDoc, updateDoc, doc, getDoc } from 'firebase/firestore';
+import { mutateProjectLifecycle as mutate } from '../src/lib/server/project-lifecycle';
+import { patchProjectTask } from '../src/lib/project-tasks';
+import { hasUsableCoordinates, legacyEndDate, localFields } from '../src/lib/project-time';
+import { isAccountEnabled } from '../src/lib/account-access';
+
+async function main() {
+  assert(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST, 'Emulator required');
+  const projectId = process.env.GCLOUD_PROJECT || 'demo-cc-project-integrity';
+  assert(projectId.startsWith('demo-'));
+  const adb = getAdmin(initAdmin({ projectId }));
+  const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  async function profile(label: string, roles: string[], extra = {}) {
+    const app = initializeApp({ projectId, apiKey: 'demo-key', appId: 'demo-app' }, label);
+    const auth = getAuth(app);
+    connectAuthEmulator(auth, 'http://' + process.env.FIREBASE_AUTH_EMULATOR_HOST, { disableWarnings: true });
+    const uid = (await signInAnonymously(auth)).user.uid;
+    const db = getFirestore(app);
+    connectFirestoreEmulator(db, host, Number(port));
+    await adb.doc('users/' + uid).set({ roles, ...extra });
+    return { db, uid };
+  }
+  const a = await profile('A', ['field_technician']);
+  const b = await profile('B', ['field_technician']);
+  const stranger = await profile('stranger', ['field_technician']);
+  const office = await profile('office', ['super_admin']);
+  const pm = await profile('PM', ['project_manager']);
+  const disabled = await profile('disabled', ['super_admin'], { accountStatus: 'inactive' });
+  const pending = await profile('pending', ['super_admin'], { approvalStatus: 'pending' });
+  const p = 'test-project';
+  const pref = adb.doc('projects/' + p);
+  await pref.set({ status: 'active', assignedTechnicianIds: [a.uid,b.uid], actualHours: 99, phases: [{id:'P', tasks:[{id:'T1', isCompleted:false},{id:'T2',isCompleted:false}]}] });
+  const zone = { timeZone: 'UTC' };
+  const action = (who: string, body: any) => mutate(adb, who, p, { ...zone, ...body });
+  await assert.rejects(setDoc(doc(stranger.db,'projectDailyLogs','x'), { projectId:p, techId:stranger.uid }), /permission/i);
+  await assert.rejects(setDoc(doc(a.db,'projectDailyLogs','x'), { projectId:p, techId:a.uid }), /permission/i);
+  await assert.rejects(action(stranger.uid,{action:'check-in'}), /assigned crew/);
+  await assert.rejects(action(disabled.uid,{action:'close'}), /Account unavailable/);
+  await assert.rejects(action(pm.uid,{action:'check-in'}), /assigned crew/);
+  await assert.rejects(getDoc(doc(disabled.db,'projects',p)), /permission/i);
+  await assert.rejects(getDoc(doc(pending.db,'projects',p)), /permission/i);
+  assert((await getDoc(doc(pending.db,'users',pending.uid))).exists());
+  assert((await getDoc(doc(stranger.db,'projects',p))).exists(), 'Company-wide project read preserved');
+  await assert.rejects(updateDoc(doc(office.db,'projects',p), {status:'completed'}), /permission/i);
+  await assert.rejects(updateDoc(doc(a.db,'projects',p), {actualHours:500}), /permission/i);
+  await Promise.all([patchProjectTask(a.db,p,'P','T1',{isCompleted:true}),patchProjectTask(b.db,p,'P','T2',{isCompleted:true})]);
+  assert((await pref.get()).data()?.phases[0].tasks.every((t: any)=>t.isCompleted));
+  const sameCrew = await Promise.allSettled([action(a.uid,{action:'check-in',lat:0,lng:0}), action(a.uid,{action:'check-in',lat:0,lng:0})]);
+  assert.equal(sameCrew.filter(r=>r.status==='fulfilled').length,1);
+  const aLog = (sameCrew.find(r=>r.status==='fulfilled') as PromiseFulfilledResult<any>).value.id;
+  const bLog = (await action(b.uid,{action:'check-in',lat:42,lng:-83})).id!;
+  assert.equal((await adb.doc('projectDailyLogs/'+aLog).get()).data()?.checkInLat,undefined);
+  assert.equal((await adb.doc('projectDailyLogs/'+bLog).get()).data()?.checkInLat,42);
+  await assert.rejects(action(office.uid,{action:'close'}), /active crew/);
+  await assert.rejects(action(stranger.uid,{action:'check-out',logId:aLog}), /not found/);
+  const start = new Date(Date.now()-120*60000); const local = localFields(start,'UTC');
+  for (const id of [aLog,bLog]) await adb.doc('projectDailyLogs/'+id).update({checkInAt:start.toISOString(),date:local.date,checkInTime:local.time});
+  await Promise.all([action(a.uid,{action:'check-out',logId:aLog}),action(b.uid,{action:'check-out',logId:bLog})]);
+  assert.equal((await pref.get()).data()?.actualHours,4);
+  await assert.rejects(action(a.uid,{action:'check-out',logId:aLog}), /already closed/);
+  await assert.rejects(updateDoc(doc(a.db,'projectDailyLogs',aLog),{hoursWorked:999}), /permission/i);
+  await updateDoc(doc(a.db,'projectDailyLogs',aLog),{workSummary:'Original field note'});
+  await action(office.uid,{action:'close'});
+  await assert.rejects(action(a.uid,{action:'check-in'}), /Only active/);
+  const overnight = { techId:a.uid,date:'2026-12-20',checkInTime:'23:30',checkOutDate:'2026-12-21',checkOutTime:'01:00', checkInAt:'2026-12-20T23:30:00.000Z',checkOutAt:'2026-12-21T01:00:00.000Z', workSummary:'stale notes attempt' };
+  await assert.rejects(action(pm.uid,{action:'correct',logId:aLog,entry:overnight}), /Office authorization/);
+  await action(office.uid,{action:'correct',logId:aLog,entry:overnight});
+  assert.equal((await pref.get()).data()?.actualHours,3.5);
+  assert.equal((await adb.doc('projectDailyLogs/'+aLog).get()).data()?.workSummary,'Original field note');
+  await adb.doc('projectPayouts/locked').set({projectId:p,status:'paid',technicianId:a.uid,timesheetLogIds:[aLog]});
+  await assert.rejects(action(office.uid,{action:'delete',logId:aLog}), /covered/);
+  await action(office.uid,{action:'delete',logId:bLog});
+  assert.equal((await pref.get()).data()?.actualHours,1.5);
+  await assert.rejects(action(office.uid,{action:'manual',entry:overnight}), /Office authorization/);
+  await pref.update({status:'active'});
+  await action(office.uid,{action:'manual',entry:overnight});
+  await pref.update({status:'completed'});
+  assert.equal((await pref.get()).data()?.actualHours,3);
+  assert.equal(legacyEndDate('2026-12-31','23:00','01:00'),'2027-01-01');
+  assert(!hasUsableCoordinates(0,0)); assert(hasUsableCoordinates(0,-83));
+  assert(isAccountEnabled({})); assert(!isAccountEnabled({ approvalStatus:'pending' }));
+  // Legacy path: a closed project with an existing open log can still end it.
+  await adb.doc('projectDailyLogs/legacy').set({id:'legacy',projectId:p,techId:a.uid,date:local.date,checkInTime:local.time,hoursWorked:0});
+  await action(a.uid,{action:'check-out',logId:'legacy',legacyCheckInAt:new Date(Math.floor(start.getTime()/60000)*60000).toISOString()});
+  assert((await adb.doc('projectDailyLogs/legacy').get()).data()?.checkOutTime);
+  console.log('PASS: project lifecycle, access, concurrency, payout lock, overnight and location assertions');
+}
+main().then(()=>process.exit(0),e=>{console.error(e);process.exit(1);});

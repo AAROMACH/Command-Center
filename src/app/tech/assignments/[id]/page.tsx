@@ -407,7 +407,7 @@ export default function TechAssignmentDetailPage() {
       key: 'confirm', label: 'Confirm', icon: Check,
       show: canConfirm(assignment),
       handler: handleConfirm,
-      cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
+      cls: 'bg-text-green hover:bg-text-green/90 text-on-positive border-0',
     },
     {
       key: 'start-trip', label: 'Start trip', icon: Play,
@@ -419,20 +419,20 @@ export default function TechAssignmentDetailPage() {
       key: 'check-in', label: 'Check in', icon: LogIn,
       show: canCheckIn(assignment),
       handler: handleCheckIn,
-      cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
+      cls: 'bg-text-green hover:bg-text-green/90 text-on-positive border-0',
     },
     {
       // A break, not an ending: the job stays open and the gap is unpaid.
       key: 'pause', label: 'Break', icon: Pause,
       show: canPause(assignment),
       handler: handlePause,
-      cls: 'bg-accent-gold hover:bg-accent-gold/90 text-white border-0',
+      cls: 'bg-accent-gold hover:bg-accent-gold/90 text-on-warning border-0',
     },
     {
       key: 'resume', label: 'Back from break', icon: Play,
       show: canResume(assignment),
       handler: handleResume,
-      cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
+      cls: 'bg-text-green hover:bg-text-green/90 text-on-positive border-0',
     },
     {
       key: 'check-out', label: 'Check out', icon: LogOut,
@@ -444,7 +444,7 @@ export default function TechAssignmentDetailPage() {
       key: 'complete', label: 'Mark complete', icon: CheckCircle2,
       show: canComplete(assignment),
       handler: handleMarkComplete,
-      cls: 'bg-text-green hover:bg-text-green/90 text-white border-0',
+      cls: 'bg-text-green hover:bg-text-green/90 text-on-positive border-0',
     },
     {
       key: 'reopen', label: 'Re-open', icon: RotateCcw,

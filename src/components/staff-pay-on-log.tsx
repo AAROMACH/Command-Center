@@ -156,7 +156,7 @@ export function StaffPayOnLog({
                   aria-label={`Amount ${receivesPayment ? 'received' : 'paid'} for ${plan.label}`}
                   disabled={!!busyId}
                 />
-                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-white hover:bg-text-green/90"
+                <Button size="sm" className="h-7 px-2 text-[11px] bg-text-green text-on-positive hover:bg-text-green/90"
                   disabled={!!busyId || !Number.isFinite(amount) || amount <= 0 || (isBalance && amount > maxPayment + 0.004)}
                   onClick={() => record(plan, scheduled, 'paid', amount, entry)}>
                   {busy ? <Loader2 size={12} className="mr-1 animate-spin" /> : <Check size={12} className="mr-1" />}

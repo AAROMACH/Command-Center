@@ -328,18 +328,18 @@ export default function TechWeeklyLogPage() {
 
     const statusCounts = useMemo(() => {
         const c: Record<string, number> = { all: searchedLogs.length };
-        for (const l of searchedLogs) c[l.status] = (c[l.status] || 0) + 1;
+        for (const l of searchedLogs) { const status = logDisplayStatus(l); c[status] = (c[status] || 0) + 1; }
         return c;
     }, [searchedLogs]);
     const filtersActive = !!searchQuery || statusFilter !== 'all' || !!dateRange?.from;
     const resetFilters = () => { setSearchQuery(''); setStatusFilter('all'); setDateRange(undefined); };
 
     const filteredAndSortedLogs = useMemo(() => {
-        const filtered = statusFilter === 'all' ? searchedLogs : searchedLogs.filter(l => l.status === statusFilter);
+        const filtered = statusFilter === 'all' ? searchedLogs : searchedLogs.filter(l => logDisplayStatus(l) === statusFilter);
         return [...filtered].sort((a, b) => {
             if (sortBy === 'newest') return weekOfValue(b.weekOf) - weekOfValue(a.weekOf);
             if (sortBy === 'oldest') return weekOfValue(a.weekOf) - weekOfValue(b.weekOf);
-            if (sortBy === 'status') return (a.status || '').localeCompare(b.status || '');
+            if (sortBy === 'status') return logDisplayStatus(a).localeCompare(logDisplayStatus(b));
             if (sortBy === 'billing') return settlementOf(b) - settlementOf(a);
             return 0;
         });
@@ -755,7 +755,7 @@ export default function TechWeeklyLogPage() {
                                 <SelectValue placeholder="Status" />
                             </SelectTrigger>
                             <SelectContent>
-                                {([['all', 'All statuses'], ['Draft', 'Draft'], ['Submitted', 'Submitted'], ['Approved', 'Approved'], ['Rejected', 'Rejected']] as const).map(([v, label]) => (
+                                {([['all', 'All statuses'], ['Draft', 'Draft'], ['Submitted', 'Submitted'], ['Approved', 'Approved — awaiting payment'], ['Paid', 'Paid'], ['Rejected', 'Rejected']] as const).map(([v, label]) => (
                                     <SelectItem key={v} value={v} className="text-[13px]">{label} ({statusCounts[v] || 0})</SelectItem>
                                 ))}
                             </SelectContent>
@@ -1648,7 +1648,7 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                                 <>
                                     <Button
                                         size="sm"
-                                        className="h-10 sm:h-8 px-4 bg-text-green hover:bg-text-green/90 text-white"
+                                        className="h-10 sm:h-8 px-4 bg-text-green hover:bg-text-green/90 text-on-positive"
                                         onClick={() => onConfirm(item.id)}
                                     >
                                         <Check size={14} className="mr-1.5"/> Confirm

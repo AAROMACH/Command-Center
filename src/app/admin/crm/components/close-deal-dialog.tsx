@@ -123,7 +123,7 @@ export function CloseDealDialog({ lead, outcome, currentUserId, quotes = [], sur
             size="sm"
             onClick={save}
             disabled={saving}
-            className={won ? 'bg-text-green hover:bg-text-green/90 text-white text-[10px] font-bold' : 'bg-text-red hover:bg-text-red/90 text-white text-[10px] font-bold'}
+            className={won ? 'bg-text-green hover:bg-text-green/90 text-on-positive text-[10px] font-bold' : 'bg-text-red hover:bg-text-red/90 text-on-problem text-[10px] font-bold'}
           >
             {saving && <Loader2 size={12} className="animate-spin mr-1.5" />}
             {won ? 'Mark won' : 'Mark lost'}

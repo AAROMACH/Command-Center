@@ -1,4 +1,5 @@
 import type { Project, ProjectDailyLog, Expense, Invoice, Quote } from '@/lib/types';
+import { approvedQuoteTotal } from './quote-deposit';
 import { money } from '@/lib/financial-summary';
 
 /** One tech's share of field labor. rate / cost are null where the viewer may
@@ -39,7 +40,7 @@ export type ProjectEconomics = {
 const LABOR_CATEGORIES = ['labor', 'service', 'travel'];
 
 /** The linked quote as an estimate. Labor quantity is taken as hours. */
-export function quoteEstimate(quote: Pick<Quote, 'id' | 'quoteNumber' | 'status' | 'lineItems' | 'total'> | null | undefined): QuoteEstimate | null {
+export function quoteEstimate(quote: Pick<Quote, 'id' | 'quoteNumber' | 'status' | 'lineItems' | 'total'> & Pick<Partial<Quote>, 'optionalChoices'> | null | undefined): QuoteEstimate | null {
   if (!quote) return null;
   const lines = quote.lineItems || [];
   const labor = lines.filter(l => LABOR_CATEGORIES.includes(l.category));
@@ -50,7 +51,7 @@ export function quoteEstimate(quote: Pick<Quote, 'id' | 'quoteNumber' | 'status'
     laborAmount: labor.reduce((s, l) => s + money(l.total), 0),
     materials: mats.map(l => ({ name: l.name, quantity: Number(l.quantity) || 0, unitPrice: money(l.unitPrice), total: money(l.total) })),
     materialsAmount: mats.reduce((s, l) => s + money(l.total), 0),
-    total: money(quote.total),
+    total: approvedQuoteTotal(quote),
   };
 }
 

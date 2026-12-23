@@ -93,7 +93,7 @@ export default function PublicQuotePage() {
       <p className={sectionLabel}>Deposit</p>
       <p className="text-[14px] text-text-primary">A deposit of <strong>{fmtMoney(deposit)}</strong> is due to get started. It&apos;s taken off your final invoice.</p>
       {link
-        ? <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-lg bg-text-green px-5 text-[14px] font-semibold text-white hover:bg-text-green/90">Pay deposit</a>
+        ? <a href={link} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center rounded-lg bg-text-green px-5 text-[14px] font-semibold text-on-positive hover:bg-text-green/90">Pay deposit</a>
         : <p className="text-[12px] text-text-muted">We&apos;ve emailed you the deposit invoice with a link to pay.</p>}
     </div>
   ) : null;
@@ -339,7 +339,7 @@ export default function PublicQuotePage() {
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button type="button"
                 onClick={() => setState('confirming_approve')}
-                className="h-10 rounded-md bg-text-green text-white text-[13px] font-semibold hover:bg-text-green/90 transition-colors">
+                className="h-10 rounded-md bg-text-green text-on-positive text-[13px] font-semibold hover:bg-text-green/90 transition-colors">
                 Approve quote
               </button>
               <button type="button"
@@ -386,7 +386,7 @@ export default function PublicQuotePage() {
                   Back
                 </button>
                 <button type="button" onClick={handleApprove} disabled={!approverName || !approverEmail || submitting}
-                  className="flex-1 h-10 rounded-md bg-text-green text-white text-[13px] font-semibold disabled:opacity-40 hover:bg-text-green/90 transition-colors flex items-center justify-center gap-2">
+                  className="flex-1 h-10 rounded-md bg-text-green text-on-positive text-[13px] font-semibold disabled:opacity-40 hover:bg-text-green/90 transition-colors flex items-center justify-center gap-2">
                   {submitting && <Loader2 size={14} className="animate-spin" />}
                   Approve quote
                 </button>

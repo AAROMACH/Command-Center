@@ -726,7 +726,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                     <Button 
                                         disabled={!userIsSuper}
                                         onClick={() => handleAction('approved')} 
-                                        className="h-11 bg-text-green hover:bg-text-green/90 uppercase font-bold text-[10px] tracking-wider text-white shadow-lg"
+                                        className="h-11 bg-text-green hover:bg-text-green/90 uppercase font-bold text-[10px] tracking-wider text-on-positive shadow-lg"
                                     >
                                         <Check size={16} className="mr-2" /> Approve request
                                     </Button>

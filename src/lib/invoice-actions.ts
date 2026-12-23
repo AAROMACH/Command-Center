@@ -1,4 +1,4 @@
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { createDocId } from './generateId';
 import { docNumber, newInvoiceNumber } from './doc-number';
@@ -34,7 +34,7 @@ export function invoiceToEditor(inv: Invoice): Partial<PriceDocValues> {
 }
 
 /** Builds the invoice doc from the editor and saves it; returns its id. */
-export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice | null, extra: Partial<Invoice> = {}, opts: { editorCanApprove?: boolean } = {}): Promise<string> {
+export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice | null, extra: Partial<Invoice> = {}, opts: { editorCanApprove?: boolean; quoteUpdatedAt?: string } = {}): Promise<string> {
   const id = existing?.id || await createDocId(ID_PREFIXES.INVOICE);
   // Project ids are 'prj-…' (older ones 'proj…'); anything else is a job.
   const isProject = /^pro?j/.test(r.relatedId);
@@ -92,6 +92,28 @@ export async function saveInvoiceFromEditor(r: PriceDocResult, existing: Invoice
   }
 
   // Firestore rejects undefined fields.
+  if (!existing && extra.quoteId) {
+    // The invoice and both forward pointers are one unit, including when
+    // office users race the project's invoice button.
+    return runTransaction(db, async tx => {
+      const quoteRef = doc(db, 'quotes', extra.quoteId!);
+      const quote = await tx.get(quoteRef);
+      if (!quote.exists()) throw new Error('Quote not found.');
+      const q = quote.data();
+      if (opts.quoteUpdatedAt !== undefined && q.updatedAt !== opts.quoteUpdatedAt) throw new Error('Quote changed while this invoice was open. Reopen it to use the latest approved lines.');
+      if (q.convertedToInvoiceId) throw new Error('Quote already has an invoice. Reopen that invoice instead.');
+      if (!['approved', 'converted_to_project'].includes(q.status)) throw new Error('Quote is not approved for invoicing.');
+      const projectId = q.convertedToProjectId && !q.convertedToProjectId.startsWith('project-') ? q.convertedToProjectId : invoice.projectId;
+      const project = projectId ? await tx.get(doc(db, 'projects', projectId)) : null;
+      if (projectId && (!project?.exists() || project.data()?.sourceQuoteId !== extra.quoteId || project.data()?.invoiceId)) throw new Error('Linked project requires invoice lineage review.');
+      if (projectId && invoice.projectId && projectId !== invoice.projectId) throw new Error('Selected project differs from the quote project.');
+      const record = { ...invoice, ...(projectId ? { projectId } : {}) };
+      tx.set(doc(db, 'invoices', id), JSON.parse(JSON.stringify(record)));
+      tx.update(quoteRef, { status: 'converted_to_invoice', convertedToInvoiceId: id, updatedAt: new Date().toISOString() });
+      if (project?.exists()) tx.update(project.ref, { invoiceId: id, updatedAt: new Date().toISOString() });
+      return id;
+    });
+  }
   await setDoc(doc(db, 'invoices', id), JSON.parse(JSON.stringify(invoice)));
   return id;
 }

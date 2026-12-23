@@ -22,19 +22,19 @@ import type { DateRange } from 'react-day-picker';
  */
 const STATUSES: Record<StatusKind, string[]> = {
     job: ['unassigned', 'assigned', 'confirmed', 'on-my-way', 'in-progress', 'checked-out', 'completed', 'cancelled'],
-    log: ['Draft', 'Submitted', 'Approved', 'Rejected'],
-    pay: ['upcoming', 'draft', 'submitted', 'approved', 'returned', 'not-filed'],
+    log: ['Draft', 'Submitted', 'Approved', 'Paid', 'Rejected'],
+    pay: ['upcoming', 'draft', 'submitted', 'approved', 'paid', 'returned', 'not-filed'],
     request: ['new', 'pending_review', 'reviewed', 'approved', 'denied', 'closed'],
     invoice: ['draft', 'sent', 'viewed', 'partial', 'paid', 'overdue', 'void'],
 };
-const TONES: [Tone, string][] = [['done', 'Done / approved / paid'], ['progress', 'In progress / waiting'], ['scheduled', 'Scheduled / draft'], ['problem', 'Problem / disputed'], ['info', 'Informational'], ['neutral', 'Neutral / closed']];
+const TONES: [Tone, string][] = [['done', 'Done / paid'], ['progress', 'In progress / waiting'], ['scheduled', 'Scheduled / draft'], ['problem', 'Problem / disputed'], ['info', 'Approved / informational'], ['neutral', 'Neutral / closed']];
 
 export default function StyleGuidePage() {
     const [sort, setSort] = useState('date');
     const [asc, setAsc] = useState(false);
     const [status, setStatus] = useState<string[]>([]);
     const [range, setRange] = useState<DateRange | undefined>();
-    const section = 'text-[10px] font-semibold uppercase tracking-wider text-text-muted';
+    const section = 'text-xs font-semibold text-text-muted';
 
     return (
         <div className="space-y-8">
@@ -45,7 +45,7 @@ export default function StyleGuidePage() {
             <section className="space-y-3">
                 <p className={section}>Type</p>
                 <Card><CardContent className="space-y-2 p-5">
-                    <p className="page-eyebrow">Eyebrow · 10px label</p>
+                    <p className="page-eyebrow">Eyebrow · 12px label</p>
                     <p className="page-title">Page title</p>
                     <p className="text-base font-semibold text-text-primary">Section title</p>
                     <p className="text-[13px] text-text-secondary">Body text — 13px, sentence case, normal tracking.</p>

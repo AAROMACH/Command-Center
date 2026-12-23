@@ -138,7 +138,7 @@ function LeadCard({ lead, onMoveNext, onOpen, onConvert }: {
         )}
         {lead.stage === 'won' && !lead.convertedToClient && (
           <Button size="sm"
-            className="h-6 px-2 text-[10px] font-bold bg-text-green/10 text-text-green border border-text-green/20 hover:bg-text-green hover:text-white transition-colors"
+            className="h-6 px-2 text-[10px] font-bold bg-text-green/10 text-text-green border border-text-green/20 hover:bg-text-green hover:text-on-positive transition-colors"
             onPointerDown={e => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); onConvert(lead); }}>
             <UserCheck size={9} className="mr-1" /> Convert
@@ -1057,7 +1057,7 @@ export default function CRMPage() {
           )}
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" onClick={() => setConvertLead(null)} className="text-[10px] font-bold">Cancel</Button>
-            <Button size="sm" onClick={handleConvertToClient} disabled={savingClient} className="bg-text-green hover:bg-text-green/90 text-white text-[10px] font-bold">
+            <Button size="sm" onClick={handleConvertToClient} disabled={savingClient} className="bg-text-green hover:bg-text-green/90 text-on-positive text-[10px] font-bold">
               {savingClient ? 'Converting...' : 'Convert to Client'}
             </Button>
           </DialogFooter>

@@ -6,7 +6,11 @@ import { StatusBadge } from '@/components/status-badge';
 import { statusLabel } from '@/lib/status-styles';
 import { useState, useMemo, useEffect } from 'react';
 import type { Project, ProjectDailyLog, Technician, ProjectDocument, Task } from '@/lib/types';
+import { patchProjectTask } from '@/lib/project-tasks';
+import { mutateProject } from '@/lib/project-time-api';
+import { localInstant } from '@/lib/project-time';
 import { buildDailyRoute } from '@/lib/daily-route';
+import { isArchivedDocument } from '@/lib/project-document-retention';
 import { DocumentViewer, isImageDoc } from '@/components/document-viewer';
 import { TaskAnswers, TaskCompletionDialog, TaskRequirementIcons, taskHasRequirements } from '@/components/task-completion-dialog';
 import Link from 'next/link';
@@ -206,7 +210,7 @@ const PhaseBlock = ({
     );
 };
 
-const OverviewTab = ({ project, technicians, dailyLogCount, isManager }: { project: Project, technicians: Technician[], dailyLogCount: number, isManager: boolean }) => {
+const OverviewTab = ({ project, technicians, dailyLogCount, isManager, canWork }: { project: Project, technicians: Technician[], dailyLogCount: number, isManager: boolean, canWork: boolean }) => {
     const economics = useServerProjectEconomics(project, isManager, dailyLogCount);
     const [localProjectData, setLocalProjectData] = useState<Partial<Project>>({});
     // Site notes stay locked until someone double-clicks a box or taps its
@@ -231,7 +235,7 @@ const OverviewTab = ({ project, technicians, dailyLogCount, isManager }: { proje
                localProjectData.siteAccessInstructions !== project.siteAccessInstructions;
     }, [localProjectData, project]);
 
-    const isReadOnly = project.status === 'completed';
+    const isReadOnly = project.status === 'completed' || !canWork;
 
     const handleSaveChanges = async () => {
         if (isReadOnly) return;
@@ -390,7 +394,7 @@ const OverviewTab = ({ project, technicians, dailyLogCount, isManager }: { proje
 
 const DocumentRow = ({ doc, taskName, onView }: { doc: ProjectDocument, taskName?: string, onView: (d: ProjectDocument) => void }) => (
     <div className="p-2.5 rounded-xl border border-border-main bg-bg-secondary flex items-center justify-between gap-3">
-        <button type="button" onClick={() => doc.url && onView(doc)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
+        <button type="button" onClick={() => onView(doc)} aria-label={`Preview ${doc.name}`} className="flex items-center gap-3 min-w-0 flex-1 text-left">
             {doc.url && isImageDoc(doc) ? (
                 // Photos show a thumbnail so you can see them before tapping.
                 // eslint-disable-next-line @next/next/no-img-element
@@ -424,12 +428,15 @@ const DocumentsTab = ({ project, documents }: { project: Project, documents: Pro
     const taskName = (phaseId?: string, taskId?: string) =>
         taskId ? phases.find(p => p.id === phaseId)?.tasks?.find(t => t.id === taskId)?.name : undefined;
     // Docs tagged with a phase that no longer exists fall back to the general group.
-    const general = documents.filter(d => !d.phaseId || !phaseIds.has(d.phaseId));
+    const activeDocs = documents.filter(d => !isArchivedDocument(d));
+    const archivedDocs = documents.filter(isArchivedDocument);
+    const general = activeDocs.filter(d => !d.phaseId || !phaseIds.has(d.phaseId));
     const groups = [
         { id: 'general', title: 'Before the job', docs: general },
-        ...phases.map(p => ({ id: p.id, title: `Phase ${p.phaseNumber}: ${p.name.replace(/^Phase\s*\d+\s*:\s*/i, '')}`, docs: documents.filter(d => d.phaseId === p.id) })),
+        ...phases.map(p => ({ id: p.id, title: `Phase ${p.phaseNumber}: ${p.name.replace(/^Phase\s*\d+\s*:\s*/i, '')}`, docs: activeDocs.filter(d => d.phaseId === p.id) })),
+        ...(archivedDocs.length ? [{ id: 'archived', title: 'Archived (files and existing links retained)', docs: archivedDocs }] : []),
     ];
-    const [closed, setClosed] = useState<Set<string>>(new Set());
+    const [closed, setClosed] = useState<Set<string>>(new Set(['archived']));
     const [viewing, setViewing] = useState<ProjectDocument | null>(null);
 
     if (documents.length === 0) {
@@ -524,7 +531,7 @@ const TimesheetsTab = ({
     useEffect(() => {
         let interval: NodeJS.Timeout;
         if (activeSession && activeSession.checkInTime) {
-            const start = new Date(`${activeSession.date}T${activeSession.checkInTime}`);
+            const start = new Date(activeSession.checkInAt || `${activeSession.date}T${activeSession.checkInTime}`);
             interval = setInterval(() => {
                 const now = new Date();
                 const diff = now.getTime() - start.getTime();
@@ -628,8 +635,8 @@ const TimesheetsTab = ({
                         {activeSession && (
                             <p className="text-xl font-mono font-bold text-text-primary tabular-nums" aria-label="Time on site">{elapsedTime}</p>
                         )}
-                        {isReadOnly ? (
-                            <Badge variant="outline" className="h-6 px-3 text-[10px] uppercase tracking-wider">Project closed</Badge>
+                        {!activeSession && (isReadOnly || project.status !== 'active') ? (
+                            <Badge variant="outline" className="h-6 px-3 text-[10px] uppercase tracking-wider">Check-in unavailable</Badge>
                         ) : !activeSession ? (
                             <Button onClick={onCheckIn} className="bg-brand-red hover:bg-brand-red-hover h-10 px-5 shadow-sm">
                                 <Play size={16} className="mr-2 fill-current" /> Check in
@@ -691,7 +698,7 @@ const TimesheetsTab = ({
                                         {group.logs.map(log => {
                                             const tech = technicians.find(t => t.id === log.techId);
                                             const isLive = !log.checkOutTime;
-                                            const canEditNotes = !isReadOnly && log.techId === currentUserId;
+                                            const canEditNotes = log.techId === currentUserId;
 
                                             return (
                                                 <div key={log.id} className={cn(
@@ -766,22 +773,25 @@ const TimesheetsTab = ({
     );
 };
 
-export function ProjectDetailClient({ project, dailyLogs, technicians, documents, canLead = false, isManager = false }: {
+export function ProjectDetailClient({ project, dailyLogs, technicians, documents, canLead = false, isManager = false, canWork = false }: {
     project: Project, dailyLogs: ProjectDailyLog[], technicians: Technician[], documents: ProjectDocument[],
     /** Named lead (or PM): adds the Plan tab and document upload/delete. */
     canLead?: boolean,
     /** Assigned as this project's Project Manager: economics + site notes. */
     isManager?: boolean,
+    canWork?: boolean,
 }) {
     const nameOf = (id: string) => technicians.find(t => t.id === id)?.name || 'Crew member';
     const [activeTab, _setActiveTabRaw] = useState(() => { try { return localStorage.getItem('cc:project-detail:tab') || 'overview'; } catch { return 'overview'; } });
     const setActiveTab = (v: string) => { _setActiveTabRaw(v); try { localStorage.setItem('cc:project-detail:tab', v); } catch {} };
     // A saved "Plan" tab from a project they lead falls back to Tasks elsewhere.
     useEffect(() => { if (!canLead && activeTab === 'plan') setActiveTab('milestones'); }, [canLead, activeTab]);
+    useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'timesheets') setActiveTab('timesheets'); }, [project.id]);
     const { toast } = useToast();
 
     const currentUserId = useMemo(() => typeof window !== 'undefined' ? sessionStorage.getItem('currentUserId') : null, []);
-    const isReadOnly = project.status === 'completed';
+    const isReadOnly = project.status === 'completed' || !canWork;
+    const [clockBusy, setClockBusy] = useState(false);
 
     const activeSession = useMemo(() => 
         dailyLogs.find(log => log.techId === currentUserId && !log.checkOutTime),
@@ -794,12 +804,7 @@ export function ProjectDetailClient({ project, dailyLogs, technicians, documents
     const [completing, setCompleting] = useState<{ phaseId: string; task: Task } | null>(null);
 
     const saveTask = async (phaseId: string, taskId: string, patch: Partial<Task>) => {
-        const task = (project.phases || []).find(ph => ph.id === phaseId)?.tasks?.find(t => t.id === taskId);
-        const updatedPhases = (project.phases || []).map(phase => phase.id !== phaseId ? phase : {
-            ...phase,
-            tasks: (phase.tasks || []).map(t => t.id === taskId ? { ...t, ...patch } : t),
-        });
-        await updateDoc(doc(db, 'projects', project.id), { phases: updatedPhases });
+        const { task, updatedPhases } = await patchProjectTask(db, project.id, phaseId, taskId, patch);
         toast({ title: patch.isCompleted ? 'Task completed' : 'Task reopened', description: task?.name });
         if (task && patch.isCompleted) {
             const allDone = updatedPhases.every(ph => (ph.tasks || []).every(t => t.isCompleted)) && updatedPhases.some(ph => (ph.tasks || []).length);
@@ -830,95 +835,34 @@ export function ProjectDetailClient({ project, dailyLogs, technicians, documents
         }
     };
 
+    const getLocation = async () => {
+        try {
+            const pos = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 }));
+            return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        } catch { return {}; }
+    };
     const handleCheckIn = async () => {
-        if (isReadOnly || !currentUserId) return;
-        
-        const now = new Date();
-        let lat = 0;
-        let lng = 0;
-        
+        if (isReadOnly || project.status !== 'active' || !currentUserId || clockBusy) return;
+        setClockBusy(true);
         try {
-            const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
-            });
-            lat = pos.coords.latitude;
-            lng = pos.coords.longitude;
-        } catch (e) {
-            console.warn("Location unavailable");
-        }
-
-        const newLog: Omit<ProjectDailyLog, 'id'> = {
-            projectId: project.id,
-            techId: currentUserId,
-            date: format(now, 'yyyy-MM-dd'),
-            hoursWorked: 0,
-            totalHours: '0h 0m',
-            checkInTime: format(now, 'HH:mm'),
-            checkInLat: lat,
-            checkInLng: lng,
-            workSummary: "",
-            taskIdsProgressed: [],
-            taskIdsCompleted: [],
-            phaseIdsWorked: [],
-            materialsUsed: [],
-            photoUrls: []
-        };
-
-        try {
-            const logId = await createDocId(ID_PREFIXES.PROJECT_DAILY_LOG);
-            await setDoc(doc(db, 'projectDailyLogs', logId), { ...newLog, id: logId });
+            await mutateProject(project.id, { action: 'check-in', ...await getLocation() });
             toast({ title: 'Checked in', description: `You are checked in on ${project.name}.` });
             NotificationService.notifyProjectManagers(project.id, 'Crew checked in', `${nameOf(currentUserId)} checked in on ${project.name}.`);
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Save failed', description: e.message });
-        }
+        } finally { setClockBusy(false); }
     };
-
     const handleCheckOut = async (logId: string) => {
-        if (!activeSession) return;
-        const now = new Date();
-        let lat = 0;
-        let lng = 0;
-        
+        if (!activeSession || clockBusy) return;
+        setClockBusy(true);
         try {
-            const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-                navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
-            });
-            lat = pos.coords.latitude;
-            lng = pos.coords.longitude;
-        } catch (e) {
-            console.warn("Location unavailable");
-        }
-        
-        try {
-            const startTime = new Date(`${activeSession.date}T${activeSession.checkInTime}`);
-            const diffMs = now.getTime() - startTime.getTime();
-            const totalMinutes = Math.max(0, Math.floor(diffMs / (1000 * 60)));
-            const h = Math.floor(totalMinutes / 60);
-            const m = totalMinutes % 60;
-            const hoursWorked = parseFloat((totalMinutes / 60).toFixed(1));
-
-            const logRef = doc(db, 'projectDailyLogs', logId);
-            await updateDoc(logRef, {
-                checkOutTime: format(now, 'HH:mm'),
-                checkOutLat: lat,
-                checkOutLng: lng,
-                hoursWorked,
-                totalHours: `${h}h ${m}m`,
-            });
-            
-            const projectRef = doc(db, 'projects', project.id);
-            await updateDoc(projectRef, {
-                actualHours: (project.actualHours || 0) + hoursWorked
-            });
-
-            toast({ title: 'Checked out', description: `Your hours were logged.` });
-            // Update today's mileage route (home → stops → home) in the background.
-            if (currentUserId) buildDailyRoute(currentUserId, nameOf(currentUserId), format(new Date(), 'yyyy-MM-dd')).catch(() => {});
-            // No PM alert on check-out — the check-in alert and the daily log cover it.
+            const legacyCheckInAt = activeSession.checkInAt ? undefined : localInstant(activeSession.date, activeSession.checkInTime || '');
+            await mutateProject(project.id, { action: 'check-out', logId, legacyCheckInAt, ...await getLocation() });
+            toast({ title: 'Checked out', description: 'Your hours were logged.' });
+            if (currentUserId) buildDailyRoute(currentUserId, nameOf(currentUserId), activeSession.date).catch(() => {});
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Save failed', description: e.message });
-        }
+        } finally { setClockBusy(false); }
     };
 
     return (
@@ -971,7 +915,7 @@ export function ProjectDetailClient({ project, dailyLogs, technicians, documents
                     { ...patch, completedAt: new Date().toISOString(), completedBy: currentUserId }) : undefined}
             />
             <div className="tab-content">
-                {activeTab === 'overview' && <OverviewTab project={project} technicians={technicians} dailyLogCount={dailyLogs.length} isManager={isManager} />}
+                {activeTab === 'overview' && <OverviewTab project={project} technicians={technicians} dailyLogCount={dailyLogs.length} isManager={isManager} canWork={canWork} />}
                 {activeTab === 'milestones' && <MilestonesTab project={project} onTaskToggle={handleTaskToggle} documents={documents} isReadOnly={isReadOnly} nameOf={nameOf} />}
                 {/* Lead tools reuse the office editors: phases/tasks/assignees and document upload. */}
                 {activeTab === 'plan' && canLead && <LeadMilestonesTab project={project} technicians={technicians} />}

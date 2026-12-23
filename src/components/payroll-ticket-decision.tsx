@@ -154,7 +154,7 @@ export function PayrollTicketDecision({ dispute, canDecide, fallbackName, source
             <div className="space-y-2 text-left">
                 <p className="text-[14px] font-semibold text-text-primary">{card.question}</p>
                 <div className="flex flex-col sm:flex-row gap-2 sm:max-w-xl">
-                    <Button className="h-10 whitespace-normal bg-text-green hover:bg-text-green/90 text-white" onClick={() => setChoice('yes')}>
+                    <Button className="h-10 whitespace-normal bg-text-green hover:bg-text-green/90 text-on-positive" onClick={() => setChoice('yes')}>
                         <Wrench size={14} className="mr-1.5 shrink-0" /> {card.yesLabel}
                     </Button>
                     <Button variant="outline" className="h-10 whitespace-normal border-brand-red/50 text-text-red hover:bg-brand-red-dim" onClick={() => setChoice('no')}>

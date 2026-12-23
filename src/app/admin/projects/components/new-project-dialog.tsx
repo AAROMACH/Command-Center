@@ -1,4 +1,5 @@
 'use client';
+import { ProjectDatePicker } from '@/components/project-date-picker';
 
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
 import { IntakeExtract } from '@/components/intake-extract';
@@ -355,6 +356,11 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                 </div>
               </div>
 
+              <div className="rounded-lg border border-border-main p-3 space-y-2">
+                <ProjectDatePicker label="Scheduled project work dates (optional)" dates={formData.projectSchedule?.dates || []}
+                  onChange={dates => setFormData(prev => ({ ...prev, projectSchedule: { dates, technicianDates: {} } }))}/>
+                <p className="text-xs text-text-muted">Separate from the project start date. Assigned crew will see these dates once the project is active.</p>
+              </div>
               <div className="space-y-2">
                 <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of work</Label>
                 <Textarea 

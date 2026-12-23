@@ -1,4 +1,6 @@
 'use client';
+
+import { movePoolJob, returnJobToPool } from '@/lib/job-moves';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
 import { JobInvoicePanel } from '@/components/job-invoice';
 import { flagRemovedHelperEntries } from '@/lib/helper-progress';
@@ -13,7 +15,7 @@ import { db, auth } from '@/lib/firebase';
 import { NotificationService } from '@/lib/notification-service';
 import {
   doc, getDoc, collection, onSnapshot,
-  updateDoc, arrayUnion, arrayRemove, setDoc, deleteDoc, deleteField,
+  updateDoc, arrayUnion, arrayRemove, deleteField,
 } from 'firebase/firestore';
 import type { Invoice, WorkOrder, Technician } from '@/lib/types';
 import { invoiceForJob } from '@/lib/job-invoicing';
@@ -48,9 +50,8 @@ import {
 import { format } from 'date-fns';
 import { cn, sanitize, isAssignableTechnician, isInactiveTechnician, sortTechniciansForDeployment } from '@/lib/utils';
 import { isPayAdmin } from '@/lib/permissions';
-import { PAY_TYPE_LABELS, ID_PREFIXES } from '@/lib/constants';
-import { toUnassignedWorkOrder, parseLocalDate, jobTechId } from '@/lib/jobs';
-import { createDocId } from '@/lib/generateId';
+import { PAY_TYPE_LABELS } from '@/lib/constants';
+import { parseLocalDate, jobTechId } from '@/lib/jobs';
 import { syncWeeklyLogForAdminStatusEdit, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
 
 const AssignmentMap = dynamic(() => import('./assignment-map'), { ssr: false });
@@ -322,29 +323,20 @@ export default function AssignmentDetailPage() {
     const nowUnassigned = !finalUpdate.assignedTechnicianId;
 
     try {
+      if (editedOrder.updatedAt !== assignment.updatedAt) throw new Error('The job changed while editing. Close and reopen the editor.');
       if (wasInAssignments && nowUnassigned) {
-        const targetWo = toUnassignedWorkOrder(finalUpdate as WorkOrder, [{
+        await returnJobToPool(assignment, finalUpdate as WorkOrder, [{
           type: 'status_change', date: now,
           details: `Unassigned by ${currentUser?.name || 'Admin'} and returned to the Unassigned pool.`,
           user: currentUser?.name || 'Admin',
         }]);
-        await setDoc(doc(db, 'workOrders', targetWo.id), sanitize(targetWo));
-        await deleteDoc(doc(db, 'assignments', editedOrder.id));
         NotificationService.notifyJobChange(assignment, finalUpdate).catch(() => {});
         toast({ title: 'Saved', description: 'Job returned to the Unassigned pool.' });
         router.push('/admin/assignments');
         return;
       }
       if (!wasInAssignments && !nowUnassigned) {
-        const assignmentId = await createDocId(ID_PREFIXES.ASSIGNMENT);
-        const assignmentData = sanitize({
-          ...finalUpdate,
-          id: assignmentId,
-          workOrderId: editedOrder.id,
-          updatedAt: new Date().toISOString(),
-        });
-        await setDoc(doc(db, 'assignments', assignmentId), assignmentData);
-        await deleteDoc(doc(db, 'workOrders', editedOrder.id));
+        const assignmentId = await movePoolJob(assignment, finalUpdate as WorkOrder);
         NotificationService.notifyJobChange(assignment, finalUpdate, assignmentId).catch(() => {});
         await syncWeeklyLogForAdminStatusEdit({ prevStatus: assignment.status, job: { ...(finalUpdate as WorkOrder), id: assignmentId }, techId: newTechId });
         toast({ title: 'Saved', description: 'Job updated.' });

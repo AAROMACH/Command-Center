@@ -595,7 +595,7 @@ function QuoteDetailDialog({
               {(quote.status === 'sent' || quote.status === 'viewed' || quote.status === 'changes_requested') && (
                 <>
                   {!paths.inSalesPortal && (
-                    <Button size="sm" className="h-8 col-span-2 bg-text-green hover:bg-text-green/90 text-white" onClick={() => setApproving(true)} disabled={acting}>
+                    <Button size="sm" className="h-8 col-span-2 bg-text-green hover:bg-text-green/90 text-on-positive" onClick={() => setApproving(true)} disabled={acting}>
                       <CheckCircle2 size={14} className="mr-1.5" />Client approved
                     </Button>
                   )}
@@ -638,7 +638,7 @@ function QuoteDetailDialog({
                   <Input value={approveNote} onChange={e => setApproveNote(e.target.value)} placeholder="Note (optional)" className="h-8 text-[12px]" />
                   <div className="flex gap-2 justify-end">
                     <Button size="sm" variant="outline" className="h-8" onClick={() => setApproving(false)}>Cancel</Button>
-                    <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-white" disabled={acting || !approveName.trim()} onClick={async () => {
+                    <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={acting || !approveName.trim()} onClick={async () => {
                       const by = auth.currentUser?.displayName || 'Office';
                       await act({ status: 'approved', approvedAt: new Date().toISOString(), approvedByName: approveName.trim(), approvedByEmail: null,
                         approvalNote: `Approved by ${approveHow.toLowerCase()}${approveNote.trim() ? ` — ${approveNote.trim()}` : ''} (recorded by ${by})` });
@@ -750,8 +750,7 @@ export default function AdminQuotesPage() {
     setSavingInvoice(true);
     try {
       const q = invoiceFromQuote;
-      const id = await saveInvoiceFromEditor(r, null, q ? { quoteId: q.id, paymentTerms: q.paymentTerms || null, ...(q.createdBy ? { createdBy: q.createdBy } : {}) } : {});
-      if (q) await updateDoc(doc(db, 'quotes', q.id), { status: 'converted_to_invoice', convertedToInvoiceId: id, updatedAt: new Date().toISOString() });
+      const id = await saveInvoiceFromEditor(r, null, q ? { quoteId: q.id, paymentTerms: q.paymentTerms || null, ...(q.createdBy ? { createdBy: q.createdBy } : {}) } : {}, { quoteUpdatedAt: q?.updatedAt });
       toast({ title: 'Invoice created', description: `Invoice ${newInvoiceNumber(r.invoiceNumber, id, r.issueDate)} saved${q ? ` from ${q.quoteNumber}` : ''}.` });
       setInvoiceOpen(false);
       setInvoiceFromQuote(null);

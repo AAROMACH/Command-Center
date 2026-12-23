@@ -196,7 +196,7 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                                 {e.locked ? (
                                                     <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-text-muted"><Lock size={11} /> Settled — adjust in payroll</span>
                                                 ) : (
-                                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-white" disabled={isBusy} onClick={() => handleFix(e)}>
+                                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-on-positive" disabled={isBusy} onClick={() => handleFix(e)}>
                                                         {busy.has(rowKey(e)) ? <Loader2 size={11} className="animate-spin" /> : e.kind === 'stale_helper' ? 'Remove Entry' : `Move to ${techName(e.assignedTechId)}`}
                                                     </Button>
                                                 )}

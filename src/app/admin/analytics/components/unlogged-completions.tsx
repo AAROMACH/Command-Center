@@ -218,7 +218,7 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
                                     <Button size="sm" variant="outline" className="h-8 text-[10px] uppercase font-bold tracking-wider" disabled={busy || filingAll} onClick={() => handleExclude(r)}>
                                         Not Payable
                                     </Button>
-                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-white" disabled={busy || filingAll} onClick={() => handleFile(r)}>
+                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-on-positive" disabled={busy || filingAll} onClick={() => handleFile(r)}>
                                         {busy ? <Loader2 size={11} className="animate-spin" /> : 'File to Log'}
                                     </Button>
                                 </div>

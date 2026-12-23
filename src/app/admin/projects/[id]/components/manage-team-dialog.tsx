@@ -15,7 +15,7 @@ import { doc, runTransaction } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { isAssignableTechnician } from '@/lib/utils';
 import { crewFields } from '@/lib/project-access';
-import { readProjectSchedule, inheritProjectDates } from '@/lib/project-schedule';
+import { readProjectSchedule, inheritProjectDates, projectScheduleFromWindows, projectScheduleEntries } from '@/lib/project-schedule';
 import { NotificationService } from '@/lib/notification-service';
 
 type ManageTeamDialogProps = {
@@ -79,27 +79,37 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
         try {
             const docRef = doc(db, 'projects', project.id);
             // Keep the crew ids / named lead the security rules read in step.
-            await runTransaction(db, async transaction => {
+            const { before: savedBefore, after: savedAfter } = await runTransaction(db, async transaction => {
                 const snapshot = await transaction.get(docRef);
                 if (!snapshot.exists()) throw new Error('Project no longer exists.');
                 const live = { ...snapshot.data(), id: snapshot.id } as Project;
                 const nextIds = new Set(team.map(member => member.techId));
                 const schedule = readProjectSchedule(live);
                 const removed = Object.keys(schedule.technicianDates).filter(id => !nextIds.has(id));
-                transaction.update(docRef, {
+                const updatedSchedule = schedule.windows
+                    ? projectScheduleFromWindows(schedule.windows.map(w => ({ ...w, technicianIds: w.technicianIds === null ? null : w.technicianIds.filter(id => nextIds.has(id)) })), [...nextIds])
+                    : inheritProjectDates(schedule, removed);
+                const patch = {
                     team, ...crewFields(team),
-                    ...(live.projectSchedule && removed.length ? { projectSchedule: inheritProjectDates(schedule, removed) } : {}),
-                });
+                    ...(live.projectSchedule && (schedule.windows || removed.length) ? { projectSchedule: updatedSchedule } : {}),
+                };
+                transaction.update(docRef, patch);
+                return { before: live, after: { ...live, ...patch } };
             });
             NotificationService.notifyProjectManagers(project.id, 'Crew updated', `${project.name} crew is now ${team.length} ${team.length === 1 ? 'person' : 'people'}.`);
-            const before = new Set((project.team || []).map(m => m.techId));
-            team.filter(m => !before.has(m.techId)).forEach(m => NotificationService.notify(m.techId,
-                'Added to a project', `You're on the crew for ${project.name}${project.location ? ` (${project.location})` : ''} as ${m.role}.`,
-                { id: project.id, type: 'project' }, { portal: 'tech' }));
+            const before = new Set((savedBefore.team || []).map(m => m.techId));
+            const alerts = await Promise.allSettled(team.filter(m => !before.has(m.techId)).map(m => {
+                const windows = projectScheduleEntries([savedAfter], m.techId);
+                const dates = windows.map(w => w.date === w.endDate ? w.date : `${w.date} through ${w.endDate}`).join(', ');
+                return NotificationService.notifyProjectSchedule(m.techId, project.id, 'Added to a project',
+                    `You're on the crew for ${project.name}${project.location ? ` (${project.location})` : ''} as ${m.role}.${dates ? ' Scheduled: ' + dates + '.' : ' No dates assigned yet.'}`,
+                );
+            }));
             const now = new Set(team.map(m => m.techId));
-            (project.team || []).filter(m => !now.has(m.techId)).forEach(m => NotificationService.notify(m.techId,
+            (savedBefore.team || []).filter(m => !now.has(m.techId)).forEach(m => NotificationService.notify(m.techId,
                 'Removed from a project', `You're no longer on the crew for ${project.name}.`, undefined, { portal: 'tech' }));
-            toast({ title: 'Crew updated', description: 'Crew list saved.' });
+            const failed = alerts.filter(alert => alert.status === 'rejected').length;
+            toast({ title: 'Crew updated', description: failed ? `Crew saved, but ${failed} new-crew alert(s) could not be confirmed. Contact the affected crew.` : 'Crew list saved.', ...(failed ? { variant: 'destructive' as const } : {}) });
             setIsOpen(false);
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Save failed', description: e.message });

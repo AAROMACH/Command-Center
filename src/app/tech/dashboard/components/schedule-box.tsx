@@ -3,7 +3,8 @@
 import { useState, useMemo } from 'react';
 import { parseLocalDate } from '@/lib/jobs';
 import type { WorkOrder } from '@/lib/types';
-import type { ProjectScheduleEntry } from '@/lib/project-schedule';
+import { entryOverlaps, type ProjectScheduleEntry } from '@/lib/project-schedule';
+import { useProjectToday } from '@/hooks/use-project-today';
 import { ScheduledProjectCard } from '@/components/scheduled-project-card';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
 import { canResume } from '@/lib/trip-flow';
@@ -59,6 +60,7 @@ type ScheduleBoxProps = {
  * Hardened date parsing for cross-registry format synchronization.
  */
 export function ScheduleBox({ workOrders, projectEntries = [], projectLoading, projectError, onStatusTransition, onJobAction }: ScheduleBoxProps) {
+    const todayKey = useProjectToday();
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
@@ -122,8 +124,8 @@ export function ScheduleBox({ workOrders, projectEntries = [], projectLoading, p
       }, {} as Record<string, WorkOrder[]>);
     }, [workOrders]);
 
-    const projectDates = useMemo(() => new Set(projectEntries.map(entry => entry.date)), [projectEntries]);
-    const selectedProjects = useMemo(() => projectEntries.filter(entry => selectedDates.some(day => format(day, 'yyyy-MM-dd') === entry.date)), [projectEntries, selectedDates]);
+    const projectDates = useMemo(() => new Set([...weekDays, ...monthDays].map(d => format(d, 'yyyy-MM-dd')).filter(date => projectEntries.some(entry => entryOverlaps(entry, date)))), [projectEntries, weekDays, monthDays]);
+    const selectedProjects = useMemo(() => projectEntries.filter(entry => selectedDates.some(day => entryOverlaps(entry, format(day, 'yyyy-MM-dd')))), [projectEntries, selectedDates]);
 
     const assignmentsForSelectedDays = useMemo(() =>
         selectedDates.flatMap(day => eventsByDate[format(day, 'yyyy-MM-dd')] || []),
@@ -275,7 +277,7 @@ export function ScheduleBox({ workOrders, projectEntries = [], projectLoading, p
                 <div className="space-y-3 mt-4">
                     {projectError && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
                     {projectLoading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
-                    {selectedProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
+                    {selectedProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.windowId} entry={entry} today={todayKey}/>)}
                     {assignmentsForSelectedDays.length > 0 ? (
                         assignmentsForSelectedDays.map(wo => (
                             <div key={wo.id} 

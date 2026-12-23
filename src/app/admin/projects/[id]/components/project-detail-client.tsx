@@ -38,7 +38,7 @@ import { DocumentsTab } from './documents-tab';
 import { TimesheetsTab } from './timesheets-tab';
 import { PayoutsTab } from './payouts-tab';
 import { ScheduleTab } from './schedule-tab';
-import { readProjectSchedule } from '@/lib/project-schedule';
+import { readProjectSchedule, editableProjectWindows, projectCrewIds } from '@/lib/project-schedule';
 import {
   Dialog,
   DialogContent,
@@ -230,7 +230,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                         <div className="pdh-meta">
                             <div className="pdh-meta-item"><MapPin size={12}/>{project.location}</div>
                             <div className="pdh-meta-item"><Calendar size={12}/>Started {formatDateDisplay(project.startDate)}</div>
-                            <button type="button" onClick={() => setActiveTab('schedule')} className="pdh-meta-item hover:underline"><Calendar size={12}/>{readProjectSchedule(project).dates.length} project work dates · Edit schedule</button>
+                            <button type="button" onClick={() => setActiveTab('schedule')} className="pdh-meta-item hover:underline"><Calendar size={12}/>{editableProjectWindows(readProjectSchedule(project), projectCrewIds(project)).length} schedule windows · Edit schedule</button>
                             <div className="pdh-meta-item"><Clock size={12}/>Est. {project.estimatedDuration}</div>
                             <div className="pdh-meta-item"><User size={12}/>Lead: {projectLead(project, technicians)?.name || 'unassigned'}</div>
                             <div className="pdh-meta-item"><Users size={12}/>{(project.team || []).length} Technician(s)</div>

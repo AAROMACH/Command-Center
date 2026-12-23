@@ -17,5 +17,5 @@ export function useProjectSchedule(requestedTechId: string | null) {
     }, () => setSnapshot({ techId, projects: [], error: true }));
   }, [techId]);
   const entries = useMemo(() => snapshot.techId === techId ? projectScheduleEntries(snapshot.projects, techId) : [], [snapshot, techId]);
-  return { entries, loading: authLoading || (!!techId && snapshot.techId !== techId), error: snapshot.techId === techId && snapshot.error };
+  return { entries, projects: snapshot.techId === techId ? snapshot.projects : [], loading: authLoading || (!!techId && snapshot.techId !== techId), error: snapshot.techId === techId && snapshot.error };
 }

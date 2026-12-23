@@ -258,12 +258,12 @@ export default function TechDashboardPage() {
                     <ScheduleBox workOrders={allWorkOrders} projectEntries={projectSchedule.entries} projectLoading={projectSchedule.loading} projectError={projectSchedule.error} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
 
                     <MyTasksCard techId={currentTechId} />
-                    <ActiveProjectsCard techId={currentTechId} />
                 </div>
 
                 {/* Right column — quick actions, reliability, earnings, pending logs */}
                 <div className="w-full lg:w-[300px] shrink-0 space-y-4">
 
+                    <ActiveProjectsCard techId={currentTechId} projects={projectSchedule.projects} entries={projectSchedule.entries} loading={projectSchedule.loading} error={projectSchedule.error}/>
                     {/* Quick actions */}
                     <div className="space-y-2">
                         <div className="grid grid-cols-2 gap-2">

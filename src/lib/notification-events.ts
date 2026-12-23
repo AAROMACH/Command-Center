@@ -70,6 +70,8 @@ export const ALERT_TYPES: { id: string; event: NotificationEvent; label: string;
   { id: 'ja_resched', event: 'job_assignments', label: 'Jobs rescheduled', re: /job rescheduled/ },
   { id: 'act_done', event: 'job_activity', label: 'Jobs completed in the field', re: /job completed/ },
   { id: 'act_helper', event: 'job_activity', label: 'Helpers finishing their part', re: /helper finished|your part is complete/ },
+  { id: 'proj_schedule', event: 'projects', label: 'Project schedule added or changed', re: /project schedule updated|added to a project/ },
+  { id: 'proj_reminder', event: 'projects', label: 'Project starts tomorrow', re: /project starts tomorrow/ },
   { id: 'proj_crew', event: 'projects', label: 'Crew changes', re: /crew/ },
   { id: 'proj_task', event: 'projects', label: 'Tasks', re: /task/ },
   { id: 'proj_doc', event: 'projects', label: 'Documents', re: /document/ },

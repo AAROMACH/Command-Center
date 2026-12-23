@@ -3,6 +3,8 @@
 import { subscribeTechAssignments } from '@/lib/tech-assignments';
 import { useProjectSchedule } from '@/hooks/use-project-schedule';
 import { ScheduledProjectCard } from '@/components/scheduled-project-card';
+import { useProjectToday } from '@/hooks/use-project-today';
+import { entryOverlaps } from '@/lib/project-schedule';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -130,6 +132,7 @@ export default function TechCalendarPage() {
 
   const [currentTechId, setCurrentTechId] = useState<string | null>(null);
   const projectSchedule = useProjectSchedule(currentTechId);
+  const todayKey = useProjectToday();
   const [loading, setLoading] = useState(true);
   const [rawAssignments, setRawAssignments] = useState<JobWithSrc[]>([]);
   const [rawWorkOrders, setRawWorkOrders] = useState<JobWithSrc[]>([]);
@@ -233,7 +236,7 @@ export default function TechCalendarPage() {
     [allJobs, routePreference, homeCoords]);
 
   const selectedDateJobs = useMemo(() => jobsForDate(selectedDate), [selectedDate, jobsForDate]);
-  const projectsForDate = useCallback((day: Date) => projectSchedule.entries.filter(entry => entry.date === format(day, 'yyyy-MM-dd')), [projectSchedule.entries]);
+  const projectsForDate = useCallback((day: Date) => projectSchedule.entries.filter(entry => entryOverlaps(entry, format(day, 'yyyy-MM-dd'))), [projectSchedule.entries]);
   const selectedDateProjects = projectsForDate(selectedDate);
 
   // Route mileage for the selected day: home -> stop 1 -> ... -> stop N -> home.
@@ -470,14 +473,14 @@ export default function TechCalendarPage() {
                   {/* Phones: a dot per job — cells are too narrow for titles */}
                   {(dayJobs.length > 0 || dayProjects.length > 0) && (
                     <div className="flex md:hidden flex-wrap gap-0.5 pl-0.5 pointer-events-none">
-                      {dayProjects.slice(0, 4).map(entry => <span key={entry.projectId} className="h-1.5 w-1.5 rounded-full bg-brand-blue"/>)}
+                      {dayProjects.slice(0, 4).map(entry => <span key={entry.projectId + ':' + entry.windowId} className="h-1.5 w-1.5 rounded-full bg-brand-blue"/>)}
                       {dayJobs.slice(0, Math.max(0, 4 - dayProjects.length)).map(wo => (
                         <span key={wo.id} className={cn('h-1.5 w-1.5 rounded-full', TONE_DOT[statusTone('job', wo.status)])} />
                       ))}
                     </div>
                   )}
                   <div className="hidden md:contents">
-                  {visibleProjects.map(entry => <span key={entry.projectId} className="rounded px-1 py-0.5 text-[10px] truncate border border-brand-blue/30 bg-brand-blue/10 text-brand-blue" title={entry.name}>Project · {entry.name}</span>)}
+                  {visibleProjects.map(entry => <span key={entry.projectId + ':' + entry.windowId} className="rounded px-1 py-0.5 text-[10px] truncate border border-brand-blue/30 bg-brand-blue/10 text-brand-blue" title={entry.name}>Project · {entry.name}</span>)}
                   {visible.map((wo, i) => (
                     <CalendarChip
                       key={wo.id}
@@ -585,7 +588,7 @@ export default function TechCalendarPage() {
             <div className="flex-1 md:overflow-y-auto p-2 space-y-1.5">
               {projectSchedule.error && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
               {projectSchedule.loading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
-              {selectedDateProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
+              {selectedDateProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.windowId} entry={entry} today={todayKey}/>)}
               {loading ? (
                 <LoadingState label="Loading your jobs…" rows={3} />
               ) : selectedDateJobs.length === 0 ? (

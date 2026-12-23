@@ -1,0 +1,36 @@
+name: Project schedule reminders
+
+# Detroit is UTC-4 in summer and UTC-5 in winter. Both UTC slots are
+# scheduled; the local evening check below allows only the relevant one.
+on:
+  schedule:
+    - cron: '0 0,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      REMINDER_SECRET: ${{ secrets.PROJECT_SCHEDULE_REMINDER_SECRET }}
+    steps:
+      - name: Send tonight's scheduled project reminders
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${REMINDER_SECRET:-}" ]; then
+            echo "::notice::Project reminder secret not configured; no alerts sent."
+            exit 0
+          fi
+          HOUR=$(TZ=America/Detroit date +%H)
+          if [ "$HOUR" -lt 19 ]; then
+            echo "Not yet 7 p.m. Detroit time; no alerts sent."
+            exit 0
+          fi
+          curl --silent --show-error --fail-with-body --max-time 180 \
+            --request POST \
+            --header "Authorization: Bearer $REMINDER_SECRET" \
+            https://app.aaromach.com/api/projects/schedule-reminders

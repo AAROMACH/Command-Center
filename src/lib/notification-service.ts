@@ -24,11 +24,12 @@ type Options = {
  * and on their phone. Where a direct alert genuinely shouldn't come back to
  * the person who triggered it, the call site leaves them out (lib/approvals.ts).
  */
-async function post(payload: { userId?: string; audience?: 'admins' | 'payroll_admins' | 'project_managers'; title?: string; body?: string; entity?: Entity; inAppOnly?: boolean; portal?: NotifyPortal; kind?: 'access_request' | 'message'; messageId?: string }) {
+async function post(payload: { userId?: string; audience?: 'admins' | 'payroll_admins' | 'project_managers'; title?: string; body?: string; entity?: Entity; inAppOnly?: boolean; portal?: NotifyPortal; kind?: 'access_request' | 'message'; messageId?: string }, strict = false) {
   try {
     const idToken = await auth.currentUser?.getIdToken();
     if (!idToken) {
       console.warn('[notify] Not signed in — notification skipped');
+      if (strict) throw new Error('Not signed in; alert not sent.');
       return;
     }
     const res = await fetch('/api/notify', {
@@ -36,9 +37,13 @@ async function post(payload: { userId?: string; audience?: 'admins' | 'payroll_a
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) console.error('[notify] Failed:', res.status, await res.text().catch(() => ''));
+    if (!res.ok) {
+      console.error('[notify] Failed:', res.status, await res.text().catch(() => ''));
+      if (strict) throw new Error('Notification request was not accepted.');
+    }
   } catch (e) {
     console.error('[notify] Critical failure:', e);
+    if (strict) throw e;
   }
 }
 
@@ -60,6 +65,12 @@ export const NotificationService = {
    *  project crew), so nobody can send a fake "new message" alert. */
   async messageSent(messageId: string) {
     return post({ kind: 'message', messageId });
+  },
+
+  /** Schedule changes need a visible failure if the server cannot record the
+   * alert. A successful request confirms acceptance, not phone delivery. */
+  async notifyProjectSchedule(userId: string, projectId: string, title: string, body: string) {
+    return post({ userId, title, body, entity: { id: projectId, type: 'project' }, portal: 'tech' }, true);
   },
 
   /** One person. Pass `portal` when the recipient may have several portals. */

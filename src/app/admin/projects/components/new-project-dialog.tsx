@@ -1,5 +1,6 @@
 'use client';
-import { ProjectDatePicker } from '@/components/project-date-picker';
+import { ProjectWindowEditor } from '@/components/project-window-editor';
+import { projectScheduleFromWindows, validateProjectWindows, type ProjectScheduleWindow } from '@/lib/project-schedule';
 
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
 import { IntakeExtract } from '@/components/intake-extract';
@@ -55,6 +56,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
   // Admins get full user records; a Project Manager (tech portal) gets the
   // directory (names, roles, company) — enough to pick the client.
   const technicians = useDirectory();
+  const [windows, setWindows] = useState<ProjectScheduleWindow[]>([]);
   const [formData, setFormData] = useState<Partial<Project>>({
     name: '',
     client: '',
@@ -201,12 +203,15 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     if (!formData.name || !formData.client || !formData.location) return;
 
     try {
+    const validation = validateProjectWindows(windows, []);
+    if (validation) { toast({ title: 'Invalid schedule', description: validation, variant: 'destructive' }); return; }
     const id = await createDocId(ID_PREFIXES.PROJECT);
     const newProject: Project = {
       ...formData as Project,
       id,
       assignedTechnicianIds: [],
       team: [],
+      ...(windows.length ? { projectSchedule: projectScheduleFromWindows(windows, []) } : {}),
       phases: [],
       siteHazardNotes: [],
       actualBudget: 0,
@@ -218,6 +223,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     } as Project;
 
     onSave(newProject);
+    setWindows([]);
     setIsOpen(false);
     setFormData({
       name: '',
@@ -357,9 +363,9 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
               </div>
 
               <div className="rounded-lg border border-border-main p-3 space-y-2">
-                <ProjectDatePicker label="Scheduled project work dates (optional)" dates={formData.projectSchedule?.dates || []}
-                  onChange={dates => setFormData(prev => ({ ...prev, projectSchedule: { dates, technicianDates: {} } }))}/>
-                <p className="text-xs text-text-muted">Separate from the project start date. Assigned crew will see these dates once the project is active.</p>
+                <p className="text-xs font-semibold">Scheduled project windows (optional)</p>
+                <ProjectWindowEditor windows={windows} crew={[]} nameOf={id => id} onChange={setWindows}/>
+                <p className="text-xs text-text-muted">Separate from the project start date. Choose crew for each round once the project is created.</p>
               </div>
               <div className="space-y-2">
                 <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of work</Label>

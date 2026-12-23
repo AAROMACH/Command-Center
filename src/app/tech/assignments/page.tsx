@@ -4,7 +4,9 @@ import { useSessionState } from '@/hooks/use-session-state';
 import { externalWorkOrderId } from '@/lib/work-order-identity';
 import { subscribeTechAssignments } from '@/lib/tech-assignments';
 import { useProjectSchedule } from '@/hooks/use-project-schedule';
-import { ScheduledProjectCard } from '@/components/scheduled-project-card';
+import { ScheduledProjectCard, ScheduledProjectRow } from '@/components/scheduled-project-card';
+import { useProjectToday } from '@/hooks/use-project-today';
+import { entryOverlaps, pastProjectScheduleEntries, type ProjectScheduleEntry } from '@/lib/project-schedule';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import { useState, useEffect, useMemo, useCallback, useDeferredValue } from 'react';
 import { SearchField } from '@/components/search-field';
@@ -94,15 +96,18 @@ export default function TechAssignmentsPage() {
     r => r ? { from: r.from ? new Date(r.from) : undefined, to: r.to ? new Date(r.to) : undefined } : undefined);
     const [activePriorities, setActivePriorities] = useState<string[]>([]);
     const projectSchedule = useProjectSchedule(currentTechId);
-    const scheduledProjects = useMemo(() => {
-        const today = format(new Date(), 'yyyy-MM-dd');
+    const today = useProjectToday();
+    const visibleProjects = useMemo(() => {
         const search = deferredSearch.trim().toLowerCase();
-        const from = dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : today;
-        const to = dateRange?.to ? format(dateRange.to, 'yyyy-MM-dd') : dateRange?.from ? from : undefined;
-        return projectSchedule.entries.filter(entry => entry.date >= from && (!to || entry.date <= to)
-            && (!search || [entry.name, entry.projectId, entry.client, entry.location].filter(Boolean).join(' ').toLowerCase().includes(search)))
-            .sort((a, b) => (dateAsc ? 1 : -1) * a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
-    }, [projectSchedule.entries, deferredSearch, dateRange, dateAsc]);
+        const from = dateRange?.from ? format(dateRange.from, 'yyyy-MM-dd') : undefined;
+        const to = dateRange?.to ? format(dateRange.to, 'yyyy-MM-dd') : from;
+        const entries = [...projectSchedule.entries.filter(entry => entry.endDate >= today), ...pastProjectScheduleEntries(projectSchedule.projects, currentTechId, today)];
+        return entries.filter(entry =>
+            (!from || entryOverlaps(entry, from, to)) && !activePriorities.length
+            && (!search || [entry.name, entry.projectId, entry.client, entry.location, 'project'].filter(Boolean).join(' ').toLowerCase().includes(search)));
+    }, [projectSchedule.entries, projectSchedule.projects, currentTechId, today, deferredSearch, dateRange, activePriorities]);
+    const scheduledProjects = visibleProjects.filter(entry => entry.endDate >= today);
+    const pastProjects = visibleProjects.filter(entry => entry.endDate < today);
     const activeFilterCount = activePriorities.length; // date has its own button
     const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'active');
 
@@ -230,14 +235,22 @@ export default function TechAssignmentsPage() {
         return dateAsc ? da - db : db - da;
     }, [sortBy, dateAsc]);
 
-    const sortedActive = useMemo(() => [...activeAssignments].sort(compareJobs), [activeAssignments, compareJobs]);
+    type AssignmentRow = { kind: 'job'; job: WorkOrder } | { kind: 'project'; entry: ProjectScheduleEntry };
+    const mergeRows = (jobs: WorkOrder[], projects: ProjectScheduleEntry[]): AssignmentRow[] => {
+        const rows: AssignmentRow[] = [...jobs.map(job => ({ kind: 'job' as const, job })), ...projects.map(entry => ({ kind: 'project' as const, entry }))];
+        const time = (row: AssignmentRow) => row.kind === 'job' ? jobDateTimeValue(row.job.scheduleDate, row.job.scheduleTime) : jobDateTimeValue(row.entry.date, row.entry.time);
+        return rows.sort((a, b) => {
+            if (a.kind === 'job' && b.kind === 'job') return compareJobs(a.job, b.job);
+            if (sortBy !== 'date' && a.kind !== b.kind) return a.kind === 'job' ? -1 : 1;
+            return dateAsc ? time(a) - time(b) : time(b) - time(a);
+        });
+    };
     const pagerResetKeys = [deferredSearch, dateRange, activePriorities, sortBy, dateAsc];
-    const activePager = usePaged(sortedActive, PAGE_SIZES_SMALL, 'tech-assignments-active', pagerResetKeys);
-
+    const activePager = usePaged(mergeRows(activeAssignments, scheduledProjects), PAGE_SIZES_SMALL, 'tech-assignments-active', pagerResetKeys);
     const completedAssignments = useMemo(() =>
         techWorkOrders.filter(wo => wo.status === 'completed').sort(compareJobs),
     [techWorkOrders, compareJobs]);
-    const historyPager = usePaged(completedAssignments, PAGE_SIZES_LARGE, 'tech-assignments-history', pagerResetKeys);
+    const historyPager = usePaged(mergeRows(completedAssignments, pastProjects), PAGE_SIZES_LARGE, 'tech-assignments-history', pagerResetKeys);
 
     // Clicking a date column header sorts by date and toggles soonest/latest.
     const toggleDateSort = () => {
@@ -397,20 +410,19 @@ export default function TechAssignmentsPage() {
                         Active <span className="tab-count">({activeAssignments.length + scheduledProjects.length})</span>
                     </TabsTrigger>
                     <TabsTrigger value="history" className="tab data-[state=active]:bg-brand-red data-[state=active]:text-white">
-                        History <span className="tab-count">({completedAssignments.length})</span>
+                        History <span className="tab-count">({completedAssignments.length + pastProjects.length})</span>
                     </TabsTrigger>
                 </TabsList>
                 
                 <TabsContent value="active" className="mt-0">
-                    {(scheduledProjects.length > 0 || projectSchedule.loading || projectSchedule.error) && <section className="mb-4 space-y-2">
-                        <h2 className="text-sm font-semibold">Scheduled projects ({scheduledProjects.length})</h2>
-                        {projectSchedule.error && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
-                        {projectSchedule.loading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
-                        {scheduledProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
-                    </section>}
+                    {projectSchedule.error && <p role="alert" className="text-xs text-text-red mb-2">Project schedule could not load. Refresh to retry.</p>}
+                    {projectSchedule.loading && <p className="text-xs text-text-muted mb-2">Loading project schedule…</p>}
                     {/* Mobile: card view */}
                     <div className="md:hidden space-y-3">
-                        {activePager.items.map((wo) => (
+                        {activePager.items.map(row => {
+                            if (row.kind === 'project') return <ScheduledProjectCard key={row.entry.projectId + ':' + row.entry.windowId} entry={row.entry} today={today}/>;
+                            const wo = row.job;
+                            return (
                             <div
                                 key={wo.id}
                                 className="rounded-xl border border-border-main bg-bg-secondary p-4 shadow-sm cursor-pointer active:bg-bg-tertiary transition-colors"
@@ -512,7 +524,7 @@ export default function TechAssignmentsPage() {
                                     )}
                                 </div>
                             </div>
-                        ))}
+                        ); })}
                         {activeAssignments.length === 0 && scheduledProjects.length === 0 && noMatches('jobs')}
                     </div>
                     {/* Desktop: table view */}
@@ -540,7 +552,10 @@ export default function TechAssignmentsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {activePager.items.map((wo) => (
+                                {activePager.items.map(row => {
+                                    if (row.kind === 'project') return <ScheduledProjectRow key={row.entry.projectId + ':' + row.entry.windowId} entry={row.entry} today={today}/>;
+                                    const wo = row.job;
+                                    return (
                                     <tr key={wo.id} className="cursor-pointer group hover:bg-bg-tertiary transition-colors" onClick={() => handleOpenDetail(wo)}>
                                         <td>
                                             <div className="flex flex-col items-center justify-center">
@@ -658,7 +673,7 @@ export default function TechAssignmentsPage() {
                                             </div>
                                         </td>
                                     </tr>
-                                ))}
+                                ); })}
                                 {activeAssignments.length === 0 && scheduledProjects.length === 0 && (
                                     <tr className="hover:bg-transparent">
                                         <td colSpan={5} className="p-4">{noMatches('jobs')}</td>
@@ -667,13 +682,16 @@ export default function TechAssignmentsPage() {
                             </tbody>
                         </table>
                     </div>
-                    <ListPager pager={activePager} noun="jobs" />
+                    <ListPager pager={activePager} noun="assignments" />
                 </TabsContent>
 
                 <TabsContent value="history" className="mt-0">
                     {/* Mobile: card view */}
                     <div className="md:hidden space-y-3">
-                        {historyPager.items.map((wo) => (
+                        {historyPager.items.map(row => {
+                            if (row.kind === 'project') return <ScheduledProjectCard key={row.entry.projectId + ':' + row.entry.windowId} entry={row.entry} today={today}/>;
+                            const wo = row.job;
+                            return (
                             <div
                                 key={wo.id}
                                 className="rounded-xl border border-border-main bg-bg-secondary p-4 shadow-sm cursor-pointer active:bg-bg-tertiary transition-colors"
@@ -716,8 +734,8 @@ export default function TechAssignmentsPage() {
                                     </div>
                                 </div>
                             </div>
-                        ))}
-                        {completedAssignments.length === 0 && noMatches('completed jobs')}
+                        ); })}
+                        {completedAssignments.length === 0 && pastProjects.length === 0 && noMatches('completed jobs')}
                     </div>
                     {/* Desktop: table view */}
                     <div className="table-wrap hidden md:block">
@@ -742,7 +760,9 @@ export default function TechAssignmentsPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {historyPager.items.map((wo) => {
+                                {historyPager.items.map(row => {
+                                    if (row.kind === 'project') return <ScheduledProjectRow key={row.entry.projectId + ':' + row.entry.windowId} entry={row.entry} today={today}/>;
+                                    const wo = row.job;
                                     return (
                                         <tr key={wo.id} className="cursor-pointer group hover:bg-bg-tertiary transition-colors" onClick={() => handleOpenDetail(wo)}>
                                             <td>
@@ -793,7 +813,7 @@ export default function TechAssignmentsPage() {
                                         </tr>
                                     );
                                 })}
-                                {completedAssignments.length === 0 && (
+                                {completedAssignments.length === 0 && pastProjects.length === 0 && (
                                     <tr className="hover:bg-transparent">
                                         <td colSpan={5} className="p-4">{noMatches('completed jobs')}</td>
                                     </tr>
@@ -801,7 +821,7 @@ export default function TechAssignmentsPage() {
                             </tbody>
                         </table>
                     </div>
-                    <ListPager pager={historyPager} noun="jobs" />
+                    <ListPager pager={historyPager} noun="assignments" />
                 </TabsContent>
             </Tabs>
 

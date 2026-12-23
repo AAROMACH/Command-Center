@@ -1,8 +1,11 @@
 
 'use client';
+import { usePathname } from 'next/navigation';
+import { AssignmentPhotos } from '@/components/assignment-photos';
+import { assignmentPhotoAccess } from '@/lib/assignment-photos';
 import { logDisplayStatus } from '@/lib/weekly-log-core';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Sheet,
   SheetContent,
@@ -22,10 +25,10 @@ import {
   MapPin, Calendar, Clock, DollarSign,
   Check, AlertTriangle, ShieldCheck,
   History, Navigation,
-  Phone, Mail, MessageSquare,
+  Phone, Mail,
   RotateCcw, UserPlus,
   Wrench, Flag, Database,
-  ClipboardList, ExternalLink, Building2,
+  ExternalLink, Building2,
   CheckCircle2, Loader2, Tag, Pencil, Receipt,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -59,10 +62,10 @@ import { DetailCard, DetailFields, DetailMetaRow, DetailTabBar, SectionLabel } f
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const TABS = ['Overview', 'Scope', 'Activity Ledger', 'Pay history', 'Admin Review'] as const;
+const TABS = ['Overview', 'Scope', 'Activity Ledger', 'Pay history', 'Admin Review', 'Photos'] as const;
 type Tab = typeof TABS[number];
 // Visible labels (the keys above stay as internal tab ids).
-const TAB_LABELS: Record<Tab, string> = { Overview: 'Overview', Scope: 'Scope', 'Activity Ledger': 'Timeline', 'Pay history': 'Pay history', 'Admin Review': 'Admin review' };
+const TAB_LABELS: Record<Tab, string> = { Overview: 'Overview', Scope: 'Scope', 'Activity Ledger': 'Timeline', 'Pay history': 'Pay history', 'Admin Review': 'Admin review', Photos: 'Photos' };
 
 const FIELD_NATION_BASE = 'https://app.fieldnation.com/workorders/';
 const getFieldNationUrl = (wo: WorkOrder) => {
@@ -241,6 +244,14 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   // read `users`, so names here used to be blank on the tech side).
   const technicians = useDirectory();
   const { user: authUser, isAdmin: isAdminUser } = useAuth();
+  const pathname = usePathname();
+  const adminReview = isAdminUser && pathname.startsWith('/admin');
+  const photoAccess = assignmentPhotoAccess(authUser, authUser?.id || '', mission);
+  const techPhotos = pathname.startsWith('/tech') && photoAccess.upload;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if ((activeTab === 'Photos' && !techPhotos) || (activeTab === 'Admin Review' && !adminReview) || (activeTab === 'Pay history' && (!adminReview || hidePay))) setActiveTab('Overview'); }, [activeTab, adminReview, hidePay, techPhotos]);
+  useEffect(() => { if (isOpen) setActiveTab('Overview'); }, [isOpen, mission?.id]);
+  useEffect(() => { scrollRef.current?.scrollTo({ top: 0 }); }, [activeTab, mission?.id, isOpen]);
   const salesScopedInvoices = salesOwnDocumentsOnly(authUser);
   const canReadInvoices = !!authUser?.id && (salesScopedInvoices
     ? hasPermission(authUser, 'admin.crm.send_invoice') || hasPermission(authUser, 'admin.crm.create_invoice')
@@ -277,7 +288,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   }, [mission?.id]);
 
   useEffect(() => {
-    if (!isOpen || !mission || activeTab !== 'Admin Review') return;
+    if (!isOpen || !mission || !adminReview || activeTab !== 'Admin Review') return;
     setLoadingAdmin(true);
     const woId = mission.id;
     // The weekly log holding this job: an array-contains on { workOrderId }
@@ -299,7 +310,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
       });
       setAuditEvents(auditSnap.docs.map(d => d.data()));
     }).catch(console.error).finally(() => setLoadingAdmin(false));
-  }, [activeTab, mission, isOpen]);
+  }, [activeTab, mission, isOpen, adminReview]);
 
   const timeline = useMemo(() => {
     if (!mission) return [];
@@ -517,7 +528,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   // admins mark it confirmed on whichever collection the job lives in — this
   // used to always write to workOrders, so it did nothing for dispatched jobs.
   const handleVerify = async () => {
-    if (!isAdminUser) {
+    if (!adminReview) {
       await runTechAction(mission, 'confirm');
       return;
     }
@@ -543,11 +554,10 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
 
   const actionButtons = [
     { icon: Navigation,  label: 'Directions',        onClick: () => window.open(`https://maps.google.com/?q=${encodeURIComponent(mission.location || '')}`, '_blank') },
-    { icon: Phone,       label: 'Call client',       onClick: () => {} },
-    { icon: MessageSquare, label: 'Message client',  onClick: () => {} },
-    ...(isAdminUser || canConfirm(mission) ? [{ icon: ShieldCheck, label: isAdminUser ? 'Mark confirmed' : 'Confirm', onClick: handleVerify }] : []),
+    ...(mission.siteContactPhone ? [{ icon: Phone, label: 'Call site contact', onClick: () => { window.location.href = 'tel:' + mission.siteContactPhone; } }] : []),
+    ...(adminReview || canConfirm(mission) ? [{ icon: ShieldCheck, label: adminReview ? 'Mark confirmed' : 'Confirm', onClick: handleVerify }] : []),
     // Reassigning is admin-only (the rules reject it for techs).
-    ...(isAdminUser ? [
+    ...(adminReview ? [
       { icon: hasAssignedTech ? RotateCcw : UserPlus, label: hasAssignedTech ? 'Swap tech' : 'Assign tech', onClick: () => { setSwapTechId(''); setSwapOpen(true); } },
       { icon: UserPlus,    label: 'Add helper',        onClick: () => { setHelperTechId(''); setHelperOpen(true); } },
     ] : []),
@@ -556,14 +566,14 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   const footerItems = [
     { label: 'Job status',        value: statusLabel, cls: TONE_TEXT[statusTone('job', mission.status)] },
     { label: 'Trip',       value: tripStatus.label, cls: tripStatus.cls },
-        { label: 'Last updated',      value: lastUpdated || '—', cls: 'text-text-primary' },
+        { label: 'Last updated',      value: lastUpdated ? displayStamp(lastUpdated) : '—', cls: 'text-text-primary' },
   ];
 
   return (
     <Sheet open={isOpen} onOpenChange={setIsOpen}>
       <SheetContent
         side="right"
-        className="sm:max-w-[680px] w-full p-0 gap-0 bg-bg-elevated border-l border-border-main shadow-2xl overflow-hidden flex flex-col [&>button]:top-5 [&>button]:right-5 [&>button]:text-text-muted [&>button]:hover:text-text-primary"
+        className="sm:max-w-[680px] w-full p-0 gap-0 bg-bg-primary border-l border-border-main shadow-2xl overflow-hidden flex flex-col [&>button]:top-5 [&>button]:right-5 [&>button]:text-text-muted [&>button]:hover:text-text-primary"
       >
 
         {/* a11y */}
@@ -571,10 +581,10 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
         <SheetDescription className="sr-only">Job details, timeline and admin review.</SheetDescription>
 
         {/* ── Header ─────────────────────────────────────────────────── */}
-        <div className="shrink-0 px-6 pt-5 pb-0">
+        <div className="shrink-0 px-4 pt-4 pb-0 sm:px-6 sm:pt-5">
 
           {/* WO ID + badges */}
-          <div className="flex items-center gap-2.5 flex-wrap pr-8">
+          <div className="flex items-center gap-1.5 flex-wrap pr-8">
             <span className="font-mono text-[12px] font-semibold text-brand-red">
               WO {displayWorkOrderNumber(mission)}
             </span>
@@ -590,7 +600,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
           </div>
 
           {/* Title */}
-          <h2 className="text-lg font-semibold text-text-primary leading-snug mt-3 mb-3 pr-8">
+          <h2 className="text-base sm:text-lg font-semibold text-text-primary leading-snug mt-2 mb-2 pr-6 break-words">
             {mission.title || mission.description}
           </h2>
 
@@ -618,17 +628,18 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
 
           {/* Pay history is admin-only, so the tab list is filtered before
               it reaches the shared bar. */}
-          <DetailTabBar<Tab> className="mt-4" value={activeTab} onChange={setActiveTab}
-            tabs={TABS.filter(tab => tab !== 'Pay history' || (isAdminUser && !hidePay))
+          <DetailTabBar<Tab> compact className="mt-2" value={activeTab} onChange={setActiveTab}
+            tabs={TABS.filter(tab => tab === 'Photos' ? techPhotos : tab === 'Admin Review' ? adminReview
+              : tab === 'Pay history' ? adminReview && !hidePay : true)
               .map(t => [t, TAB_LABELS[t]] as const)} />
         </div>
 
         {/* ── Content ────────────────────────────────────────────────── */}
-        <div className="flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto">
           <Tabs value={activeTab} className="h-full">
 
             {/* OVERVIEW */}
-            <TabsContent value="Overview" className="m-0 p-6 space-y-4 animate-in fade-in duration-200">
+            <TabsContent value="Overview" className="m-0 p-4 sm:p-6 space-y-4 animate-in fade-in duration-200">
               {isOpen && activeTab === 'Overview' && canReadInvoices && (
                 <AssignmentInvoices
                   key={JSON.stringify([authUser?.id, salesScopedInvoices, mission.id, mission.workOrderId])}
@@ -642,16 +653,16 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
 
                 {/* Assignment Logic */}
                 <DetailCard icon={Wrench} title="Job details">
-                  <DetailFields fields={logicGrid} />
+                  <DetailFields fields={logicGrid} className="grid-cols-2" />
                 </DetailCard>
 
                 {/* Lead Allocation */}
                 <DetailCard icon={UserPlus} title="Lead tech">
                   {leadTech ? (
                     <>
-                      <div className="flex items-center gap-3 p-4">
+                      <div className="flex items-center gap-2 p-3">
                         <div
-                          className="w-11 h-11 rounded-full flex items-center justify-center text-base font-bold text-white shrink-0"
+                          className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
                           style={{ background: getAvatarColor(leadTech.name) }}
                         >
                           {leadTech.name.charAt(0)}
@@ -661,27 +672,17 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                           <p className="text-[12px] text-text-muted mt-0.5">{leadTech.role ? statusLabelText(leadTech.role) : 'Field technician'}</p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <a href={`tel:${leadTech.phone}`} className="w-8 h-8 rounded-lg border border-border-sub bg-bg-primary flex items-center justify-center hover:border-border-main transition-colors">
+                          <a href={`tel:${leadTech.phone}`} aria-label="Call lead technician" className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg border border-border-sub bg-bg-primary flex items-center justify-center hover:border-border-main transition-colors">
                             <Phone size={13} className="text-text-muted" />
                           </a>
-                          <a href={`mailto:${leadTech.email}`} className="w-8 h-8 rounded-lg border border-border-sub bg-bg-primary flex items-center justify-center hover:border-border-main transition-colors">
+                          <a href={`mailto:${leadTech.email}`} aria-label="Email lead technician" className="w-10 h-10 sm:w-8 sm:h-8 rounded-lg border border-border-sub bg-bg-primary flex items-center justify-center hover:border-border-main transition-colors">
                             <Mail size={13} className="text-text-muted" />
                           </a>
                         </div>
                       </div>
-                      <div className="h-px bg-border-sub mx-4" />
-                      <div className="flex items-stretch divide-x divide-border-sub">
-                        {[
-                          { icon: ClipboardList, stat: leadTech.currentWorkload ?? '—', sub: 'Jobs completed' },
-                          { icon: Clock, stat: '—', sub: 'On time' },
-                        ].map(({ icon: Icon, stat, sub }) => (
-                          <div key={sub} className="flex-1 flex flex-col items-center gap-1 py-3 px-2">
-                            <Icon size={14} className="text-text-muted" />
-                            <p className="text-sm font-semibold text-text-primary" style={{ fontVariantNumeric: 'tabular-nums' }}>{String(stat)}</p>
-                            <p className="text-[11px] text-text-muted text-center leading-tight">{sub}</p>
-                          </div>
-                        ))}
-                      </div>
+                      {leadTech.currentWorkload != null && (
+                        <p className="border-t border-border-sub px-3 py-2 text-xs text-text-muted">{leadTech.currentWorkload} active jobs</p>
+                      )}
                     </>
                   ) : (
                     <div className="p-10 flex flex-col items-center justify-center">
@@ -707,14 +708,14 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                                 <p className="text-[13px] font-medium text-text-primary truncate">{name}</p>
                                 <p className="text-[11px] text-text-muted">Helper</p>
                               </div>
-                              <button
+                              {adminReview && <button
                                 type="button"
                                 title="Remove helper"
                                 onClick={() => handleRemoveHelper(id)}
                                 className="shrink-0 text-[12px] font-medium text-text-muted hover:text-text-red px-1.5"
                               >
                                 Remove
-                              </button>
+                              </button>}
                             </div>
                           );
                         })}
@@ -725,23 +726,23 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
               </div>
 
               {/* Action buttons */}
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {actionButtons.map(({ icon: Icon, label, onClick }) => (
                   <button
                     key={label}
                     type="button"
                     onClick={onClick}
-                    className="flex flex-col items-center gap-1.5 py-3 px-1 rounded-md border border-border-main bg-bg-secondary hover:bg-bg-tertiary hover:border-border-main transition-colors"
+                    className="flex min-h-[44px] items-center justify-start gap-2 px-3 py-2 rounded-md border border-border-main bg-bg-secondary hover:bg-bg-tertiary transition-colors"
                   >
-                    <Icon size={15} className="text-text-muted" />
-                    <span className="text-[11px] font-medium text-text-secondary leading-tight text-center">{label}</span>
+                    <Icon size={14} className="shrink-0 text-text-muted" />
+                    <span className="text-xs font-medium text-text-secondary leading-tight text-left">{label}</span>
                   </button>
                 ))}
               </div>
             </TabsContent>
 
             {/* SCOPE */}
-            <TabsContent value="Scope" className="m-0 p-6 space-y-6 animate-in fade-in duration-200">
+            <TabsContent value="Scope" className="m-0 p-4 sm:p-6 space-y-6 animate-in fade-in duration-200">
               <div>
                 <div className="flex justify-between items-start">
                   <div className="flex-1 min-w-0"><SectionLabel>Description</SectionLabel></div>
@@ -768,7 +769,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
             </TabsContent>
 
             {/* ACTIVITY LEDGER */}
-            <TabsContent value="Activity Ledger" className="m-0 p-6 space-y-4 animate-in fade-in duration-200">
+            <TabsContent value="Activity Ledger" className="m-0 p-4 sm:p-6 space-y-4 animate-in fade-in duration-200">
               <SectionLabel>Timeline</SectionLabel>
               <div className="space-y-0">
                 {timeline.length > 0 ? timeline.map((entry, idx) => {
@@ -790,14 +791,23 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
               </div>
             </TabsContent>
 
-            {isOpen && activeTab === 'Pay history' && isAdminUser && !hidePay && (
-              <TabsContent value="Pay history" className="m-0 p-6">
+            {isOpen && activeTab === 'Pay history' && adminReview && !hidePay && (
+              <TabsContent value="Pay history" className="m-0 p-4 sm:p-6">
                 <AssignmentPayHistoryPanel key={mission.id} job={mission} technicians={technicians} />
               </TabsContent>
             )}
 
+            {isOpen && techPhotos && (
+              <TabsContent value="Photos" forceMount className="m-0 p-4 sm:p-6 data-[state=inactive]:hidden">
+                <AssignmentPhotos assignmentId={mission.id} key={mission.id + ':' + authUser?.id} active={activeTab === 'Photos'} canUpload />
+              </TabsContent>
+            )}
+
             {/* ADMIN REVIEW */}
-            <TabsContent value="Admin Review" className="m-0 p-6 space-y-6 animate-in fade-in duration-200">
+            {adminReview && <TabsContent value="Admin Review" className="m-0 p-4 sm:p-6 space-y-6 animate-in fade-in duration-200">
+              {isOpen && activeTab === 'Admin Review' && photoAccess.read && (
+                <AssignmentPhotos assignmentId={mission.id} key={mission.id + ':' + authUser?.id} active canUpload={false} />
+              )}
               {loadingAdmin ? (
                 <LoadingState label="Loading payroll and on-site records…" rows={3} />
               ) : (
@@ -929,7 +939,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                   )}
                 </>
               )}
-            </TabsContent>
+            </TabsContent>}
 
           </Tabs>
         </div>
@@ -938,9 +948,9 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
         <div className="shrink-0 border-t border-border-sub bg-bg-primary">
           <div className="flex items-stretch divide-x divide-border-sub">
             {footerItems.map(({ label, value, cls }) => (
-              <div key={label} className="flex-1 flex flex-col gap-0.5 px-4 py-3 min-w-0">
+              <div key={label} className="flex-1 flex flex-col gap-0.5 px-2.5 py-2 sm:px-4 sm:py-3 min-w-0">
                 <p className="text-[11px] text-text-muted truncate">{label}</p>
-                <p className={cn('text-[13px] font-semibold truncate', cls)}>{value}</p>
+                <p className={cn('text-[11px] sm:text-[13px] font-semibold break-words', cls)}>{value}</p>
               </div>
             ))}
           </div>

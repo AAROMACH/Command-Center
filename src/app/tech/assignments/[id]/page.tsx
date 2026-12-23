@@ -40,6 +40,8 @@ import { techDisplayName } from '@/lib/utils';
 import { PageHeader } from '@/components/page-header';
 import { statusLabel } from '@/lib/status-styles';
 import { EmptyState, PageLoading } from '@/components/empty-state';
+import { AssignmentPhotos } from '@/components/assignment-photos';
+import { assignmentPhotoAccess } from '@/lib/assignment-photos';
 import { StatusBadge } from '@/components/status-badge';
 
 const AssignmentMap = dynamic(
@@ -224,13 +226,15 @@ export default function TechAssignmentDetailPage() {
   const relatedLogs = logResult?.assignmentId === assignmentId && logResult.techId === currentTechId ? logResult.logs : null;
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [detailView, setDetailView] = useState<'overview' | 'pay' | 'history'>('overview');
+  const [detailView, setDetailView] = useState<'overview' | 'pay' | 'history' | 'photos'>('overview');
   const [historyTypeFilter, setHistoryTypeFilter] = useState('all');
 
   useEffect(() => {
     const uid = sessionStorage.getItem('currentUserId');
     setCurrentTechId(uid);
   }, []);
+
+  useEffect(() => { setDetailView('overview'); }, [assignmentId]);
 
   // Load assignment (assignments collection first, fallback workOrders)
   useEffect(() => {
@@ -350,6 +354,7 @@ export default function TechAssignmentDetailPage() {
 
   // ── Derived values ────────────────────────────────────────────────────────
   const status = assignment.status;
+  const photoAccess = assignment.id === assignmentId ? assignmentPhotoAccess(me, me?.id || '', assignment) : { read: false, upload: false };
   const fieldNationHref = assignment.id === assignmentId ? techFieldNationHref(assignment, me?.id) : '';
   const payLabel = assignment.payType === 'hourly'
     ? `$${assignment.pay}/hr`
@@ -521,9 +526,28 @@ export default function TechAssignmentDetailPage() {
         )}
       </div>
 
+      {/* Page view tabs */}
+      <div className="grid grid-flow-col auto-cols-fr gap-x-1 border-b border-border-sub" role="tablist">
+        {([['overview', 'Overview'], ['pay', 'Pay history'], ['history', 'Timeline'], ...(photoAccess.read ? [['photos', 'Photos']] as const : [])] as const).map(([v, text]) => (
+          <button
+            key={v}
+            role="tab"
+            aria-selected={detailView === v}
+            data-state={detailView === v ? 'active' : 'inactive'}
+            onClick={() => setDetailView(v)}
+            className="tab-underline -mb-px min-h-[44px] min-w-0 !text-[11px] sm:!text-[13px]"
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+
+      {detailView === 'overview' && (
+      <>
+
       {/* Team (read-only for techs) ──────────────────────────────────────── */}
-      <div className="bg-bg-secondary rounded-xl border border-border-main shadow-sm p-4">
-        <p className="section-label flex items-center gap-2 mb-4">
+      <div className="bg-bg-secondary rounded-xl border border-border-main shadow-sm p-3">
+        <p className="section-label flex items-center gap-2 mb-2">
           <Users size={12} className="text-brand-red" /> Team
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -538,25 +562,6 @@ export default function TechAssignmentDetailPage() {
           )}
         </div>
       </div>
-
-      {/* Page view tabs */}
-      <div className="flex gap-5 border-b border-border-sub" role="tablist">
-        {([['overview', 'Overview'], ['pay', 'Pay history'], ['history', 'Timeline']] as const).map(([v, text]) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={detailView === v}
-            data-state={detailView === v ? 'active' : 'inactive'}
-            onClick={() => setDetailView(v)}
-            className="tab-underline -mb-px min-h-[40px]"
-          >
-            {text}
-          </button>
-        ))}
-      </div>
-
-      {detailView === 'overview' && (
-      <>
 
       {/* 3-column: Job Details | Schedule | Map ────────────────────────── */}
       <div className="grid grid-cols-1 md:grid-cols-6 gap-5">
@@ -744,6 +749,10 @@ export default function TechAssignmentDetailPage() {
           {currentTechId && <AssignmentAdjustments key={JSON.stringify([assignmentId, currentTechId])} assignmentId={assignmentId} techId={currentTechId} />}
         </div>
       )}
+
+      {photoAccess.read && <div hidden={detailView !== 'photos'} role="tabpanel">
+        <AssignmentPhotos key={assignmentId + ':' + me?.id} assignmentId={assignmentId} canUpload={photoAccess.upload} active={detailView === 'photos'} />
+      </div>}
 
       {detailView === 'history' && (
         <div className="bg-bg-secondary rounded-xl border border-border-main shadow-sm p-4 flex flex-col">

@@ -159,18 +159,19 @@ export default function TechDashboardPage() {
         // last job card's Check in.
         <div className="space-y-5 pb-24">
             <PageHeader
+                className="!flex-row !items-start !justify-between [&>.page-header-right]:shrink-0"
                 eyebrow="Tech portal"
                 icon={Activity}
                 title={`Hi, ${tech.name?.split(' ')[0] || 'there'}`}
                 subtitle="Your jobs, schedule and logs for today."
-                actions={<>
+                actions={<div className="flex shrink-0 items-center gap-2">
                     {hasSiteWalks && (
-                        <Button asChild variant="outline" className="h-11">
-                            <Link href="/tech/site-walks/new"><ClipboardCheck size={16} className="mr-1.5" /> Start a site walk</Link>
+                        <Button asChild variant="outline" size="icon" className="shrink-0 sm:w-auto sm:px-3">
+                            <Link href="/tech/site-walks/new" aria-label="Start a site walk" title="Start a site walk"><ClipboardCheck size={16} aria-hidden /><span className="hidden sm:inline">Site walk</span></Link>
                         </Button>
                     )}
                     <PortalSwitchButton />
-                </>}
+                </div>}
             />
 
             {/* Two-column layout */}

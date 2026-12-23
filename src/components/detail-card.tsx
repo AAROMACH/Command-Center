@@ -113,21 +113,22 @@ export function DetailMetaRow({ items, className }: {
 }
 
 /** The underline tab bar the detail pop-up uses. */
-export function DetailTabBar<T extends string>({ tabs, value, onChange, className }: {
+export function DetailTabBar<T extends string>({ tabs, value, onChange, className, compact = false }: {
   tabs: readonly (readonly [T, string])[];
   value: T;
   onChange: (v: T) => void;
   className?: string;
+  compact?: boolean;
 }) {
   return (
     // Wraps rather than scrolls: five tabs don't fit a phone on one line, and
     // a tab you have to scroll to find is a tab you don't know is there.
-    <div className={cn('flex flex-wrap gap-x-5 border-b border-border-main', className)}>
+    <div role="group" aria-label="Assignment sections" className={cn(compact ? 'grid grid-flow-col auto-cols-fr gap-x-1 border-b border-border-main' : 'flex flex-wrap gap-x-5 border-b border-border-main', className)}>
       {tabs.map(([v, label]) => (
         <button key={v} type="button" onClick={() => onChange(v)}
-          data-state={value === v ? 'active' : 'inactive'}
-          className="tab-underline -mb-px whitespace-nowrap">
-          {label}
+          data-state={value === v ? 'active' : 'inactive'} aria-pressed={value === v}
+          aria-label={label} className={cn('tab-underline -mb-px', compact ? 'min-h-[44px] min-w-0 !px-0.5 !pb-1.5 !pt-1.5 text-center !text-[11px] sm:!text-[13px]' : 'whitespace-nowrap')}>
+          {compact && (label === 'Pay history' || label === 'Admin review') ? <><span className="sm:hidden">{label === 'Pay history' ? 'Pay' : 'Review'}</span><span className="hidden sm:inline">{label}</span></> : label}
         </button>
       ))}
     </div>

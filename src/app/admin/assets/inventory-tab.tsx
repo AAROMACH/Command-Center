@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { collection, doc, increment, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { pullInvoiceStock, receiveStock, STOCK_TRACKING_FROM, OUT_STATUSES, isMaterialLine } from '@/lib/inventory-actions';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 import type { InventoryItem, InventoryMovement, Invoice, InvoiceLineItem } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -198,9 +199,6 @@ const REASON_LABEL: Record<InventoryMovement['reason'], string> = {
 // ─── Sent invoices → pull materials from stock ──────────────────────────────
 
 /** Invoices sent before stock tracking began are left out of the list. */
-const STOCK_TRACKING_FROM = '2026-11-13';
-const isMaterialLine = (l: InvoiceLineItem) => l.category !== 'labor';
-const OUT_STATUSES: Invoice['status'][] = ['sent', 'partial', 'overdue', 'paid'];
 
 function InvoicesToPull({ items, actorName }: { items: InventoryItem[]; actorName: string }) {
     const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -249,28 +247,7 @@ function PullStockDialog({ invoice, items, actorName, onClose }: { invoice: Invo
     const save = async () => {
         setSaving(true);
         try {
-            const now = new Date().toISOString();
-            const batch = writeBatch(db);
-            const pulled: { itemId: string; itemName: string; qty: number }[] = [];
-            const totals = new Map<string, number>();
-            lines.forEach((l, idx) => {
-                const p = picks[idx];
-                const item = active.find(i => i.id === p.itemId);
-                const n = Number(p.qty);
-                if (!item || !(n > 0)) return;
-                totals.set(item.id, (totals.get(item.id) || 0) + n);
-                pulled.push({ itemId: item.id, itemName: item.name, qty: n });
-                batch.set(doc(collection(db, 'inventoryMovements')), {
-                    itemId: item.id, itemName: item.name, change: -n, reason: 'used',
-                    note: `Invoice ${invoice.invoiceNumber}${invoice.clientName ? ` · ${invoice.clientName}` : ''} · ${l.description}`,
-                    byName: actorName, createdAt: now,
-                });
-                const pb = l.itemRef?.startsWith('mat:') ? l.itemRef.slice(4) : '';
-                if (pb) batch.update(doc(db, 'inventory', item.id), { priceBookId: pb });
-            });
-            totals.forEach((n, id) => batch.update(doc(db, 'inventory', id), { quantityOnHand: increment(-n), updatedAt: now }));
-            batch.update(doc(db, 'invoices', invoice.id), { stockPull: { at: now, by: actorName, lines: pulled } });
-            await batch.commit();
+            const pulled = await pullInvoiceStock(invoice, picks, actorName);
             toast({ title: pulled.length ? 'Pulled from stock' : 'Marked: nothing from stock', description: `Invoice ${invoice.invoiceNumber}` });
             onClose();
         } catch (e: any) {
@@ -506,31 +483,11 @@ export function ReceiptToStockDialog({ draft, items, categories, actorName, onCl
         if (!existing && !name.trim()) { toast({ variant: 'destructive', title: 'Name the item' }); return; }
         setSaving(true);
         try {
-            const now = new Date().toISOString();
-            const unitCost = draft.amount ? Math.round((draft.amount / n) * 100) / 100 : undefined;
-            const batch = writeBatch(db);
-            const ref = existing ? doc(db, 'inventory', existing.id) : doc(collection(db, 'inventory'));
-            const itemName = existing ? existing.name : name.trim();
-            if (existing) {
-                batch.update(ref, clean({ quantityOnHand: increment(n), unitCost, vendor: existing.vendor || draft.vendor || undefined, updatedAt: now }));
-            } else {
-                batch.set(ref, clean({
-                    name: itemName, category: category || undefined, unitType, quantityOnHand: n, unitCost,
-                    vendor: draft.vendor || undefined, location: location.trim() || undefined, status: 'active', createdAt: now, updatedAt: now,
-                }));
-            }
-            batch.set(doc(collection(db, 'inventoryMovements')), clean({
-                itemId: ref.id, itemName, change: n, reason: 'receipt', cost: draft.amount || undefined,
-                note: draft.label, receipt: { collection: draft.collection, id: draft.id }, byName: actorName, createdAt: now,
-            }));
-            await batch.commit();
-            toast({ title: 'Added to inventory', description: `${itemName}: +${qty(n)} ${existing?.unitType || unitType}` });
-            // Mark the receipt so Financials shows where it went. Receipts are payroll-admin only.
-            await updateDoc(doc(db, draft.collection, draft.id), { inventoryItemId: ref.id, inventoryItemName: itemName })
-                .catch(() => toast({ variant: 'destructive', title: 'Stock saved, receipt not linked', description: 'Only payroll admins can update receipts.' }));
+            const result = await receiveStock(draft, { targetId: existing?.id, name, category, unitType, count: n, location }, actorName);
+            toast({ title: result.alreadyReceived ? 'Receipt already received — no stock added again' : 'Added to inventory', description: result.itemName });
             onClose();
         } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Could not save', description: e.message });
+            toast({ variant: 'destructive', title: 'Could not save', description: e.code === 'permission-denied' ? 'No stock was added. A payroll admin must link and receive this receipt.' : e.message });
         } finally { setSaving(false); }
     };
 

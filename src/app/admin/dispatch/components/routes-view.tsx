@@ -43,7 +43,7 @@ type RoutesViewProps = {
   allJobPool: WorkOrder[];
   assignments?: WorkOrder[];
   technicians: Technician[];
-  onWorkOrdersChange: (orders: WorkOrder[]) => void;
+  onWorkOrdersChange: (orders: WorkOrder[]) => void | Promise<void>;
   onRoutesChange: (routes: Route[]) => void;
 };
 
@@ -187,7 +187,7 @@ export function RoutesView({ routes, allJobPool, assignments, technicians, onWor
 
   const readyRoutes = safeRoutes.filter(r => r.technicianId && jobIdsOf(r).length > 0);
 
-  const handleSendToAssigned = () => {
+  const handleSendToAssigned = async () => {
     if (readyRoutes.length === 0) {
       toast({ variant: 'destructive', title: 'Nothing to dispatch', description: 'Assign a technician and at least one job to a route first.' });
       return;
@@ -198,13 +198,19 @@ export function RoutesView({ routes, allJobPool, assignments, technicians, onWor
       readyRoutes.forEach(route => {
         jobIdsOf(route).forEach(jobId => {
           const job = jobsById[jobId];
-          if (!job) return;
+          if (!job) {
+            const assigned = assignments?.find(a => a.workOrderId === jobId);
+            if (assigned && (assigned.techId || assigned.assignedTechnicianId) === route.technicianId) return;
+            throw new Error(`Job ${jobId} is no longer available for this route. Review it before dispatching.`);
+          }
           jobsToPromote.push({ ...job, status: 'assigned', assignedTechnicianId: route.technicianId });
         });
       });
-      onWorkOrdersChange(jobsToPromote);
-      onRoutesChange([]);
+      await onWorkOrdersChange(jobsToPromote);
+      onRoutesChange(safeRoutes.filter(route => !readyRoutes.some(ready => ready.id === route.id)));
       toast({ title: 'Routes assigned', description: `${jobsToPromote.length} job(s) sent to assigned technicians.` });
+    } catch (e: any) {
+      toast({ variant: "destructive", title: "Some jobs could not be assigned", description: e.message });
     } finally {
       setSending(false);
     }

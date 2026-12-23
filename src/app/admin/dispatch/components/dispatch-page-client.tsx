@@ -1,5 +1,7 @@
 
 'use client';
+
+import { movePoolJob, returnJobToPool } from '@/lib/job-moves';
 import { loadFnFeeConfig, feeRateForBuyer } from '@/lib/fn-fees';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
@@ -24,11 +26,10 @@ import {
 import { NewAssignmentDialog } from "./new-assignment-dialog";
 import { ImportJobsDialog, type ExistingRef as ImportExistingRef } from "./import-jobs-dialog";
 import { normalizeExternalId, isImported } from "@/lib/work-order-identity";
-import { jobTechId, isArchivedJob, jobDateTimeValue, toUnassignedWorkOrder, archiveJobRecord, JOB_STATUS_OPTIONS, compareJobStatus } from "@/lib/jobs";
+import { jobTechId, isArchivedJob, jobDateTimeValue, archiveJobRecord, JOB_STATUS_OPTIONS, compareJobStatus } from "@/lib/jobs";
 import { NewRequestDialog } from "../../requests/components/new-request-dialog";
 import type { WorkOrder, ServiceRequest, Technician, Route } from "@/lib/types";
 import { isServiceTicketDoc, toDateSafe } from '@/lib/request-intake';
-import { makeAssignmentId } from '@/lib/doc-ids';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useToast } from '@/hooks/use-toast';
 import { DateRange } from "react-day-picker";
@@ -533,14 +534,12 @@ export function DispatchPageClient() {
     // mirroring the reverse of the assign transition, or it silently
     // disappears from the Dispatch Hub's Unassigned tab.
     try {
-      const target = toUnassignedWorkOrder(wo, [{
+      await returnJobToPool(wo, {}, [{
         type: 'status_change',
         date: new Date().toISOString(),
         details: `Sent back to Dispatch Hub by ${adminName} from the review queue.`,
         user: adminName,
       }]);
-      await setDoc(doc(db, 'workOrders', target.id), sanitize(target));
-      await deleteDoc(doc(db, 'assignments', wo.id));
       toast({ title: "Moved to Unassigned", description: "The job is back in the unassigned pool." });
     } catch (e: any) {
       toast({ variant: "destructive", title: "Save failed", description: e.message });
@@ -644,46 +643,26 @@ export function DispatchPageClient() {
               technicians={technicians}
               onWorkOrdersChange={async (updated) => {
                 // Find and process assignments
-                const newlyAssigned = updated.filter(u => u.status === 'assigned' && u.assignedTechnicianId && !allAssignments.some(a => a.workOrderId === u.id));
+                const newlyAssigned = updated.filter(u => u.status === 'assigned' && u.assignedTechnicianId);
                 
-                // Each newly assigned job moves from workOrders to assignments.
-                // Both writes go in one batch so a job is never in both or neither.
-                const moves: { wo: WorkOrder; asmtId: string }[] = [];
-                for (const wo of newlyAssigned) moves.push({ wo, asmtId: await makeAssignmentId() });
-                if (moves.length) {
-                    const now = new Date().toISOString();
-                    for (let i = 0; i < moves.length; i += 250) {
-                        const batch = writeBatch(db);
-                        moves.slice(i, i + 250).forEach(({ wo, asmtId }) => {
-                            batch.set(doc(db, 'assignments', asmtId), sanitize({
-                                ...wo,
-                                id: asmtId,
-                                workOrderId: wo.id,
-                                techId: wo.assignedTechnicianId,
-                                assignedAt: now,
-                                updatedAt: now,
-                            }));
-                            batch.delete(doc(db, 'workOrders', wo.id));
-                        });
-                        try {
-                            await batch.commit();
-                        } catch (e: any) {
-                            toast({ variant: 'destructive', title: 'Assignment failed', description: e.message });
-                            return;
-                        }
-                    }
-                    await Promise.all(moves.flatMap(({ wo, asmtId }) => [
-                        NotificationService.notify(
-                            wo.assignedTechnicianId!,
-                            "New job assigned",
-                            `Job ${wo.id.toUpperCase()} was assigned to you. Confirm the schedule in the Tech Portal.`,
-                            { id: asmtId, type: 'assignment' },
-                            { portal: 'tech' }
-                        ),
-                        NotificationService.dispatchActivity('assigned', wo, wo.assignedTechnicianId!, { id: asmtId, type: 'assignment' }),
-                    ]));
+                // Each pool claim is transactional. Keep successful claims and report
+                // any conflicts explicitly instead of clearing routes on a failed batch.
+                const failures: string[] = [];
+                for (const wo of newlyAssigned) {
+                  try {
+                    const previous = allWorkOrders.find(j => j.id === wo.id);
+                    if (!previous) throw new Error('Job is no longer in the pool.');
+                    if (previous.updatedAt !== wo.updatedAt) throw new Error('Job changed since routing. Refresh and review.');
+                    const asmtId = await movePoolJob(previous, { assignedTechnicianId: wo.assignedTechnicianId, status: 'assigned' });
+                    await Promise.allSettled([
+                      NotificationService.notify(wo.assignedTechnicianId!, "New job assigned",
+                        `Job ${wo.id.toUpperCase()} was assigned to you. Confirm the schedule in the Tech Portal.`,
+                        { id: asmtId, type: 'assignment' }, { portal: 'tech' }),
+                      NotificationService.dispatchActivity('assigned', wo, wo.assignedTechnicianId!, { id: asmtId, type: 'assignment' }),
+                    ]);
+                  } catch (e: any) { failures.push(`${wo.id}: ${e.message}`); }
                 }
-
+                if (failures.length) throw new Error(failures.join('; '));
                 // Unassigned jobs that were edited: changed fields only, batched.
                 const unassigned = updated.filter(u => u.status === 'unassigned' && allWorkOrders.some(wo => wo.id === u.id));
                 await saveChangedJobs('workOrders', unassigned, allWorkOrders)

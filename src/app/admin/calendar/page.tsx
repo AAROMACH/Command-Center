@@ -331,8 +331,8 @@ export default function AdminCalendarPage() {
       setEditForm(f => ({ ...f, assignedTechnicianId: techId }));
       if (moved) setDrawerJob(null);
       toast({ title: `Assigned to ${tech?.name || techId}` });
-    } catch {
-      toast({ title: 'Assignment failed', variant: 'destructive' });
+    } catch (e: any) {
+      toast({ title: 'Assignment failed', description: e.message, variant: 'destructive' });
     }
   };
 

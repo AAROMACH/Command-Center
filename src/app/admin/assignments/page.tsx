@@ -1,5 +1,7 @@
 
 'use client';
+
+import { returnJobToPool } from '@/lib/job-moves';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
@@ -100,7 +102,7 @@ import { exportAssignmentsCsv } from '@/app/admin/reports/components/history-tab
 import { isAdmin, isPayAdmin, isSuperAdmin } from "@/lib/permissions";
 import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { JobNumbers } from '@/components/work-order-id';
-import { jobTechId, isArchivedJob, isCompletedJob, jobDateTimeValue, archiveJobRecord, toUnassignedWorkOrder, JOB_STATUS_OPTIONS, compareJobStatus, jobMatchesSearch } from '@/lib/jobs';
+import { jobTechId, isArchivedJob, isCompletedJob, jobDateTimeValue, archiveJobRecord, JOB_STATUS_OPTIONS, compareJobStatus, jobMatchesSearch } from '@/lib/jobs';
 import { syncWeeklyLogForAdminStatusEdit, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
 
 const ADMIN_SORT_OPTIONS: SortOptionDef[] = [
@@ -400,7 +402,7 @@ export default function AssignmentsHubPage() {
     setIsEditDialogOpen(true);
   };
 
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!editedOrder || !selectedJob) return;
     
     let finalUpdate = { ...editedOrder };
@@ -454,21 +456,21 @@ export default function AssignmentsHubPage() {
     // stays stuck in `assignments` with no tech (invisible to the
     // Unassigned tab, which only ever reads workOrders).
     if (!finalUpdate.assignedTechnicianId) {
-      const targetWo = toUnassignedWorkOrder(finalUpdate as WorkOrder, [{
+      try {
+        await returnJobToPool(selectedJob, finalUpdate as WorkOrder, [{
         type: 'status_change', date: today,
         details: `Unassigned by ${currentUser?.name || 'Admin'} and returned to the Unassigned pool.`,
         user: currentUser?.name || 'Admin',
       }]);
-      setDoc(doc(db, 'workOrders', targetWo.id), sanitize(targetWo))
-        .then(() => deleteDoc(doc(db, 'assignments', editedOrder.id)))
-        .catch((error: any) => {
+      } catch (error: any) {
           console.error("Unassign Error:", error);
           toast({ variant: "destructive", title: "Save failed", description: error.message });
-        });
+          return;
+        }
     } else {
       const docRef = doc(db, 'assignments', editedOrder.id);
-      updateDoc(docRef, sanitize(finalUpdate))
-        .then(async () => {
+      try {
+          await updateDoc(docRef, sanitize(finalUpdate));
           if (newTechId !== prevTechId) {
             const moved = await moveJobLogOnSwap({ job: finalUpdate as WorkOrder, fromTechIds: [prevTechId, selectedJob.assignedTechnicianId], toTechId: newTechId });
             const note = describeSwapLogMove(moved, technicians.find(t => t.id === prevTechId)?.name || 'the previous tech', technicians.find(t => t.id === newTechId)?.name || 'the new tech');
@@ -476,11 +478,11 @@ export default function AssignmentsHubPage() {
           } else {
             await syncWeeklyLogForAdminStatusEdit({ prevStatus: selectedJob.status, job: finalUpdate as WorkOrder, techId: newTechId });
           }
-        })
-        .catch((error: any) => {
+        } catch (error: any) {
           console.error("Assignment update error:", error);
           toast({ variant: "destructive", title: "Save failed", description: error.message });
-        });
+          return;
+        }
     }
 
     setIsEditDialogOpen(false);

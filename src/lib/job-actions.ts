@@ -1,6 +1,6 @@
 import { db } from './firebase';
-import { doc, setDoc, updateDoc, deleteDoc, arrayUnion } from 'firebase/firestore';
-import { makeAssignmentId } from './doc-ids';
+import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { movePoolJob } from './job-moves';
 import type { WorkOrder } from './types';
 import { moveJobLogOnSwap, type SwapLogMoveResult } from './weekly-log';
 
@@ -9,16 +9,6 @@ import { moveJobLogOnSwap, type SwapLogMoveResult } from './weekly-log';
 // everywhere. Ownership of an assignment is keyed on `techId` — the tech portal
 // queries `assignments where techId == uid` and Firestore rules enforce it — so
 // every assign/swap writes BOTH `techId` and `assignedTechnicianId`.
-
-const sanitize = (obj: unknown): unknown => {
-  if (obj === null || typeof obj !== 'object') return obj;
-  if (Array.isArray(obj)) return obj.map(sanitize);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
-    if (v !== undefined) out[k] = sanitize(v);
-  }
-  return out;
-};
 
 export type AssignJobOptions = {
   /** The job being assigned (its current record). */
@@ -90,17 +80,9 @@ export async function assignJobToTechnician(opts: AssignJobOptions): Promise<str
   }
 
   // Pool workOrder → move into assignments (create the assignment, delete the WO).
-  const asmtId = await makeAssignmentId();
-  const { _src, ...jobData } = job as WorkOrder & { _src?: string };
-  await setDoc(doc(db, 'assignments', asmtId), sanitize({
-    ...jobData,
+  return movePoolJob(job, {
     ...(extraFields || {}),
-    id: asmtId,
-    workOrderId: job.id,
     ...techFields,
-    assignedAt: now,
-    history: [...((job as WorkOrder).history || []), historyEntry],
-  }) as Record<string, unknown>);
-  await deleteDoc(doc(db, 'workOrders', job.id));
-  return asmtId;
+    history: [...(job.history || []), historyEntry],
+  });
 }

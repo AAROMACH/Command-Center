@@ -77,12 +77,11 @@ import { JobDetailDialog } from "@/components/job-detail-dialog";
 import { StatusBadge } from '@/components/status-badge';
 import { WorkOrderId } from "@/components/work-order-id";
 import { isPayAdmin } from "@/lib/permissions";
-import { archiveJobRecord, toUnassignedWorkOrder } from "@/lib/jobs";
+import { archiveJobRecord } from "@/lib/jobs";
 import { db } from "@/lib/firebase";
 import { NotificationService } from '@/lib/notification-service';
-import { collection, onSnapshot, query, doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
-import { PAY_TYPE_LABELS, ID_PREFIXES } from '@/lib/constants';
-import { createDocId } from '@/lib/generateId';
+import { collection, onSnapshot, query, doc, updateDoc } from 'firebase/firestore';
+import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { computeSla, slaStatusColor, formatSlaCountdown } from '@/lib/sla';
 import { auditFieldChange } from '@/lib/audit';
 import { moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
@@ -226,30 +225,13 @@ export const WorkOrdersTable = React.memo(({
     if (!targetTech || !isAssignableTechnician(targetTech) || isInactiveTechnician(targetTech)) return;
 
     try {
-      const assignmentId = await createDocId(ID_PREFIXES.ASSIGNMENT);
-      const assignmentRef = doc(db, 'assignments', assignmentId);
-      const woRef = doc(db, 'workOrders', selectedOrder.id);
-      // Full instant: a date-only value renders as 12:00 AM and breaks
-      // site-time location matching (lib/assignment-events).
       const today = new Date().toISOString();
-
-      const assignmentData = {
-          ...selectedOrder,
-          id: assignmentId,
-          workOrderId: selectedOrder.id,
-          techId: techId,
-          assignedTechnicianId: techId,
-          status: 'assigned',
-          assignedAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          history: [
-            ...(selectedOrder.history || []),
-            { type: 'status_change', date: today, details: `Job assigned to ${technicians.find(t => t.id === techId)?.name}.`, user: currentUser?.name || 'Admin' }
-          ]
+      const assignmentData: WorkOrder = {
+        ...selectedOrder, techId, assignedTechnicianId: techId, status: 'assigned',
+        history: [...(selectedOrder.history || []),
+          { type: 'status_change', date: today, details: `Job assigned to ${targetTech.name}.`, user: currentUser?.name || 'Admin' }]
       };
-
-      await setDoc(assignmentRef, assignmentData);
-      await deleteDoc(woRef);
+      const assignmentId = await movePoolJob(selectedOrder, assignmentData);
       NotificationService.notifyJobChange(selectedOrder, assignmentData, assignmentId).catch(() => {});
 
       setIsDialogOpen(false);
@@ -261,7 +243,7 @@ export const WorkOrdersTable = React.memo(({
     }
   }, [selectedOrder, technicians, currentUser, toast]);
 
-  const handleSaveChanges = () => {
+  const handleSaveChanges = async () => {
     if (!editedOrder || !selectedOrder) return;
     
     let finalUpdate = { ...editedOrder };
@@ -335,42 +317,32 @@ export const WorkOrdersTable = React.memo(({
     const nowUnassigned = !finalUpdate.assignedTechnicianId;
 
     if (wasInAssignments && nowUnassigned) {
-      const targetWo = toUnassignedWorkOrder(finalUpdate as WorkOrder, [{
-        type: 'status_change', date: today,
-        details: `Unassigned by ${currentUser?.name || 'Admin'} and returned to the Unassigned pool.`,
-        user: currentUser?.name || 'Admin',
-      }]);
-      setDoc(doc(db, 'workOrders', targetWo.id), sanitize(targetWo))
-        .then(() => deleteDoc(doc(db, 'assignments', editedOrder.id)))
-        .then(() => runAudit('assignments'))
-        .then(() => NotificationService.notifyJobChange(selectedOrder, finalUpdate))
-        .catch((e: any) => {
-          console.error("Unassign Error:", e);
-          toast({ variant: "destructive", title: "Save failed", description: e.message });
-        });
+      try {
+        await returnJobToPool(selectedOrder, finalUpdate as WorkOrder, [{
+          type: 'status_change', date: today,
+          details: `Unassigned by ${currentUser?.name || 'Admin'} and returned to the Unassigned pool.`,
+          user: currentUser?.name || 'Admin',
+        }]);
+        runAudit('assignments');
+        NotificationService.notifyJobChange(selectedOrder, finalUpdate).catch(() => {});
+      } catch (e: any) {
+        toast({ variant: "destructive", title: "Save failed", description: e.message });
+        return;
+      }
     } else if (!wasInAssignments && !nowUnassigned) {
-      (async () => {
-        try {
-          const assignmentId = await createDocId(ID_PREFIXES.ASSIGNMENT);
-          const assignmentData = sanitize({
-            ...finalUpdate,
-            id: assignmentId,
-            workOrderId: editedOrder.id,
-            updatedAt: new Date().toISOString(),
-          });
-          await setDoc(doc(db, 'assignments', assignmentId), assignmentData);
-          await deleteDoc(doc(db, 'workOrders', editedOrder.id));
-          runAudit('workOrders');
-          NotificationService.notifyJobChange(selectedOrder, finalUpdate, assignmentId).catch(() => {});
-        } catch (e: any) {
-          console.error("Assign Error:", e);
-          toast({ variant: "destructive", title: "Save failed", description: e.message });
-        }
-      })();
+      try {
+        const assignmentId = await movePoolJob(selectedOrder, finalUpdate as WorkOrder);
+        runAudit('workOrders');
+        NotificationService.notifyJobChange(selectedOrder, finalUpdate, assignmentId).catch(() => {});
+      } catch (e: any) {
+        toast({ variant: "destructive", title: "Save failed", description: e.message });
+        return;
+      }
     } else {
       const collectionName = mode === 'unassigned' ? 'workOrders' : 'assignments';
       const docRef = doc(db, collectionName, editedOrder.id);
-      updateDoc(docRef, sanitize({ ...finalUpdate })).then(async () => {
+      try {
+        await updateDoc(docRef, sanitize({ ...finalUpdate }));
         runAudit(collectionName);
         if (collectionName === 'assignments') NotificationService.notifyJobChange(selectedOrder, finalUpdate).catch(() => {});
         if (collectionName === 'assignments' && newTechId !== prevTechId) {
@@ -378,10 +350,11 @@ export const WorkOrdersTable = React.memo(({
           const note = describeSwapLogMove(moved, technicians.find(t => t.id === prevTechId)?.name || 'the previous tech', technicians.find(t => t.id === newTechId)?.name || 'the new tech');
           if (note) toast({ variant: note.warn ? 'destructive' : undefined, title: 'Weekly log', description: note.text });
         }
-      }).catch((e: any) => {
+      } catch (e: any) {
           console.error("Save Changes Error:", e);
           toast({ variant: "destructive", title: "Save failed", description: e.message });
-      });
+          return;
+      }
     }
 
     setIsEditDialogOpen(false);

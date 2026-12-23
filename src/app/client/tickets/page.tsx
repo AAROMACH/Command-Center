@@ -1,4 +1,7 @@
 'use client';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { clearRecordLink } from '@/hooks/use-record-link';
 import { useSessionState } from '@/hooks/use-session-state';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -76,9 +79,15 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type SortOption = 'newest' | 'oldest' | 'priority' | 'type';
 
 export default function ClientTicketsPage() {
+    return <Suspense fallback={null}><ClientTicketsContent /></Suspense>;
+}
+
+function ClientTicketsContent() {
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
     const [allRequests, setAllRequests] = useState<ServiceRequest[]>([]);
+    const targetId = useSearchParams().get("request");
+    const linkedRequest = allRequests.find(r => r.id === targetId);
     const [mounted, setMounted] = useState(false);
     const [searchQuery, setSearchQuery] = useSessionState('client/tickets:searchQuery', "");
     const [sortBy, setSortBy] = useSessionState<SortOption>('client/tickets:sortBy', 'newest');
@@ -348,6 +357,14 @@ export default function ClientTicketsPage() {
                         requests={myRequests.filter(r => ['closed', 'rejected', 'denied', 'archived'].includes(r.status as string))} />
                 </TabsContent>
             </Tabs>
+            <Dialog open={!!targetId} onOpenChange={open => { if (!open) clearRecordLink('request'); }}>
+                <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader><DialogTitle>Service request{linkedRequest ? ` · ${linkedRequest.id}` : ''}</DialogTitle>
+                        <DialogDescription>{linkedRequest ? linkedRequest.description : 'Loading request, or it is no longer available to your account.'}</DialogDescription>
+                    </DialogHeader>
+                    {linkedRequest && <TicketList key={linkedRequest.id} requests={[linkedRequest]} pagerKey="linked-request" searching={false} onClearSearch={() => {}} resetKeys={[linkedRequest.id]} company={currentUser?.clientCompany || null} expanded />}
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={isNewTicketOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsNewTicketOpen(open); }}>
                 <DialogContent className="sm:max-w-[650px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto p-0 shadow-2xl">
@@ -508,7 +525,7 @@ export default function ClientTicketsPage() {
     );
 }
 
-function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, company }: {
+function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, company, expanded = false }: {
     requests: ServiceRequest[];
     /** The client's company — every tracker query is scoped to it. */
     company: string | null;
@@ -516,6 +533,7 @@ function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, c
     searching: boolean;
     onClearSearch: () => void;
     resetKeys: unknown[];
+    expanded?: boolean;
 }) {
     const pager = usePaged(requests, PAGE_SIZES_SMALL, `client-requests-${pagerKey}`, resetKeys);
     if (requests.length === 0) {
@@ -546,7 +564,7 @@ function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, c
                     </div>
                     {/* Where it stands: progress bar, the next step and who it's
                         waiting on; "Show every step" for times and details. */}
-                    <LiveRequestTracker request={ticket} audience="client" company={company} collapsible />
+                    <LiveRequestTracker request={ticket} audience="client" company={company} collapsible={!expanded} />
                     </CardContent>
                 </Card>
             ))}

@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 import { RequestTrackerById } from '@/components/request-tracker';
 import { useSessionState } from '@/hooks/use-session-state';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
@@ -121,12 +123,17 @@ function FilterGroup<T extends string>({ label, options, value, onChange }: {
 // ── Page ───────────────────────────────────────────────────────────────────
 
 export default function RequestsPage() {
+    return <Suspense fallback={null}><RequestsPageContent /></Suspense>;
+}
+
+function RequestsPageContent() {
   const { toast } = useToast();
   const { hasPermission } = useAuth();
   const canManage = hasPermission('admin.requests.manage');
 
   const [clientRequestDocs, setClientRequestDocs] = useState<GlobalRequest[]>([]);
   const [legacyServiceDocs, setLegacyServiceDocs] = useState<GlobalRequest[]>([]);
+  const [requestSourcesReady, setRequestSourcesReady] = useState({ client: false, legacy: false });
   const [selected, setSelected] = useState<GlobalRequest | null>(null);
   const [acting, setActing] = useState(false);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
@@ -144,14 +151,14 @@ export default function RequestsPage() {
 
   useEffect(() => {
     const u1 = onSharedSnapshot('clientRequests',
-      snap => setClientRequestDocs(snap.docs.map(d => normalizeRequest(d.data(), d.id, 'clientRequests'))),
-      err => console.error('clientRequests snapshot error', err),
+      snap => { setClientRequestDocs(snap.docs.map(d => normalizeRequest(d.data(), d.id, 'clientRequests'))); setRequestSourcesReady(r => ({ ...r, client: true })); },
+      err => { console.error('clientRequests snapshot error', err); setRequestSourcesReady(r => ({ ...r, client: true })); },
     );
     // Legacy collection: old public-form submissions live here. New form
     // submissions write to clientRequests; this listener keeps history visible.
     const u2 = onSharedSnapshot('serviceRequests',
-      snap => setLegacyServiceDocs(snap.docs.map(d => normalizeRequest(d.data(), d.id, 'serviceRequests'))),
-      err => console.error('serviceRequests snapshot error', err),
+      snap => { setLegacyServiceDocs(snap.docs.map(d => normalizeRequest(d.data(), d.id, 'serviceRequests'))); setRequestSourcesReady(r => ({ ...r, legacy: true })); },
+      err => { console.error('serviceRequests snapshot error', err); setRequestSourcesReady(r => ({ ...r, legacy: true })); },
     );
     return () => { u1(); u2(); };
   }, []);
@@ -160,6 +167,11 @@ export default function RequestsPage() {
     () => [...clientRequestDocs, ...legacyServiceDocs].sort((a, b) => dateMillis(b.createdAt) - dateMillis(a.createdAt)),
     [clientRequestDocs, legacyServiceDocs]
   );
+
+  useRecordLink('request', allRequests, requestSourcesReady.client && requestSourcesReady.legacy, setSelected, () => {
+    setSelected(null);
+    toast({ title: 'Request unavailable', description: 'This request is no longer available to your account.' });
+  });
 
   // Keep the open detail panel in sync with live data
   useEffect(() => {

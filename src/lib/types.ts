@@ -75,7 +75,7 @@ export type Notification = {
   timestamp: string;
   status: 'sent' | 'failed' | 'pending';
   relatedEntityId?: string;
-  relatedEntityType?: 'assignment' | 'project' | 'request' | 'lead';
+  relatedEntityType?: 'assignment' | 'project' | 'request' | 'lead' | 'weeklyLog' | 'message' | 'quote' | 'invoice' | 'user';
   /** In-app alert dismissed from the bell. */
   read?: boolean;
 };

@@ -1,4 +1,6 @@
 'use client';
+import { Suspense } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 
 import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
@@ -8,7 +10,7 @@ import { QuotePreviewButton } from '@/components/doc-preview-button';
 import { useSessionState } from '@/hooks/use-session-state';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { db, auth } from '@/lib/firebase';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
@@ -713,6 +715,10 @@ function QuoteDetailDialog({
 // ── Main Quotes Page ──────────────────────────────────────────────────────────
 
 export default function AdminQuotesPage() {
+    return <Suspense fallback={null}><AdminQuotesPageContent /></Suspense>;
+}
+
+function AdminQuotesPageContent() {
   const { toast } = useToast();
   const [quotes, setQuotes] = useState<Quote[]>([]);
   // By id, so the open quote follows live edits.
@@ -828,6 +834,21 @@ export default function AdminQuotesPage() {
 
     return () => { u1(); };
   }, [authUser?.id, salesOwner]);
+
+  useRecordLink('quote', quotes, !loading, q => {
+    setTab(q.status === 'draft' ? 'draft' : ['sent', 'viewed', 'changes_requested'].includes(q.status) ? 'sent' : ['approved', 'converted_to_work_order', 'converted_to_project', 'converted_to_invoice'].includes(q.status) ? 'approved' : 'rejected');
+    setSelectedQuoteId(q.id);
+  }, () => {
+    setSelectedQuoteId(null);
+    toast({ title: 'Quote unavailable', description: 'This quote is no longer available to your account.' });
+  });
+  const invoiceTarget = useSearchParams().get('invoice');
+  useEffect(() => {
+    if (invoiceTarget && !inSalesPortal) {
+      setSelectedQuoteId(null);
+      setTab('invoices');
+    }
+  }, [invoiceTarget, inSalesPortal, setTab]);
 
   // Search + sort apply to every tab; tab counts follow the search.
   const shown = useMemo(() => {

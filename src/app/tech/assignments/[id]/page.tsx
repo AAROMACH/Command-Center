@@ -28,7 +28,7 @@ import {
 import { format } from 'date-fns';
 import { cn, getTacticalLocation, getTacticalCoords, calculateDistance } from '@/lib/utils';
 import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume, isOnBreak, reopenStatusFor } from '@/lib/trip-flow';
-import { externalWorkOrderId } from '@/lib/work-order-identity';
+import { techFieldNationHref } from '@/lib/field-nation-links';
 import { removeJobFromDraftLogs } from '@/lib/weekly-log';
 import { useAuth } from '@/contexts/auth-context';
 import { useTechJobActions } from '@/hooks/use-tech-job-actions';
@@ -350,6 +350,7 @@ export default function TechAssignmentDetailPage() {
 
   // ── Derived values ────────────────────────────────────────────────────────
   const status = assignment.status;
+  const fieldNationHref = assignment.id === assignmentId ? techFieldNationHref(assignment, me?.id) : '';
   const payLabel = assignment.payType === 'hourly'
     ? `$${assignment.pay}/hr`
     : assignment.payType === 'blended'
@@ -493,6 +494,14 @@ export default function TechAssignmentDetailPage() {
             </span>
           )}
         </div>
+
+        {fieldNationHref && (
+          <Button variant="outline" size="sm" asChild className="h-11 gap-2 sm:h-10">
+            <a href={fieldNationHref} target="_blank" rel="noopener noreferrer">
+              <ExternalLink size={15} aria-hidden="true" /> Open in Field Nation
+            </a>
+          </Button>
+        )}
 
         {/* What to do next, at the top. These used to sit below the job
             details, schedule, map and quick actions, so checking in meant

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Bell, AlertTriangle, CheckCircle2, CheckCheck, Eye, Lock, ArrowUpDown, SlidersHorizontal, Check, X } from 'lucide-react';
+import { Bell, AlertTriangle, CheckCircle2, CheckCheck, Eye, Lock, ArrowUpDown, SlidersHorizontal, Check, X, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Popover,
@@ -19,6 +19,8 @@ import { db } from '@/lib/firebase';
 import { collection, onSnapshot, query, where, doc, updateDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { useAuth } from '@/contexts/auth-context';
 import { entityHref } from '@/lib/notification-links';
+import { subscribeTechAssignments } from '@/lib/tech-assignments';
+import { techFieldNationHref, fieldNationNotificationHref } from '@/lib/field-nation-links';
 import {
   CATEGORIES, SORT_OPTIONS, categoryForTitle, categoryStyle, countByCategory, sortNotifications,
   type NotificationCategory, type NotificationSort,
@@ -44,8 +46,10 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
   const [personal, setPersonal] = useState<AdminMessage[]>([]);
   // Where each personal alert opens (its job / project / request / lead).
   const [links, setLinks] = useState<Record<string, string>>({});
+  const [assignmentAlertIds, setAssignmentAlertIds] = useState<Record<string, string>>({});
+  const [fieldNationJobs, setFieldNationJobs] = useState<{ techId: string; links: Map<string, string> } | null>(null);
   // Recent tab: this portal's alerts from the last 30 days, read ones included.
-  const [recent, setRecent] = useState<{ id: string; title: string; body: string; timestamp: string; read: boolean; href: string | null; category: NotificationCategory }[]>([]);
+  const [recent, setRecent] = useState<HistoryRow[]>([]);
   const [view, setView] = useState<'unread' | 'recent'>('unread');
   const router = useRouter();
 
@@ -71,11 +75,15 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
           id: String(n.id), title: String(n.title || '').replace(/^\[AAROMACH\]\s*/, ''), body: String(n.body || ''),
           timestamp: n.timestamp, read: !!n.read, href: entityHref(portal, n.relatedEntityType, n.relatedEntityId),
           category: categoryForTitle(String(n.title || '')),
+          assignmentId: n.relatedEntityType === 'assignment' && typeof n.relatedEntityId === 'string' ? n.relatedEntityId : undefined,
         })));
       const unread = mine.filter(n => !n.read);
       setLinks(Object.fromEntries(unread
         .map(n => [`notif:${n.id}`, entityHref(portal, n.relatedEntityType, n.relatedEntityId)])
         .filter(([, href]) => !!href)));
+      setAssignmentAlertIds(Object.fromEntries(unread
+        .filter(n => n.relatedEntityType === 'assignment' && typeof n.relatedEntityId === 'string')
+        .map(n => [`notif:${n.id}`, n.relatedEntityId])));
       setPersonal(unread
         .map(n => ({
           id: `notif:${n.id}`,
@@ -86,7 +94,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
           targetPortal: 'all',
           senderName: 'Command Center',
         } as AdminMessage)));
-    }, () => setPersonal([]));
+    }, () => { setPersonal([]); setRecent([]); setLinks({}); setAssignmentAlertIds({}); });
   }, [user?.id, portal]);
   const [open, setOpen] = useState(false);
   // "View all" expands the popover list past the 3 most recent.
@@ -98,6 +106,30 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
   const [panel, setPanel] = useState<'sort' | 'filter' | null>(null);
   // The roomy history view — the popover is too narrow to read 30 days in.
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Resolve against the technician's CURRENT scoped assignments (including
+  // the existing pay-stripped helper API), never notification title/body or a
+  // caller-supplied URL. Only listen while the bell/history is visible.
+  const watchingAssignments = portal === 'tech' && (open || historyOpen)
+    && (Object.keys(assignmentAlertIds).length > 0 || recent.some(n => n.assignmentId));
+  useEffect(() => {
+    setFieldNationJobs(null);
+    if (!watchingAssignments || !user?.id) return;
+    const techId = user.id;
+    let disposed = false;
+    const stop = subscribeTechAssignments(techId, jobs => {
+      if (disposed) return;
+      const links = new Map<string, string>();
+      for (const job of jobs) {
+        const href = techFieldNationHref(job, techId);
+        if (href) links.set(job.id, href);
+      }
+      setFieldNationJobs({ techId, links });
+    }, () => { if (!disposed) setFieldNationJobs(null); });
+    return () => { disposed = true; stop(); };
+  }, [watchingAssignments, user?.id]);
+  const fnHref = (assignmentId?: string): string =>
+    fieldNationJobs && fieldNationJobs.techId === user?.id && watchingAssignments
+      ? fieldNationNotificationHref(portal, 'assignment', assignmentId, fieldNationJobs.links) : '';
   useEffect(() => {
     if (!open) { setShowAll(false); setView('unread'); setPanel(null); setCats(new Set()); setSort('newest'); }
   }, [open]);
@@ -465,7 +497,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
                         {recent.length ? 'Nothing of these kinds in the last 30 days.' : 'Nothing in the last 30 days.'}
                     </p>
                 ) : shownRecent.map(n => (
-                    <AlertRow key={n.id} n={n} onOpen={openAlert} />
+                    <AlertRow key={n.id} n={n} onOpen={openAlert} fieldNationHref={fnHref(n.assignmentId)} />
                 ))}
             </div>
         ) : (<>
@@ -492,6 +524,9 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
                                             {msg.isLocked && <Lock size={11} className="text-brand-red shrink-0" />}
                                         </div>
                                         <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-2 text-left">{msg.body}</p>
+                                        {fnHref(assignmentAlertIds[msg.id]) && (
+                                            <FieldNationAlertLink href={fnHref(assignmentAlertIds[msg.id])} />
+                                        )}
                                         <p className="flex flex-wrap items-center gap-x-1.5 pt-0.5 text-[11px] text-text-muted">
                                             <span title={stampFull(msg.timestamp)}>{stampLabel(msg.timestamp)}</span>
                                             {msg.senderName && <><span aria-hidden="true">·</span><span>From {msg.senderName}</span></>}
@@ -608,7 +643,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
             <p className="px-6 py-16 text-center text-[13px] text-text-muted">
               {recent.length ? 'Nothing of these kinds in the last 30 days.' : `Nothing in the last ${HISTORY_DAYS} days.`}
             </p>
-          ) : shownRecent.map(n => <AlertRow key={n.id} n={n} onOpen={openAlert} />)}
+          ) : shownRecent.map(n => <AlertRow key={n.id} n={n} onOpen={openAlert} fieldNationHref={fnHref(n.assignmentId)} />)}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-border-sub px-5 py-2.5">
@@ -640,13 +675,14 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
 
 type HistoryRow = {
   id: string; title: string; body: string; timestamp: string;
-  read: boolean; href: string | null; category: NotificationCategory;
+  read: boolean; href: string | null; category: NotificationCategory; assignmentId?: string;
 };
 
 /** One alert in a history list: kind-coloured icon, unread dot, time. */
-function AlertRow({ n, onOpen }: { n: HistoryRow; onOpen: (n: HistoryRow) => void }) {
+function AlertRow({ n, onOpen, fieldNationHref }: { n: HistoryRow; onOpen: (n: HistoryRow) => void; fieldNationHref?: string }) {
   const c = categoryStyle(n.category);
   return (
+    <div>
     <button type="button" onClick={() => onOpen(n)}
       className={cn('flex w-full gap-3 px-4 py-2.5 text-left hover:bg-bg-tertiary/50', n.href ? 'cursor-pointer' : 'cursor-default')}>
       <span className={cn('mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border', c.tile, n.read && 'opacity-60')}
@@ -664,6 +700,18 @@ function AlertRow({ n, onOpen }: { n: HistoryRow; onOpen: (n: HistoryRow) => voi
         <span className="block text-[12px] text-text-muted line-clamp-2">{n.body}</span>
       </span>
     </button>
+    {fieldNationHref && <div className="px-4 pb-2 pl-14"><FieldNationAlertLink href={fieldNationHref} /></div>}
+    </div>
+  );
+}
+
+/** A separate real anchor: no nested button, no internal navigation on tap. */
+function FieldNationAlertLink({ href }: { href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-sm text-[12px] font-medium text-brand-cyan underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cyan">
+      <ExternalLink size={13} aria-hidden="true" /> Open in Field Nation
+    </a>
   );
 }
 

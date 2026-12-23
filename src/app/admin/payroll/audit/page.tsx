@@ -301,7 +301,8 @@ export default function PayrollAuditPage() {
     }, [weeklyLogs, technicians, techFilter, techQuery, statusFilter, dateFrom, dateTo]);
 
     const totals = useMemo(() => ({
-        approved: filteredLogs.filter(l => l.status === 'Approved').reduce((s, l) => s + weeklyTotalOf(l), 0),
+        paid: filteredLogs.filter(l => logDisplayStatus(l) === 'Paid').reduce((s, l) => s + weeklyTotalOf(l), 0),
+        approved: filteredLogs.filter(l => logDisplayStatus(l) === 'Approved').reduce((s, l) => s + weeklyTotalOf(l), 0),
         pending: filteredLogs.filter(l => l.status === 'Submitted').reduce((s, l) => s + weeklyTotalOf(l), 0),
         count: filteredLogs.length,
     }), [filteredLogs, payByLogId, staffPaidByLog]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -703,8 +704,9 @@ export default function PayrollAuditPage() {
                 hand-built chips, so the eye read them as unrelated things. */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 {[
-                    { icon: CheckCircle, label: 'Approved', value: `$${totals.approved.toFixed(2)}`, tone: 'done' as const },
-                    { icon: Clock, label: 'Pending', value: `$${totals.pending.toFixed(2)}`, tone: 'progress' as const },
+                    { icon: CheckCircle, label: 'Approved — awaiting payment', value: `$${totals.approved.toFixed(2)}`, tone: 'done' as const },
+                    { icon: DollarSign, label: 'Paid', value: `$${totals.paid.toFixed(2)}`, tone: 'done' as const },
+                    { icon: Clock, label: 'Submitted — awaiting approval', value: `$${totals.pending.toFixed(2)}`, tone: 'progress' as const },
                     { icon: DollarSign, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
                     { icon: AlertTriangle, label: 'Needs a decision', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
                 ].map(c => (
@@ -712,7 +714,7 @@ export default function PayrollAuditPage() {
                         <c.icon size={13} className={cn('shrink-0', TONE_TEXT[c.tone])} />
                         <div className="min-w-0">
                             <p className={cn('text-[13px] font-bold tabular-nums leading-none', TONE_TEXT[c.tone])}>{c.value}</p>
-                            <p className="mt-0.5 truncate text-[10px] font-semibold uppercase tracking-wider text-text-muted">{c.label}</p>
+                            <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted">{c.label}</p>
                         </div>
                     </div>
                 ))}

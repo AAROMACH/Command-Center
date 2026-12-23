@@ -1,4 +1,5 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { hasUsableCoordinates } from './project-time';
 import { fetchHelperJob } from './tech-assignments';
 import { db } from './firebase';
 import { calculateDistance, geocodeAddress } from './utils';
@@ -77,8 +78,10 @@ export async function buildDailyRoute(techId: string, techName: string, date: st
     let project: Record<string, any> | undefined;
     try { project = (await getDoc(doc(db, 'projects', s.projectId))).data(); } catch { /* not readable */ }
     const label = project?.name || s.projectId;
-    const lat = s.checkInLat ?? project?.lat, lng = s.checkInLng ?? project?.lng;
-    if (lat != null && lng != null) { stops.push({ lat, lng, label, projectId: s.projectId, time }); continue; }
+    const location = hasUsableCoordinates(s.checkInLat, s.checkInLng)
+      ? { lat: s.checkInLat, lng: s.checkInLng }
+      : hasUsableCoordinates(project?.lat, project?.lng) ? { lat: project!.lat, lng: project!.lng } : null;
+    if (location) { stops.push({ ...location, label, projectId: s.projectId, time }); continue; }
     const g = project?.location ? await geocodeAddress(project.location) : null;
     if (g) stops.push({ ...g, label, projectId: s.projectId, time }); else result.skipped++;
   }

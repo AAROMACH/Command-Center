@@ -13,7 +13,7 @@ import { NewArrivalPing } from '@/components/new-arrival-ping';
 type DispatchTabsProps = {
   workOrders: WorkOrder[];
   technicians: Technician[];
-  onWorkOrdersChange: (orders: WorkOrder[]) => void;
+  onWorkOrdersChange: (orders: WorkOrder[]) => void | Promise<void>;
   reviewQueueJobs: WorkOrder[];
   onReviewSendToDispatch: (wo: WorkOrder) => void;
   onReviewArchive: (wo: WorkOrder) => void;

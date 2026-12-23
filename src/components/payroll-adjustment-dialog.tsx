@@ -130,7 +130,7 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
                 {busy === 'paid' ? <Loader2 size={13} className="mr-1 animate-spin" /> : <Undo2 size={13} className="mr-1" />} Unmark paid
               </Button>
             ) : st.status === 'upcoming' && (
-              <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-white" disabled={!!busy || dirty} onClick={() => markPaid(true)}
+              <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={!!busy || dirty} onClick={() => markPaid(true)}
                 title={dirty ? 'Save your changes first' : undefined}>
                 {busy === 'paid' ? <Loader2 size={13} className="mr-1 animate-spin" /> : <CheckCircle2 size={13} className="mr-1" />} Mark paid
               </Button>

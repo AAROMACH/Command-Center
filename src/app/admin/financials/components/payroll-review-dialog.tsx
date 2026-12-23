@@ -67,7 +67,7 @@ import { LogApprovalHistory } from './log-approval-history';
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, arrayUnion, collection, query, where, onSnapshot, runTransaction } from 'firebase/firestore';
 import { isLockedLog, assignedTechOf, weekOfForScheduleDate } from '@/lib/weekly-log-core';
 import { isSuperAdmin } from '@/lib/permissions';
-import { toUnassignedWorkOrder } from '@/lib/jobs';
+import { returnJobToPool } from '@/lib/job-moves';
 import { auditEvent } from '@/lib/audit';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/auth-context';
@@ -1122,7 +1122,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
     // "I didn't do this job" → Yes: the job goes back to the Dispatch Hub for
     // reassignment (reset to unassigned) and is dropped from this log, so it's
     // never paid out here. Throws so the decision isn't recorded on failure.
-    const returnJobToDispatch = async (item: WeeklyLogItem) => {
+    const returnJobToDispatch = async (item: WeeklyLogItem, payroll: { log: WeeklyLog; items: WeeklyLogItem[]; removedItemId: string; stamp: Record<string, unknown> }) => {
         if (!canOverrideDispute) throw new Error('You do not have permission to send jobs back to Dispatch.');
         const adminName = auth.currentUser?.displayName || 'Admin';
         const wo = findWorkOrder(item.workOrderId);
@@ -1130,14 +1130,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         // Every unassigned job lives in the `workOrders` pool, not
         // `assignments` (see lib/jobs.ts) — migrate the doc back so it
         // actually surfaces in the Dispatch Hub's Unassigned tab.
-        const target = toUnassignedWorkOrder(wo, [{
+        await returnJobToPool(wo, {}, [{
             type: 'status_change',
             date: new Date().toISOString(),
             details: `Sent back to Dispatch Hub by ${adminName} — ${technician?.name || 'the tech'} said they didn't do this job.`,
             user: adminName,
-        }]);
-        await setDoc(doc(db, 'workOrders', target.id), sanitize(target));
-        await deleteDoc(doc(db, 'assignments', item.workOrderId));
+        }], payroll);
     };
 
     // ── Flagged jobs: one yes/no decision each (lib/disputes.ts) ──────────
@@ -1185,10 +1183,10 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             if (removes) {
                 // Only THIS line leaves the log. For a duplicate the job record
                 // is never touched — the other copy stays and is paid.
-                if (kind === 'not_mine') await returnJobToDispatch(item);
                 const stamp = sanitize({ type: 'dispute_removed', itemId: item.id, workOrderId: item.workOrderId, kind, resolution, item, by: resolution.by, at: resolution.at });
                 const items = (baseItems || localLog.items || []).filter(i => i.id !== item.id);
-                await updateDoc(doc(db, 'weeklyLogs', localLog.id), { items: sanitize(items), history: arrayUnion(stamp) });
+                if (kind === 'not_mine') await returnJobToDispatch(item, { log: localLog, items, removedItemId: item.id, stamp });
+                else await updateDoc(doc(db, 'weeklyLogs', localLog.id), { items: sanitize(items), history: arrayUnion(stamp) });
                 setLocalLog({ ...localLog, items, history: [...logHistory, stamp] } as WeeklyLog);
             } else {
                 // Keep it and pay (tech was wrong), or fixed (tech was right):
@@ -1437,7 +1435,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     {!canApproveLog && <p className="text-[12px] text-text-muted">View only — you can’t decide flagged jobs.</p>}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:max-w-xl">
                         <Button
-                            className="h-11 sm:h-10 whitespace-normal bg-text-green hover:bg-text-green/90 text-white"
+                            className="h-11 sm:h-10 whitespace-normal bg-text-green hover:bg-text-green/90 text-on-positive"
                             disabled={!canDecide || !!p.blockedReason || decisionBusy}
                             onClick={() => setDecisionDraft({ id: p.id, decision: 'yes', note: '', moveTo: '', pay: '' })}
                         >
@@ -2058,7 +2056,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                             title={hasPendingReimb ? 'Locked: pending reimbursement must be approved first' : undefined}
                                                             className={cn(
                                                                 "w-full sm:w-auto h-9 sm:h-8 px-3 transition-all",
-                                                                isAudited ? "bg-text-green text-white border-text-green" : "border-border-sub text-text-muted hover:border-text-green",
+                                                                isAudited ? "bg-text-green text-on-positive border-text-green" : "border-border-sub text-text-muted hover:border-text-green",
                                                                 hasPendingReimb && "opacity-40 cursor-not-allowed hover:border-border-sub"
                                                             )}
                                                             onClick={() => !hasPendingReimb && toggleAuditItem(item.id, item.workOrderId)}
@@ -2297,7 +2295,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             </Button>
                                         )}
                                         {canApproveLog && (
-                                            <Button className="h-10 px-6 sm:px-8 bg-text-green hover:bg-text-green/90 text-white" disabled={paying} onClick={() => setPaid(true)}>
+                                            <Button className="h-10 px-6 sm:px-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={paying} onClick={() => setPaid(true)}>
                                                 {paying ? <Loader2 size={16} className="mr-2 animate-spin" /> : <DollarSign size={16} className="mr-2" />} Pay out
                                             </Button>
                                         )}
@@ -2389,7 +2387,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                         <Button variant="outline" size="sm" onClick={() => setConfirmApprove(false)}>Go back and check</Button>
                         <Button
                             size="sm"
-                            className="bg-text-green text-white hover:bg-text-green/90"
+                            className="bg-text-green text-on-positive hover:bg-text-green/90"
                             disabled={!!statusBusy}
                             onClick={() => { setConfirmApprove(false); handleStatusChange('Approved'); }}
                         >

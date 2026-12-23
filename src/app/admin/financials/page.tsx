@@ -575,7 +575,7 @@ export default function FinancialsPage() {
                                                             </div>
                                                         )}
                                                         {row.status === 'approved' && row.source === 'reimbursement' && (
-                                                            <Button size="sm" className="h-8 bg-text-green/10 text-text-green border border-text-green/20 hover:bg-text-green hover:text-white"
+                                                            <Button size="sm" className="h-8 bg-text-green/10 text-text-green border border-text-green/20 hover:bg-text-green hover:text-on-positive"
                                                                 onClick={async () => {
                                                                     try {
                                                                         await updateDoc(doc(db, 'reimbursements', row.id), { status: 'paid', paidAt: new Date().toISOString() });

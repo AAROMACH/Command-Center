@@ -295,7 +295,7 @@ export default function PublicServiceRequestPage() {
             <div key={s} className="flex items-center gap-2 flex-1">
               <div className={cn(
                 'w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold shrink-0',
-                step > s ? 'bg-text-green text-white' : step === s ? 'bg-brand-red text-white' : 'bg-bg-secondary border border-border-sub text-text-muted',
+                step > s ? 'bg-text-green text-on-positive' : step === s ? 'bg-brand-red text-white' : 'bg-bg-secondary border border-border-sub text-text-muted',
               )}>
                 {step > s ? <Check size={13} /> : s}
               </div>

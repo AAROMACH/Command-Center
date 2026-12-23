@@ -3,6 +3,8 @@
 import { useState, useMemo } from 'react';
 import { parseLocalDate } from '@/lib/jobs';
 import type { WorkOrder } from '@/lib/types';
+import type { ProjectScheduleEntry } from '@/lib/project-schedule';
+import { ScheduledProjectCard } from '@/components/scheduled-project-card';
 import { displayWorkOrderNumber, isImported } from '@/lib/work-order-identity';
 import { canResume } from '@/lib/trip-flow';
 import type { TechJobAction } from '@/lib/tech-job-actions';
@@ -44,6 +46,9 @@ type ViewMode = 'week' | 'month';
 
 type ScheduleBoxProps = {
     workOrders: WorkOrder[];
+    projectEntries?: ProjectScheduleEntry[];
+    projectLoading?: boolean;
+    projectError?: boolean;
     onStatusTransition?: (woId: string, status: WorkOrder['status']) => void;
     /** A break and a check-out share a status, so those name their action. */
     onJobAction?: (woId: string, action: TechJobAction) => void;
@@ -53,7 +58,7 @@ type ScheduleBoxProps = {
  * Tactical Operational Schedule.
  * Hardened date parsing for cross-registry format synchronization.
  */
-export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: ScheduleBoxProps) {
+export function ScheduleBox({ workOrders, projectEntries = [], projectLoading, projectError, onStatusTransition, onJobAction }: ScheduleBoxProps) {
     const [viewMode, setViewMode] = useState<ViewMode>('week');
     const [currentDate, setCurrentDate] = useState(new Date());
     const [selectedDates, setSelectedDates] = useState<Date[]>([new Date()]);
@@ -116,6 +121,9 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
         return acc;
       }, {} as Record<string, WorkOrder[]>);
     }, [workOrders]);
+
+    const projectDates = useMemo(() => new Set(projectEntries.map(entry => entry.date)), [projectEntries]);
+    const selectedProjects = useMemo(() => projectEntries.filter(entry => selectedDates.some(day => format(day, 'yyyy-MM-dd') === entry.date)), [projectEntries, selectedDates]);
 
     const assignmentsForSelectedDays = useMemo(() =>
         selectedDates.flatMap(day => eventsByDate[format(day, 'yyyy-MM-dd')] || []),
@@ -230,7 +238,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                 >
                                     <span className="day-name">{format(day, 'EEE')}</span>
                                     <span className="day-num">{format(day, 'd')}</span>
-                                    {eventsByDate[format(day, 'yyyy-MM-dd')] && <span className="day-dot" />}
+                                    {(eventsByDate[format(day, 'yyyy-MM-dd')] || projectDates.has(format(day, 'yyyy-MM-dd'))) && <span className="day-dot" />}
                                 </button>
                             )
                         })}
@@ -256,7 +264,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                       onClick={() => handleDayClick(day)}
                                     >
                                         {format(day, 'd')}
-                                        {eventsByDate[format(day, 'yyyy-MM-dd')] && <div className="month-day-dot"></div>}
+                                        {(eventsByDate[format(day, 'yyyy-MM-dd')] || projectDates.has(format(day, 'yyyy-MM-dd'))) && <div className="month-day-dot"></div>}
                                     </div>
                                 )
                             })}
@@ -265,6 +273,9 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                 )}
 
                 <div className="space-y-3 mt-4">
+                    {projectError && <p role="alert" className="text-xs text-text-red">Project schedule could not load. Refresh to retry.</p>}
+                    {projectLoading && <p className="text-xs text-text-muted">Loading project schedule…</p>}
+                    {selectedProjects.map(entry => <ScheduledProjectCard key={entry.projectId + ':' + entry.date} entry={entry}/>)}
                     {assignmentsForSelectedDays.length > 0 ? (
                         assignmentsForSelectedDays.map(wo => (
                             <div key={wo.id} 
@@ -301,7 +312,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                                 <div className="flex h-11 items-center justify-center gap-1 text-[12px] font-semibold text-text-green sm:h-auto sm:justify-start"><CircleCheck size={14}/> Done</div>
                                             ) : wo.status === 'in-progress' ? (
                                                 isImported(wo) ? (
-                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-white text-[13px] font-medium hover:bg-text-green/90" onClick={(e) => handleComplete(e, wo.id)}>
+                                                    <button className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-on-positive text-[13px] font-medium hover:bg-text-green/90" onClick={(e) => handleComplete(e, wo.id)}>
                                                         Complete
                                                     </button>
                                                 ) : (
@@ -318,7 +329,7 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                                 // A paused job refuses a check-in, so offering
                                                 // one here made checking in look broken.
                                                 <button
-                                                    className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-white text-[13px] font-medium hover:bg-text-green/90"
+                                                    className="h-11 w-full sm:h-10 sm:w-auto px-3 rounded-md bg-text-green text-on-positive text-[13px] font-medium hover:bg-text-green/90"
                                                     onClick={(e) => handleResume(e, wo.id)}
                                                 >
                                                     Back from break
@@ -337,9 +348,9 @@ export function ScheduleBox({ workOrders, onStatusTransition, onJobAction }: Sch
                                 </div>
                             </div>
                         ))
-                    ) : (
-                        <EmptyState compact icon={CalendarIcon} title="No jobs on these days" description="Pick another day, or tap See all." />
-                    )}
+                    ) : !selectedProjects.length && !projectError && !projectLoading ? (
+                        <EmptyState compact icon={CalendarIcon} title="No jobs or projects on these days" description="Pick another day, or tap See all." />
+                    ) : null}
                 </div>
             </div>
 

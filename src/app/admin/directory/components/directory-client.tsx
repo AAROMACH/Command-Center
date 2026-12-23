@@ -1119,8 +1119,8 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                                     <div className={cn(
                                                         "p-2 rounded border border-border-sub shrink-0 transition-all relative",
                                                         loc.type === 'tech' ? "bg-brand-red-dim/20 text-brand-red group-hover:bg-brand-red group-hover:text-white" : 
-                                                        loc.isLive ? "bg-green-dim/20 text-text-green border-green-border group-hover:bg-text-green group-hover:text-white" :
-                                                        "bg-accent-gold-dim/20 text-accent-gold group-hover:bg-accent-gold group-hover:text-white"
+                                                        loc.isLive ? "bg-green-dim/20 text-text-green border-green-border group-hover:bg-text-green group-hover:text-on-positive" :
+                                                        "bg-accent-gold-dim/20 text-accent-gold group-hover:bg-accent-gold group-hover:text-on-warning"
                                                     )}>
                                                         {loc.type === 'tech' ? <User size={14}/> : <Building2 size={14}/>}
                                                         {loc.isLive && (

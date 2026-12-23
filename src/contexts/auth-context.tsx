@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { isAccountEnabled } from '@/lib/account-access';
 import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -16,7 +17,7 @@ import {
   isClient as checkIsClient,
 } from '@/lib/permissions';
 
-const PROTECTED_PREFIXES = ['/admin', '/tech', '/client'];
+const PROTECTED_PREFIXES = ['/admin', '/tech', '/client', '/sales', '/portal-select'];
 const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 days
 
 function readSessionCookie(): string | null {
@@ -100,14 +101,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setFirebaseUid(fbUser.uid);
-      if (typeof window !== 'undefined') {
-        // Keep the identity the legacy pages read in sync, and refresh the
-        // routing cookie so the middleware keeps letting a remembered user in.
-        sessionStorage.setItem('currentUserId', fbUser.uid);
-        document.cookie = `aaromach_session=${fbUser.uid}; path=/; max-age=${SESSION_MAX_AGE}; SameSite=Strict`;
-      }
       unsubUser = onSnapshot(doc(db, 'users', fbUser.uid), (snap) => {
         const u = snap.exists() ? ({ ...snap.data(), id: snap.id } as Technician) : null;
+        if (!u || !isAccountEnabled(u)) {
+          setUser(null);
+          setLoading(false);
+          sessionStorage.removeItem('currentUserId');
+          clearAuthCookies();
+          if (PROTECTED_PREFIXES.some(p => pathnameRef.current?.startsWith(p))) router.replace('/pending-approval');
+          return;
+        }
+        sessionStorage.setItem('currentUserId', fbUser.uid);
+        document.cookie = `aaromach_session=${fbUser.uid}; path=/; max-age=${SESSION_MAX_AGE}; SameSite=Strict`;
         setUser(u);
         setLoading(false);
         // Refresh the portals cookie so middleware portal-gating stays correct

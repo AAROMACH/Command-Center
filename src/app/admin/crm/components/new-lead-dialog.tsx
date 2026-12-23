@@ -392,7 +392,7 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
             <AlertDialogCancel disabled={deleting} className="text-[10px] font-bold">Cancel</AlertDialogCancel>
             <AlertDialogAction
               disabled={deleting}
-              className="bg-text-red hover:bg-text-red/90 text-white text-[10px] font-bold"
+              className="bg-text-red hover:bg-text-red/90 text-on-problem text-[10px] font-bold"
               onClick={async e => {
                 e.preventDefault();
                 if (!lead) return;

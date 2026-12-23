@@ -291,7 +291,7 @@ export default function PublicClientIntakePage() {
               <div key={s} className="flex items-center gap-1.5 flex-1 min-w-0">
                 <div className={cn(
                   'w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold shrink-0',
-                  step > s ? 'bg-text-green text-white' : step === s ? 'bg-brand-red text-white' : 'bg-bg-secondary border border-border-sub text-text-muted',
+                  step > s ? 'bg-text-green text-on-positive' : step === s ? 'bg-brand-red text-white' : 'bg-bg-secondary border border-border-sub text-text-muted',
                 )}>
                   {step > s ? <Check size={12} /> : s}
                 </div>

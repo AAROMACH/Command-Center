@@ -43,6 +43,8 @@ export type PriceLine = {
   jobId?: string;
   /** The quote category it came from, kept so a round trip doesn't change it. */
   sourceCategory?: QuoteLineItem['category'];
+  /** Fixed approved adjustment, applied after the plan discount. */
+  adjustment?: 'deposit-credit' | 'approved-addon';
 };
 
 /** A plan discount as applied to one document (snapshot — the plan can change later). */
@@ -65,12 +67,14 @@ const lineExtras = (l: PriceLine) => ({
   // Which job this line belongs to on a batch invoice, so materials stay with
   // the job they were used on instead of pooling at the bottom.
   ...(l.jobId ? { jobId: l.jobId } : {}),
+  ...(l.adjustment ? { adjustment: l.adjustment } : {}),
 });
 const readExtras = (i: Record<string, any>) => ({
   ...(typeof i.multiplier === 'number' ? { multiplier: i.multiplier, multiplierLabel: i.multiplierLabel || '' } : {}),
   ...(typeof i.itemRef === 'string' ? { itemRef: i.itemRef } : {}),
   ...(typeof i.unit === 'string' && i.unit ? { unit: i.unit } : {}),
   ...(typeof i.jobId === 'string' && i.jobId ? { jobId: i.jobId } : {}),
+  ...(i.adjustment === 'deposit-credit' || i.adjustment === 'approved-addon' ? { adjustment: i.adjustment as PriceLine['adjustment'] } : {}),
 });
 
 export type PriceTotals = {
@@ -93,8 +97,8 @@ export function priceTotals(lines: PriceLine[], discount: PlanDiscount | null, s
   const materialsSubtotal = sum(materials);
   const lp = (discount?.laborPct || 0) / 100;
   const mp = (discount?.materialsPct || 0) / 100;
-  const laborDiscount = roundCents(laborSubtotal * lp);
-  const materialsDiscount = roundCents(materialsSubtotal * mp);
+  const laborDiscount = roundCents(sum(labor.filter(l => !l.adjustment)) * lp);
+  const materialsDiscount = roundCents(sum(materials.filter(l => !l.adjustment)) * mp);
   // Tax on what the client actually pays for taxable materials.
   const taxAmount = roundCents(sum(materials.filter(l => l.taxable)) * (1 - mp) * (salesTaxPct || 0) / 100);
   const subtotal = roundCents(laborSubtotal + materialsSubtotal);

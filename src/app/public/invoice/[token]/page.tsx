@@ -81,7 +81,7 @@ export default function PublicInvoicePage() {
           <div className="flex justify-between border-t border-border-sub pt-1 text-[15px] font-bold"><span>Total</span><span>{money(inv.total)}</span></div>
           {inv.payLink && (
             <a href={inv.payLink} target="_blank" rel="noreferrer"
-              className="mt-3 flex h-11 w-full items-center justify-center rounded-lg bg-text-green text-[15px] font-semibold text-white hover:bg-text-green/90">
+              className="mt-3 flex h-11 w-full items-center justify-center rounded-lg bg-text-green text-[15px] font-semibold text-on-positive hover:bg-text-green/90">
               Pay now
             </a>
           )}

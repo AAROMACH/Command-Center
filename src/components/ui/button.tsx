@@ -21,11 +21,11 @@ const buttonVariants = cva(
         dashed: "flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border-default py-4 font-semibold text-text-muted transition-colors hover:border-brand-red hover:text-brand-red"
       },
       size: {
-        default: "h-9 px-4",
-        sm: "h-8 px-3",
-        lg: "h-10 px-6",
-        icon: "h-9 w-9",
-        "icon-sm": "h-8 w-8",
+        default: "h-11 sm:h-9 px-4",
+        sm: "h-10 sm:h-8 px-3",
+        lg: "h-12 sm:h-10 px-6",
+        icon: "h-11 w-11 sm:h-9 sm:w-9",
+        "icon-sm": "h-10 w-10 sm:h-8 sm:w-8",
       },
     },
     defaultVariants: {

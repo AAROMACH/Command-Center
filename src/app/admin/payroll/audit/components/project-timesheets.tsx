@@ -1,14 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { addDoc, collection } from 'firebase/firestore';
 import { addDays, format, parse } from 'date-fns';
 import { CheckCircle2, ChevronDown, Clock, Loader2, Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { db } from '@/lib/firebase';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
-import { makeProjectPayoutId } from '@/lib/doc-ids';
-import { addPayoutToWeeklyLog, assertWeekOpen } from '@/lib/project-payout';
+import { createProjectPayout } from '@/lib/project-payout';
 import { weekOfForScheduleDate } from '@/lib/weekly-log-core';
 import type { Project, ProjectDailyLog, ProjectPayout, Technician } from '@/lib/types';
 import { Button } from '@/components/ui/button';
@@ -88,33 +85,10 @@ export function ProjectTimesheets({ technicians, approverName, canEditRate }: {
     if (!row.rate) { toast({ variant: 'destructive', title: 'No hourly rate', description: canEditRate ? `Enter a rate for ${row.name}, or set it in the Directory.` : `Set ${row.name}'s hourly rate in the Directory first.` }); return; }
     setBusy(row.techId);
     try {
-      // Each session is paid on the week it was worked (All dates may span several).
-      const byWeek = new Map<string, ProjectDailyLog[]>();
-      row.unpaid.forEach(l => { const w = weekOfForScheduleDate(l.date); byWeek.set(w, [...(byWeek.get(w) || []), l]); });
-      // Refuse an approved week up front — nothing is written in that case.
-      for (const w of byWeek.keys()) await assertWeekOpen(row.techId, w);
-      for (const [week, weekList] of byWeek) {
-      // One payout per project, so each project's labor cost stays on that project.
-      const byProject = new Map<string, ProjectDailyLog[]>();
-      weekList.forEach(l => byProject.set(l.projectId, [...(byProject.get(l.projectId) || []), l]));
-      for (const [projectId, list] of byProject) {
-        const hours = +list.reduce((s, l) => s + (l.hoursWorked || 0), 0).toFixed(2);
-        const amount = +(hours * row.rate).toFixed(2);
-        const id = await makeProjectPayoutId();
-        const now = new Date().toISOString();
-        const adjusted = row.rate !== row.defaultRate;
-        const notes = `${projectName(projectId)} · week of ${week}: ${hours}h × $${row.rate}/hr${adjusted ? ` (adjusted from $${row.defaultRate}/hr by ${approverName})` : ''}`;
-        await addDoc(collection(db, 'projectPayouts'), {
-          id, projectId, technicianId: row.techId, technicianName: row.name,
-          role: 'crew', payType: 'hourly', payoutSource: 'timesheet',
-          amount, hoursWorked: hours, hourlyRate: row.rate, timesheetLogIds: list.map(l => l.id),
-          notes, status: 'approved', createdAt: now, approvedAt: now, approvedBy: approverName, weekOf: week,
-        });
-        const lastDate = list[list.length - 1].date;
-        await addPayoutToWeeklyLog(row.techId, id, { projectId, amount, notes, weekOf: week, workDate: lastDate });
-      }
-      }
-      toast({ title: 'Added to the weekly log', description: `${row.name}: ${row.unpaidHours.toFixed(2)}h${byWeek.size > 1 ? `, across ${byWeek.size} weeks` : ` for the week of ${[...byWeek.keys()][0]}`}.` });
+      const result = await createProjectPayout({ techId: row.techId, source: 'timesheet',
+        sessionIds: row.unpaid.map(l => l.id), approve: true, ...(canEditRate ? { rate: row.rate } : {}) });
+      toast({ title: result.created ? 'Added to the weekly log' : 'Already added',
+        description: `${row.name}: ${result.hours.toFixed(2)}h added across ${result.weeks.length} weeks.${result.alreadyClaimed ? ` ${result.alreadyClaimed} already-linked sessions skipped.` : ''}` });
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Could not add', description: e?.message || 'Try again.' });
     } finally {
@@ -141,15 +115,15 @@ export function ProjectTimesheets({ technicians, approverName, canEditRate }: {
           </SelectContent>
         </Select>
         <div className="tabs flex-nowrap" role="tablist" aria-label="Which timesheets">
-          <button type="button" role="tab" aria-selected={!showPaid} className={cn('tab', !showPaid && 'active')} onClick={() => setShowPaid(false)}>Not paid yet</button>
+          <button type="button" role="tab" aria-selected={!showPaid} className={cn('tab', !showPaid && 'active')} onClick={() => setShowPaid(false)}>Not added yet</button>
           <button type="button" role="tab" aria-selected={showPaid} className={cn('tab', showPaid && 'active')} onClick={() => setShowPaid(true)}>Show all</button>
         </div>
         <p className="w-full text-[12px] text-text-muted">Check each tech's project hours, then add them to the log of the week they were worked.</p>
       </div>
 
       {!rows.length && (
-        <EmptyState icon={CheckCircle2} title={search ? 'No timesheets match' : showPaid ? 'No timesheets here' : 'Nothing waiting to be paid'}
-          description={search ? 'Try another project name.' : showPaid ? 'No project hours for these dates.' : 'Every project timesheet for these dates is on a weekly log. Pick Show all to see them.'} />
+        <EmptyState icon={CheckCircle2} title={search ? 'No timesheets match' : showPaid ? 'No timesheets here' : 'Nothing waiting to be added'}
+          description={search ? 'Try another project name.' : showPaid ? 'No project hours for these dates.' : 'Every project timesheet for these dates has a payout reference. Pick Show all to see them.'} />
       )}
 
       {rows.map(row => {
@@ -185,7 +159,7 @@ export function ProjectTimesheets({ technicians, approverName, canEditRate }: {
                 <span><span className="text-text-muted">Pay </span><span className="font-semibold text-text-primary">{money(row.hours * row.rate)}</span></span>
               </div>
               {allPaid ? (
-                <Badge variant="completed" className="gap-1"><CheckCircle2 size={12} /> On weekly log</Badge>
+                <Badge variant="completed" className="gap-1"><CheckCircle2 size={12} /> On payout record</Badge>
               ) : (
                 <Button size="sm" onClick={() => approve(row)} disabled={busy === row.techId}>
                   {busy === row.techId && <Loader2 size={13} className="mr-1.5 animate-spin" />}

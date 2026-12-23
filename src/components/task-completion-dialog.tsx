@@ -10,6 +10,7 @@ import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import type { Task, ProjectDocument } from '@/lib/types';
 import { Button } from '@/components/ui/button';
+import { DocumentViewer, type ViewableDoc } from '@/components/document-viewer';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -25,24 +26,26 @@ export function taskHasRequirements(task: Partial<Task>): boolean {
 
 /** Small icons for what a task requires; filled-in ones link to the upload or show the value. */
 export function TaskRequirementIcons({ task }: { task: Partial<Task> }) {
-  const items: { on?: boolean; Icon: typeof Camera; label: string; value?: string; href?: string }[] = [
-    { on: task.requiresPhoto, Icon: Camera, label: 'Photo', href: task.photos?.[0]?.url || task.photoUrl },
+  const [viewing, setViewing] = useState<ViewableDoc | null>(null);
+  const items: { on?: boolean; Icon: typeof Camera; label: string; value?: string; href?: string; name?: string; type?: string }[] = [
+    { on: task.requiresPhoto, Icon: Camera, label: 'Photo', href: task.photos?.[0]?.url || task.photoUrl, name: task.photos?.[0]?.name || 'Photo', type: 'img' },
     { on: task.requiresText, Icon: FileText, label: 'Notes', value: task.textValue },
     { on: task.requiresNumeric, Icon: Hash, label: 'Count', value: task.numericValue != null ? String(task.numericValue) : undefined },
     { on: task.requiresDropdown, Icon: ListTodo, label: 'Selection', value: task.dropdownValue },
-    { on: task.requiresSignature, Icon: Signature, label: 'Signature', href: task.signatureUrl },
-    { on: task.requiresFileUpload, Icon: FileUp, label: 'Document', href: task.files?.[0]?.url || task.fileUrl },
+    { on: task.requiresSignature, Icon: Signature, label: 'Signature', href: task.signatureUrl, type: 'img' },
+    { on: task.requiresFileUpload, Icon: FileUp, label: 'Document', href: task.files?.[0]?.url || task.fileUrl, name: task.files?.[0]?.name || 'Document' },
     { on: task.requiresOther, Icon: Plus, label: task.otherRequirementLabel || 'Other', value: task.otherValue },
   ];
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      {items.filter(i => i.on).map(({ Icon, label, value, href }) => {
-        const title = value ? `${label}: ${value}` : href ? `${label} (open)` : `${label} required`;
+      {items.filter(i => i.on).map(({ Icon, label, value, href, name, type }) => {
+        const title = value ? `${label}: ${value}` : href ? `${label} (preview)` : `${label} required`;
         const icon = <Icon size={13} className={href || value ? 'text-text-green' : 'text-text-muted'} />;
         return href
-          ? <a key={label} href={href} target="_blank" rel="noreferrer" title={title} aria-label={title} onClick={e => e.stopPropagation()}>{icon}</a>
+          ? <button type="button" key={label} title={title} aria-label={title} onClick={e => { e.stopPropagation(); setViewing({ name: name || label, url: href, type }); }}>{icon}</button>
           : <span key={label} title={title} aria-label={title}>{icon}</span>;
       })}
+      {viewing && <DocumentViewer doc={viewing} onOpenChange={o => { if (!o) setViewing(null); }} />}
     </span>
   );
 }
@@ -58,12 +61,16 @@ export function TaskAnswers({ task, nameOf, documents = [] }: {
   documents?: ProjectDocument[];
 }) {
   const [showAll, setShowAll] = useState(false);
+  const [viewing, setViewing] = useState<ViewableDoc | null>(null);
   if (!task.isCompleted) return null;
   const linked = documents.filter(d => d.taskId && d.taskId === task.id && d.url);
   const isImg = (d: ProjectDocument) => d.type === 'img' || /\.(jpe?g|png|webp|gif|heic)$/i.test(d.originalName || d.url || '');
-  const merge = (own: { url: string; name: string }[], extra: ProjectDocument[]) => {
+  const merge = (own: { url: string; name: string }[], extra: ProjectDocument[]): (ViewableDoc & { url: string })[] => {
     const seen = new Set(own.map(p => p.url));
-    return [...own, ...extra.filter(d => !seen.has(d.url!)).map(d => ({ url: d.url!, name: d.name }))];
+    return [
+      ...own.map(p => { const d = extra.find(d => d.url === p.url); return d ? { ...d, ...p } : p; }),
+      ...extra.filter(d => !seen.has(d.url!)).map(d => ({ ...d, url: d.url! })),
+    ];
   };
   const photos = merge(task.photos?.length ? task.photos : task.photoUrl ? [{ url: task.photoUrl, name: 'Photo' }] : [],
     linked.filter(d => isImg(d) && d.url !== task.signatureUrl));
@@ -94,10 +101,10 @@ export function TaskAnswers({ task, nameOf, documents = [] }: {
       {photos.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {visiblePhotos.map(p => (
-            <a key={p.url} href={p.url} target="_blank" rel="noreferrer" title={p.name} className="block">
+            <button type="button" key={p.url} title={p.name} aria-label={`Preview ${p.name}`} className="block" onClick={() => setViewing({ ...p, type: 'img' })}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.url} alt={p.name} loading="lazy" className="h-14 w-14 rounded-md border border-border-sub object-cover" />
-            </a>
+            </button>
           ))}
           {photos.length > SHOWN && (
             <button type="button" onClick={() => setShowAll(v => !v)}
@@ -108,16 +115,17 @@ export function TaskAnswers({ task, nameOf, documents = [] }: {
         </div>
       )}
       {files.map(f => (
-        <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] text-brand-red hover:underline">
+        <button type="button" key={f.url} onClick={() => setViewing(f)} aria-label={`Preview ${f.name}`} className="flex items-center gap-1 text-left text-[12px] text-brand-red hover:underline">
           <FileUp size={12} /> {f.name}
-        </a>
+        </button>
       ))}
       {task.signatureUrl && (
-        <a href={task.signatureUrl} target="_blank" rel="noreferrer" className="inline-block">
+        <button type="button" aria-label="Preview signature" onClick={() => setViewing({ name: 'Signature', url: task.signatureUrl, type: 'img' })} className="inline-block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img loading="lazy" decoding="async" src={task.signatureUrl} alt="Signature" className="h-10 rounded border border-border-sub bg-white px-1" />
-        </a>
+        </button>
       )}
+      {viewing && <DocumentViewer doc={viewing} onOpenChange={o => { if (!o) setViewing(null); }} />}
     </div>
   );
 }
@@ -177,7 +185,7 @@ async function typedSignatureBlob(text: string): Promise<Blob | null> {
  */
 async function upload(projectId: string, phaseId: string | undefined, task: Task, kind: string, blob: Blob, name: string, displayName?: string): Promise<string> {
   const safe = name.replace(/[^\w.-]+/g, '_').slice(-80);
-  const r = storageRef(storage, `projectDocuments/${projectId}/task-${task.id}-${kind}-${Date.now()}-${safe}`);
+  const r = storageRef(storage, `projectDocuments/${projectId}/task-${task.id}-${kind}-${Date.now()}-${crypto.randomUUID()}-${safe}`);
   await uploadBytes(r, blob, { contentType: blob.type || undefined });
   const url = await getDownloadURL(r);
   const ext = name.split('.').pop()?.toLowerCase() || '';

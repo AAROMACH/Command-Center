@@ -1,15 +1,10 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, addDoc, updateDoc, doc, getDocs, setDoc } from 'firebase/firestore';
-import { makeProjectPayoutId } from '@/lib/doc-ids';
-import { createDocId } from '@/lib/generateId';
-import { addPayoutToWeeklyLog, assertWeekOpen } from '@/lib/project-payout';
-import { weekOfForScheduleDate } from '@/lib/weekly-log-core';
-
-const currentWeekOf = () => weekOfForScheduleDate(undefined);
-import { ID_PREFIXES } from '@/lib/constants';
+import { collection, query, where, onSnapshot, updateDoc, doc } from 'firebase/firestore';
+import { createProjectPayout } from '@/lib/project-payout';
+import { businessToday } from '@/lib/weekly-log-core';
 import type { ProjectPayout, ProjectDailyLog, Technician } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +37,7 @@ const EMPTY_FORM = {
   payType: 'fixed' as ProjectPayout['payType'],
   amount: '',
   notes: '',
+  workDate: '',
 };
 
 export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
@@ -54,6 +50,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const requestKey = useRef<{ signature: string; id: string } | null>(null);
   const [generating, setGenerating] = useState<string | null>(null);
 
   // Filter state
@@ -89,15 +86,13 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
   const timesheetSummaries = useMemo(() => {
     return technicians
       .map(tech => {
-        const logs = projectLogs.filter(l => l.techId === tech.id);
+        const logs = projectLogs.filter(l => l.techId === tech.id && l.checkOutTime && l.hoursWorked > 0);
         if (logs.length === 0) return null;
         const totalHours = logs.reduce((sum, l) => sum + (l.hoursWorked || 0), 0);
         const rate = tech.hourlyRate || 0;
-        // Deduct hours already covered by existing timesheet payouts for this tech
-        const existingTimesheetHours = payouts
-          .filter(p => p.technicianId === tech.id && p.payoutSource === 'timesheet')
-          .reduce((sum, p) => sum + (p.hoursWorked || 0), 0);
-        const remainingHours = Math.max(0, totalHours - existingTimesheetHours);
+        const claimed = new Set(payouts.flatMap(p => p.timesheetLogIds || []));
+        const remaining = logs.filter(l => !claimed.has(l.id));
+        const remainingHours = remaining.reduce((sum, l) => sum + l.hoursWorked, 0);
         return {
           tech,
           logs,
@@ -105,7 +100,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
           rate,
           remainingHours,
           suggested: remainingHours * rate,
-          logIds: logs.map(l => l.id),
+          logIds: remaining.map(l => l.id),
         };
       })
       .filter(Boolean)
@@ -120,10 +115,6 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
     logIds: string[];
   }[];
 
-  // Manual / per-project payouts land on the current week's log.
-  const pushPayoutToWeeklyLog = (techId: string, payoutId: string, p: { projectId: string; amount: number; notes?: string }) =>
-    addPayoutToWeeklyLog(techId, payoutId, { ...p, weekOf: currentWeekOf(), workDate: new Date().toISOString().slice(0, 10) });
-
   async function handleGenerateTimesheetPayout(summary: typeof timesheetSummaries[0]) {
     if (summary.remainingHours <= 0) {
       toast({ title: 'All hours already have payout records', variant: 'destructive' });
@@ -135,29 +126,10 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
     }
     setGenerating(summary.tech.id);
     try {
-      await assertWeekOpen(summary.tech.id, currentWeekOf()); // never leave a payout that isn't on a log
-      const id = await makeProjectPayoutId();
-      const now = new Date().toISOString();
-      const amount = parseFloat(summary.suggested.toFixed(2));
-      const notes = `Auto-calculated: ${summary.remainingHours.toFixed(2)}h × $${summary.rate}/hr`;
-      await addDoc(collection(db, 'projectPayouts'), {
-        id,
-        projectId,
-        technicianId: summary.tech.id,
-        technicianName: summary.tech.name || '',
-        role: 'crew' as const,
-        payType: 'hourly' as const,
-        payoutSource: 'timesheet' as const,
-        amount,
-        hoursWorked: summary.remainingHours,
-        hourlyRate: summary.rate,
-        timesheetLogIds: summary.logIds,
-        notes,
-        status: 'pending' as const,
-        createdAt: now,
-      });
-      await pushPayoutToWeeklyLog(summary.tech.id, id, { projectId, amount, notes });
-      toast({ title: 'Timesheet payout record created' });
+      const result = await createProjectPayout({ techId: summary.tech.id, source: 'timesheet',
+        sessionIds: summary.logIds });
+      toast({ title: result.created ? 'Timesheet payout records created' : 'Already added',
+        description: `${result.hours}h across ${result.weeks.length} work weeks.` });
     } catch (e: any) {
       toast({ title: 'Failed to create payout record', description: e?.message, variant: 'destructive' });
     } finally {
@@ -172,25 +144,13 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
     }
     setSaving(true);
     try {
-      await assertWeekOpen(form.technicianId, currentWeekOf()); // never leave a payout that isn't on a log
-      const id = await makeProjectPayoutId();
-      const tech = technicians.find(t => t.id === form.technicianId);
-      const now = new Date().toISOString();
-      const amount = parseFloat(form.amount);
-      await addDoc(collection(db, 'projectPayouts'), {
-        id,
-        projectId,
-        technicianId: form.technicianId,
-        technicianName: tech?.name || '',
-        role: form.role,
-        payType: form.payType,
-        payoutSource: 'manual' as const,
-        amount,
-        notes: form.notes,
-        status: 'pending' as const,
-        createdAt: now,
-      });
-      await pushPayoutToWeeklyLog(form.technicianId, id, { projectId, amount, notes: form.notes });
+      const input = { techId: form.technicianId, source: 'manual' as const, projectId,
+        workDate: form.workDate || businessToday(), amount: Number(form.amount),
+        role: form.role, payType: form.payType, notes: form.notes };
+      const signature = JSON.stringify(input);
+      if (requestKey.current?.signature !== signature) requestKey.current = { signature, id: crypto.randomUUID() };
+      await createProjectPayout({ ...input, requestId: requestKey.current.id });
+      requestKey.current = null;
       toast({ title: 'Payout record added' });
       setForm(EMPTY_FORM);
       setIsAddOpen(false);
@@ -311,7 +271,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
                         size="sm"
                         disabled={!!generating || summary.remainingHours <= 0 || !summary.rate}
                         onClick={() => handleGenerateTimesheetPayout(summary)}
-                        className="h-7 text-[11px] font-bold bg-accent-gold/10 border border-accent-gold/30 text-accent-gold hover:bg-accent-gold hover:text-white transition-all"
+                        className="h-7 text-[11px] font-bold bg-accent-gold/10 border border-accent-gold/30 text-accent-gold hover:bg-accent-gold hover:text-on-warning transition-all"
                       >
                         {generating === summary.tech.id ? (
                           <Loader2 size={10} className="animate-spin mr-1" />
@@ -582,6 +542,10 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
               />
             </div>
 
+            <div className="space-y-1">
+              <Label htmlFor="payout-work-date">Work date (determines the pay week)</Label>
+              <Input id="payout-work-date" type="date" value={form.workDate || businessToday()} onChange={e => setForm(f => ({ ...f, workDate: e.target.value }))} />
+            </div>
             <div className="space-y-1.5">
               <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
               <Input

@@ -28,6 +28,16 @@ export default {
         lexend: ['Lexend', 'sans-serif'],
         plex: ['IBM Plex Sans', 'sans-serif'],
       },
+      // Text uses legible semantic tokens separately from decorative/fill colors.
+      // Keep backdrops and primary buttons as the approved Aaromach red/gold.
+      textColor: {
+        'on-positive': 'var(--on-positive)',
+        'on-warning': 'var(--on-warning)',
+        'on-problem': 'var(--on-problem)',
+        'brand-red': 'rgb(var(--text-red-rgb) / <alpha-value>)',
+        'brand-blue': 'rgb(var(--text-blue-rgb) / <alpha-value>)',
+        'accent-gold': 'rgb(var(--text-gold-rgb) / <alpha-value>)',
+      },
       colors: {
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',

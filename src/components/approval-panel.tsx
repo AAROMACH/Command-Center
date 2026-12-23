@@ -73,7 +73,7 @@ export function ApprovalPanel({ kind, approval, canApprove, approverLabel, onReq
       ) : (
         <div className="flex flex-wrap gap-2">
           {canApprove && (
-            <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-white" disabled={!!busy} onClick={() => run('approve', onApprove)}>
+            <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={!!busy} onClick={() => run('approve', onApprove)}>
               {busy === 'approve' ? <Loader2 size={13} className="mr-1 animate-spin" /> : <CheckCircle2 size={13} className="mr-1" />} Approve
             </Button>
           )}

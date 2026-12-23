@@ -18,7 +18,7 @@ type WorkOrdersClientProps = {
   workOrders: WorkOrder[];
   allWorkOrders: WorkOrder[];
   technicians: Technician[];
-  onWorkOrdersChange: (orders: WorkOrder[]) => void;
+  onWorkOrdersChange: (orders: WorkOrder[]) => void | Promise<void>;
   mode: 'unassigned' | 'assigned';
   dateAsc?: boolean;
   isDateSortActive?: boolean;

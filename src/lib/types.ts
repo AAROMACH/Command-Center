@@ -113,6 +113,7 @@ export type AssignmentHistoryEntry = {
 };
 
 export type WorkOrder = {
+  updatedAt?: string;
   id: string;
   workOrderId?: string;
   shortId?: string;
@@ -468,6 +469,8 @@ export type Project = {
   status: 'active' | 'on-hold' | 'completed';
   startDate: string;
   startTime?: string;
+  /** Explicit work dates and crew-specific exceptions; not attendance/pay records. */
+  projectSchedule?: import("./project-schedule").ProjectSchedule;
   estimatedDuration: string;
   /** Crew ids, derived from `team` on every team change (lib/project-access crewFields). */
   assignedTechnicianIds: string[]; 
@@ -566,6 +569,11 @@ export type ProjectDailyLog = {
   totalHours: string;
   checkInTime?: string;
   checkOutTime?: string;
+  /** Explicit local end date and absolute instants for overnight sessions. */
+  checkOutDate?: string;
+  checkInAt?: string;
+  checkOutAt?: string;
+  timeZone?: string;
   checkInLat?: number;
   checkInLng?: number;
   checkOutLat?: number;
@@ -591,6 +599,11 @@ export type ProjectDocument = {
   phaseId?: string;
   taskId?: string;
   url?: string;
+  /** Retention markers only — archival never deletes bytes or revokes URLs. */
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  restoredAt?: string;
+  restoredBy?: string;
 };
 
 export type TimesheetLog = {
@@ -1104,6 +1117,7 @@ export type InvoiceLineItem = {
   taxable?: boolean;
   /** Price-book source, e.g. `mat:<materialId>` / `svc:<id>`. */
   itemRef?: string;
+  adjustment?: 'deposit-credit' | 'approved-addon';
 };
 
 export type Invoice = {

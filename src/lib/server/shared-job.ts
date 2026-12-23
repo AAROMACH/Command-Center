@@ -12,7 +12,7 @@ const JOB_PRIVATE = [
   // Free-text history lines can mention pay changes ("pay $120 → $150").
   'history',
 ];
-const PROJECT_PRIVATE = ['addedParts', 'actualBudget', 'projectBudget', 'actualHours', 'estimatedHours'];
+const PROJECT_PRIVATE = ['addedParts', 'actualBudget', 'projectBudget', 'actualHours', 'estimatedHours', 'projectSchedule'];
 
 const strip = (doc: Record<string, unknown>, keys: string[]) => {
   const out = { ...doc };

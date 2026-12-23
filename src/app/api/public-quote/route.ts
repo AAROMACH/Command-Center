@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { adminApp } from '@/lib/firebase-admin';
+import { approvedQuoteTotal } from '@/lib/quote-deposit';
 import { buildProjectFromLead } from '@/lib/crm-handoff';
 import { deliverNotification, opsAdmins, usersById } from '@/lib/server/notify-delivery';
 
@@ -63,12 +64,16 @@ export async function GET(req: NextRequest) {
   const doc = await findByToken(token);
   if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const data = doc.data();
-  if (!VISIBLE.has(data.status)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-  if (data.status === 'sent') {
-    await doc.ref.update({ status: 'viewed', viewedAt: new Date().toISOString() });
-    data.status = 'viewed';
-  }
+  const data = await getFirestore(adminApp).runTransaction(async tx => {
+    const current = (await tx.get(doc.ref)).data();
+    if (!current || !VISIBLE.has(current.status)) return null;
+    if (current.status === 'sent') {
+      tx.update(doc.ref, { status: 'viewed', viewedAt: new Date().toISOString() });
+      current.status = 'viewed';
+    }
+    return current;
+  });
+  if (!data) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return NextResponse.json({ quote: { ...clientSafe(data), id: doc.id } });
 }
 
@@ -125,45 +130,33 @@ export async function POST(req: NextRequest) {
   }
   if (!doc) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const data = doc.data()!;
-  if (!ANSWERABLE.has(data.status)) {
-    return NextResponse.json({ error: 'This quote can no longer be answered' }, { status: 409 });
-  }
-
   const now = new Date().toISOString();
-  if (action === 'approve') {
-    const approverName = str(payload.approverName, 120);
-    const approverEmail = str(payload.approverEmail, 200);
-    if (!approverName || !approverEmail) {
-      return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
-    }
-    await doc.ref.update({
-      status: 'approved',
-      approvedAt: now,
-      approvedByName: approverName,
-      approvedByEmail: approverEmail,
-      approvalNote: str(payload.approvalNote, 2000) || null,
-      optionalChoices: sanitizeChoices(data.optionalChoices, payload.optionalChoices),
+  const approverName = str(payload.approverName, 120);
+  const approverEmail = str(payload.approverEmail, 200);
+  const rejectReason = str(payload.rejectReason, 2000);
+  if (action === 'approve' && (!approverName || !approverEmail)) return NextResponse.json({ error: 'Name and email are required' }, { status: 400 });
+  if (action === 'reject' && !rejectReason) return NextResponse.json({ error: 'A reason is required' }, { status: 400 });
+  const data = await getFirestore(adminApp).runTransaction(async tx => {
+    const current = (await tx.get(doc.ref)).data();
+    if (!current || !ANSWERABLE.has(current.status)) return null;
+    // Verify ownership/token on the exact record being changed.
+    if (token ? current.publicToken !== token : current.clientId !== doc.data()!.clientId) return null;
+    const patch = action === 'approve' ? {
+      status: 'approved', approvedAt: now, approvedByName: approverName,
+      approvedByEmail: approverEmail, approvalNote: str(payload.approvalNote, 2000) || null,
+      optionalChoices: sanitizeChoices(current.optionalChoices, payload.optionalChoices),
       updatedAt: now,
-    });
-  } else {
-    const rejectReason = str(payload.rejectReason, 2000);
-    if (!rejectReason) {
-      return NextResponse.json({ error: 'A reason is required' }, { status: 400 });
-    }
-    await doc.ref.update({
-      status: 'rejected',
-      rejectedAt: now,
-      rejectionReason: rejectReason,
-      updatedAt: now,
-    });
-  }
+    } : { status: 'rejected', rejectedAt: now, rejectionReason: rejectReason, updatedAt: now };
+    tx.update(doc.ref, patch);
+    return { ...current, ...patch } as FirebaseFirestore.DocumentData;
+  });
+  if (!data) return NextResponse.json({ error: 'This quote can no longer be answered' }, { status: 409 });
 
   if (typeof data.leadId === 'string' && data.leadId) {
     // Best effort — the customer's answer is already saved; a CRM sync
     // failure must not turn their approval into an error.
     try {
-      await syncLeadWithQuoteAnswer(data.leadId, doc.id, action === 'approve', Number(data.total) || 0, now, data);
+      await syncLeadWithQuoteAnswer(data.leadId, doc.id, action === 'approve', approvedQuoteTotal(data as Parameters<typeof approvedQuoteTotal>[0]), now, data);
     } catch (e) {
       console.error('public-quote: lead sync failed', e);
     }
@@ -201,18 +194,34 @@ async function syncLeadWithQuoteAnswer(leadId: string, quoteId: string, approved
     } else {
       await note(`Quote ${quoteId} approved by customer`);
     }
-    if (!ld.projectId) {
-      const projectId = await nextProjectId(fs);
-      const lead = { ...ld, id: leadId, estimatedValue: total || ld.estimatedValue } as any;
-      const surveys = (await fs.collection('siteSurveys').where('leadId', '==', leadId).get()).docs.map(d => ({ ...d.data(), id: d.id } as any));
-      await fs.collection('projects').doc(projectId).set({
+    const projectId = await nextProjectId(fs);
+    const quoteRef = fs.collection('quotes').doc(quoteId);
+    const surveys = (await fs.collection('siteSurveys').where('leadId', '==', leadId).get()).docs.map(d => ({ ...d.data(), id: d.id } as any));
+    const created = await fs.runTransaction(async tx => {
+      const latestLead = (await tx.get(leadRef)).data();
+      const latestQuote = (await tx.get(quoteRef)).data();
+      if (!latestLead || !latestQuote) throw new Error('Quote or lead not found.');
+      const linkedId = latestLead.projectId || latestQuote.convertedToProjectId;
+      if (linkedId && !linkedId.startsWith('project-')) {
+        const linked = (await tx.get(fs.collection('projects').doc(linkedId))).data();
+        if (!linked || (linked.sourceQuoteId && linked.sourceQuoteId !== quoteId)) throw new Error('Existing project requires lineage review.');
+        tx.update(leadRef, { projectId: linkedId, estimatedValue: total });
+        tx.update(quoteRef, { convertedToProjectId: linkedId });
+        return false;
+      }
+      const lead = { ...latestLead, id: leadId, estimatedValue: total } as any;
+      tx.set(fs.collection('projects').doc(projectId), {
         ...buildProjectFromLead(lead, {
-          quote: { id: quoteId, title: quote.title, scopeSummary: quote.scopeSummary, description: quote.description, total },
+          quote: { id: quoteId, title: latestQuote.title, scopeSummary: latestQuote.scopeSummary, description: latestQuote.description, total: latestQuote.total, optionalChoices: latestQuote.optionalChoices },
           surveys, createdBy: 'system', now,
         }),
         id: projectId,
       });
-      await leadRef.update({ projectId });
+      tx.update(leadRef, { projectId, estimatedValue: total });
+      tx.update(quoteRef, { convertedToProjectId: projectId });
+      return true;
+    });
+    if (created) {
       await note(`Handed off to ops — project ${projectId} created (on hold)`);
       await deliverNotification(fs, await opsAdmins(fs), {
         title: 'New project from sales',

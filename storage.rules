@@ -3,7 +3,7 @@ service firebase.storage {
   match /b/{bucket}/o {
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && activeAccount(userData());
     }
 
     // Mirror firestore.rules: read the user doc once and resolve roles from the
@@ -14,37 +14,44 @@ service firebase.storage {
       return request.auth == null ? {} : firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Match Firestore role gates: explicit inactive/pending/denied accounts
+    // are blocked; role-bearing legacy accounts without a status remain valid.
+    function activeAccount(d) {
+      return d != null && d.get('accountStatus', '') != 'inactive'
+          && !(d.get('approvalStatus', '') in ['pending', 'denied']);
+    }
+
     function isAdmin() {
       let d = userData();
-      return d.get('roles', []).hasAny(['super_admin', 'dispatch_admin', 'payroll_admin'])
-          || d.get('role', '') in ['admin', 'super_admin', 'dispatch_admin', 'payroll_admin'];
+      return activeAccount(d) && (d.get('roles', []).hasAny(['super_admin', 'dispatch_admin', 'payroll_admin'])
+          || d.get('role', '') in ['admin', 'super_admin', 'dispatch_admin', 'payroll_admin']);
     }
 
     // Older accounts' free-text role read like the app does (see firestore.rules legacyIsTech).
     function isTech() {
       let d = userData();
       let r = d.get('role', '').lower();
-      return d.get('roles', []).hasAny(['project_lead', 'field_technician', 'project_manager'])
+      return activeAccount(d) && (d.get('roles', []).hasAny(['project_lead', 'field_technician', 'project_manager'])
           || d.get('role', '') in ['tech', 'project_lead', 'field_technician', 'project_manager']
           || (r != '' && r != 'admin' && !r.matches('.*(dispatcher|payroll|client).*')
               && (r.matches('.*(lead|tech).*')
-                  || (!r.matches('.*sales.*') && r.matches('.*project.*') && r.matches('.*manager.*'))));
+                  || (!r.matches('.*sales.*') && r.matches('.*project.*') && r.matches('.*manager.*')))));
     }
 
     function isClient() {
       let d = userData();
-      return d.get('roles', []).hasAny(['client']) || d.get('role', '') == 'client';
+      return activeAccount(d) && (d.get('roles', []).hasAny(['client']) || d.get('role', '') == 'client');
     }
 
     function isSales() {
       let d = userData();
-      return d.get('roles', []).hasAny(['sales']) || d.get('role', '') == 'sales';
+      return activeAccount(d) && (d.get('roles', []).hasAny(['sales']) || d.get('role', '') == 'sales');
     }
 
     function officeDocumentAccess() {
       let d = userData();
-      return d.get('roles', []).hasAny(['super_admin']) || d.get('role', '') in ['admin', 'super_admin']
-          || (isAdmin() && !isSales());
+      return activeAccount(d) && (d.get('roles', []).hasAny(['super_admin']) || d.get('role', '') in ['admin', 'super_admin']
+          || (isAdmin() && !isSales()));
     }
 
     function ownsSurvey(id) {
@@ -75,9 +82,15 @@ service firebase.storage {
                    && (isAdmin() || isTech()
                        || (isClient()
                            && firestore.get(/databases/(default)/documents/projects/$(projectId)).data.client == userData().clientCompany));
-      allow write: if isSignedIn()
+      allow create: if resource == null && isSignedIn()
                    && (isAdmin() || isTech())
                    && request.resource.size < 10 * 1024 * 1024;
+      // The explicit absent-resource check also protects upload endpoints
+      // that classify a same-name upload as a create operation.
+      // Uploaded project evidence and historical documents are immutable.
+      // Archive/restore changes metadata only, never byte access or URL tokens.
+      allow update, delete: if false;
+
     }
 
     // Personnel documents: admin upload + tech self-upload; admin reads all,
@@ -101,7 +114,8 @@ service firebase.storage {
     // Service request attachments: public form uploads (no auth required)
     match /serviceRequests/{requestId}/attachments/{filename} {
       allow read: if isSignedIn() && isAdmin();
-      allow create: if request.resource.size < 10 * 1024 * 1024
+      allow create: if (request.auth == null || isSignedIn())
+                    && request.resource.size < 10 * 1024 * 1024
                     && (request.resource.contentType.matches('image/.*')
                         || request.resource.contentType == 'application/pdf'
                         || request.resource.contentType == 'application/msword'
@@ -160,12 +174,12 @@ service firebase.storage {
 
     // Message image attachments: each user writes only to their own folder
     match /messageImages/{userId}/{fileName} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
                     && request.auth.uid == userId
                     && request.resource.size < 10 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
-      allow update, delete: if request.auth != null
+      allow update, delete: if isSignedIn()
                              && request.auth.uid == userId;
     }
   }

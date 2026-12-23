@@ -55,13 +55,24 @@ TableFooter.displayName = "TableFooter"
 const TableRow = React.forwardRef<
   HTMLTableRowElement,
   React.HTMLAttributes<HTMLTableRowElement>
->(({ className, ...props }, ref) => (
+>(({ className, onClick, onKeyDown, tabIndex, ...props }, ref) => (
   <tr
     ref={ref}
     className={cn(
       "border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+      onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
       className
     )}
+    tabIndex={tabIndex ?? (onClick ? 0 : undefined)}
+    onClick={onClick}
+    onKeyDown={onClick || onKeyDown ? event => {
+      onKeyDown?.(event);
+      // A nested link, checkbox or action already owns its keyboard behavior.
+      if (!event.defaultPrevented && onClick && event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        event.currentTarget.click();
+      }
+    } : undefined}
     {...props}
   />
 ))
@@ -75,7 +86,7 @@ const TableHead = React.forwardRef<
     ref={ref}
     className={cn(
       // One header look everywhere (UI plan); callers keep alignment/width.
-      "h-10 px-4 text-left align-middle text-[10px] font-semibold uppercase tracking-wider text-text-muted [&:has([role=checkbox])]:pr-0",
+      "h-10 px-4 text-left align-middle text-xs font-semibold tracking-normal text-text-secondary [&:has([role=checkbox])]:pr-0",
       tableHeadClasses(className)
     )}
     {...props}

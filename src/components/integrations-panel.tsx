@@ -143,7 +143,7 @@ export function IntegrationsPanel() {
                       {busy === 'disconnect' ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : <Unplug size={13} className="mr-1.5" />} Disconnect
                     </Button>
                   ) : (
-                    <Button size="sm" className="h-9 bg-text-green hover:bg-text-green/90 text-white" disabled={!!busy} onClick={connect}>
+                    <Button size="sm" className="h-9 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={!!busy} onClick={connect}>
                       {busy === 'connect' ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : <Link2 size={13} className="mr-1.5" />} Connect
                     </Button>
                   )
@@ -239,7 +239,7 @@ function QboSyncBox() {
           <p className="text-[11px] text-text-muted">Drafts aren’t sent. Invoices already paid in QuickBooks aren’t changed.</p>
           <div className="flex flex-wrap gap-2">
             {!nothing && (
-              <Button size="sm" className="h-9 bg-text-green hover:bg-text-green/90 text-white" disabled={!!busy} onClick={run}>
+              <Button size="sm" className="h-9 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={!!busy} onClick={run}>
                 {busy === 'run' ? <Loader2 size={13} className="mr-1.5 animate-spin" /> : null} {busy === 'run' ? 'Syncing…' : 'Sync now'}
               </Button>
             )}

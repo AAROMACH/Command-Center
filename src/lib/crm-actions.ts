@@ -1,5 +1,5 @@
 import { db } from './firebase';
-import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, query, runTransaction, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { createDocId } from './generateId';
 import { ID_PREFIXES } from './constants';
 import { buildProjectFromLead } from './crm-handoff';
@@ -79,8 +79,25 @@ export async function handOffToOps(lead: Lead, quotes: Quote[], userId: string, 
     .filter(q => (q.leadId === lead.id || (lead.quoteIds || []).includes(q.id)) && (q.status === 'approved' || q.status.startsWith('converted')))
     .sort((a, b) => (b.approvedAt || b.updatedAt || '').localeCompare(a.approvedAt || a.updatedAt || ''))[0];
   const projectId = await createDocId(ID_PREFIXES.PROJECT);
-  await setDoc(doc(db, 'projects', projectId), { ...buildProjectFromLead(lead, { quote, surveys: surveys.filter(s => s.leadId === lead.id), createdBy: userId }), id: projectId });
-  await updateDoc(doc(db, 'leads', lead.id), { projectId, updatedAt: new Date().toISOString() });
+  const result = await runTransaction(db, async tx => {
+    const leadRef = doc(db, 'leads', lead.id);
+    const freshLead = await tx.get(leadRef);
+    if (!freshLead.exists()) throw new Error('Lead not found.');
+    const current = { ...freshLead.data(), id: lead.id } as Lead;
+    if (current.projectId) return current.projectId;
+    const freshQuote = quote ? await tx.get(doc(db, 'quotes', quote.id)) : null;
+    if (quote && !freshQuote?.exists()) throw new Error('Quote not found.');
+    const currentQuote = freshQuote?.exists() ? { ...freshQuote.data(), id: freshQuote.id } as Quote : null;
+    const linked = currentQuote?.convertedToProjectId;
+    if (linked && !linked.startsWith('project-')) {
+      tx.update(leadRef, { projectId: linked, updatedAt: new Date().toISOString() });
+      return linked;
+    }
+    tx.set(doc(db, 'projects', projectId), { ...buildProjectFromLead(current, { quote: currentQuote, surveys: surveys.filter(s => s.leadId === lead.id), createdBy: userId }), id: projectId });
+    tx.update(leadRef, { projectId, updatedAt: new Date().toISOString() });
+    return projectId;
+  });
+  if (result !== projectId) return result;
   await logLeadActivity(lead.id, { type: 'note', description: `Handed off to ops — project ${projectId} created (on hold)`, createdBy: userId }, false);
   // Fire-and-forget: the hand-off is done whether or not the alert lands.
   NotificationService.notifyAdmins(

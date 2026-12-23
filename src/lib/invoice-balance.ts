@@ -70,9 +70,12 @@ export function statusForBalance(
   current: Invoice['status'],
   balance: number,
   total: number,
-): 'paid' | 'partial' | null {
-  if (!(total > 0)) return null;
+  dueDate?: string,
+  today = new Date().toISOString().slice(0, 10),
+): 'paid' | 'partial' | 'sent' | 'overdue' | null {
+  if (!isIssuedInvoice({ status: current }) || !(total > 0) || !Number.isFinite(balance) || balance < 0 || balance > total) return null;
   if (balance <= 0) return current === 'paid' ? null : 'paid';
   if (balance < total) return current === 'partial' ? null : 'partial';
+  if (current === 'paid' || current === 'partial') return dueDate && dueDate.slice(0, 10) < today ? 'overdue' : 'sent';
   return null;
 }

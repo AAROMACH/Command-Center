@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { adminApp } from '@/lib/firebase-admin';
+import { isAccountEnabled } from '@/lib/account-access';
 import { isAdmin } from '@/lib/permissions';
 import { computeProjectEconomics, withoutPayRates } from '@/lib/project-economics';
 import type { Project, ProjectDailyLog, Expense, Invoice, Quote } from '@/lib/types';
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!projectSnap.exists) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   const project = { ...projectSnap.data(), id } as Project;
   const assignedManager = (project.team || []).some(m => m.techId === uid && m.role === 'Project Manager');
-  if (!assignedManager && !isAdmin(userSnap.data() as any)) {
+  if (!isAccountEnabled(userSnap.data() as any) || (!assignedManager && !isAdmin(userSnap.data() as any))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 

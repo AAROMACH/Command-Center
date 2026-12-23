@@ -1,6 +1,7 @@
 'use client';
 import { ClientField, SiteAddressField, clientByName, useClientDirectory } from '@/components/client-fields';
 import { PolishWriting } from '@/components/polish-writing';
+import { mutateProject } from '@/lib/project-time-api';
 import { createProjectInvoice } from '@/lib/project-billing';
 import { usePricingSettings } from '@/hooks/use-billing';
 import { projectLead } from '@/components/project-views';
@@ -92,6 +93,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
     const [activeTab, setActiveTab] = useState('overview');
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [editedProject, setEditedProject] = useState<Project>(project);
+    const [editBase, setEditBase] = useState<Project>(project);
     const dir = useClientDirectory();
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
     
@@ -158,9 +160,15 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
     const handleSaveEdit = async () => {
         try {
             const docRef = doc(db, 'projects', project.id);
-            await updateDoc(docRef, {
-                ...editedProject
-            });
+            const fields = ['name', 'client', 'clientId', 'location', 'onsiteContactName', 'onsiteContactPhone', 'scope',
+                'siteAccessInstructions', 'startDate', 'startTime', 'estimatedDuration', 'projectBudget', 'estimatedHours', 'status'] as const;
+            const patch = Object.fromEntries(fields.filter(k => editedProject[k] !== editBase[k] && editedProject[k] !== undefined)
+                .map(k => [k, editedProject[k]]));
+            if (patch.status === 'completed') {
+                await mutateProject(project.id, { action: 'close', patch });
+            } else if (Object.keys(patch).length) {
+                await updateDoc(docRef, patch);
+            }
             if (editedProject.status !== project.status) {
                 NotificationService.notifyProjectManagers(project.id, 'Project status changed',
                     `${project.name} is now ${editedProject.status} (was ${project.status}).`, false);
@@ -179,7 +187,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
     const handleArchive = async () => {
         try {
             const docRef = doc(db, 'projects', project.id);
-            await updateDoc(docRef, { status: 'completed' });
+            await mutateProject(project.id, { action: 'close' });
             NotificationService.notifyProjectManagers(project.id, 'Project closed', `${project.name} was marked completed.`, false);
             await draftInvoiceOnClose();
             setIsEditOpen(false);
@@ -203,7 +211,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                 </Link>
                 <div className="detail-breadcrumb">/ <span>{project.name}</span></div>
                 <div className="ml-auto flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { setEditedProject(project); setIsEditOpen(true); }} className="h-8 !text-[10px]">
+                    <Button variant="outline" size="sm" onClick={() => { setEditedProject(project); setEditBase(project); setIsEditOpen(true); }} className="h-8 !text-[10px]">
                         {isReadOnly ? <Eye size={12} className="mr-1.5"/> : <Edit size={12} className="mr-1.5"/>}
                         {isReadOnly ? 'View details' : 'Edit project'}
                     </Button>
@@ -247,7 +255,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                 {activeTab === 'overview' && <OverviewTab project={project} allTechnicians={technicians} dailyLogs={timesheets} showMoney={!manager || isAssignedManager(project, currentUser?.id)} economicsFromServer={manager} />}
                 {activeTab === 'milestones' && <MilestonesTab project={project} technicians={technicians} documents={documents} />}
                 {activeTab === 'documents' && <DocumentsTab project={project} documents={documents} />}
-                {activeTab === 'timesheets' && <TimesheetsTab timesheets={timesheets} technicians={technicians} project={project} />}
+                {activeTab === 'timesheets' && <TimesheetsTab timesheets={timesheets} technicians={technicians} project={project} canCorrect={isAdmin(currentUser)} />}
                 {activeTab === 'payouts' && !manager && <PayoutsTab projectId={project.id} technicians={technicians} />}
             </div>
 

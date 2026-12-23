@@ -566,6 +566,11 @@ export type ProjectDailyLog = {
   totalHours: string;
   checkInTime?: string;
   checkOutTime?: string;
+  /** Explicit local end date and absolute instants for overnight sessions. */
+  checkOutDate?: string;
+  checkInAt?: string;
+  checkOutAt?: string;
+  timeZone?: string;
   checkInLat?: number;
   checkInLng?: number;
   checkOutLat?: number;

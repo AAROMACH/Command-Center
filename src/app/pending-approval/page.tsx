@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { isAccountEnabled } from '@/lib/account-access';
 import { getPortalAccess, getAvailablePortals } from '@/lib/permissions';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { Button } from '@/components/ui/button';
@@ -50,9 +51,9 @@ export default function PendingApprovalPage() {
       if (!snap.exists()) return;
       const data = { ...snap.data(), id: snap.id } as Technician;
 
-      if (data.approvalStatus === 'denied') {
+      if (data.approvalStatus === 'denied' || data.accountStatus === 'inactive') {
         setApprovalStatus('denied');
-        setDenialReason(data.denialReason || null);
+        setDenialReason(data.accountStatus === 'inactive' ? 'This account is inactive. Contact the office.' : data.denialReason || null);
         return;
       }
 
@@ -65,7 +66,7 @@ export default function PendingApprovalPage() {
       const isApproved = data.approvalStatus === 'approved'
         || (data.approvalStatus !== 'pending' && ((data.roles?.length ?? 0) > 0 || !!data.role));
 
-      if (isApproved) {
+      if (isAccountEnabled(data) && isApproved) {
         redirectApprovedUser(uid, data);
       }
     } finally {
@@ -89,9 +90,9 @@ export default function PendingApprovalPage() {
         if (!snap.exists()) return;
         const data = { ...snap.data(), id: snap.id } as Technician;
 
-        if (data.approvalStatus === 'denied') {
+        if (data.approvalStatus === 'denied' || data.accountStatus === 'inactive') {
           setApprovalStatus('denied');
-          setDenialReason(data.denialReason || null);
+          setDenialReason(data.accountStatus === 'inactive' ? 'This account is inactive. Contact the office.' : data.denialReason || null);
           return;
         }
 
@@ -99,7 +100,7 @@ export default function PendingApprovalPage() {
           || (data.roles?.length ?? 0) > 0
           || !!data.role;
 
-        if (isApproved) {
+        if (isAccountEnabled(data) && isApproved) {
           redirectApprovedUser(fbUser.uid, data);
         } else {
           setApprovalStatus('pending');

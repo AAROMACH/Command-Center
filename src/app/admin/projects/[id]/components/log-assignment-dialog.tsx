@@ -1,7 +1,8 @@
 
 'use client';
 
-import { useState } from 'react';
+import { localInstant } from '@/lib/project-time';
+import { useState, useRef } from 'react';
 import type { Technician, TimesheetLog } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
@@ -19,12 +20,13 @@ type LogAssignmentDialogProps = {
     setIsOpen: (open: boolean) => void;
     technicians: Technician[];
     projectId: string;
-    onLogAdded: (newLog: any) => void;
+    onLogAdded: (newLog: any) => Promise<void>;
 };
 
 const defaultLogState = {
     techId: '',
     date: format(new Date(), 'yyyy-MM-dd'),
+    checkOutDate: format(new Date(), 'yyyy-MM-dd'),
     checkInTime: '09:00',
     checkOutTime: '17:00',
     logSummary: '',
@@ -36,60 +38,31 @@ export function LogAssignmentDialog({ isOpen, setIsOpen, technicians, projectId,
 
     const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
-        setLogData({ ...logData, [name]: value });
+        setLogData(prev => ({ ...prev, [name]: value, ...(name === 'date' && prev.checkOutDate === prev.date ? { checkOutDate: value } : {}) }));
     };
 
     const handleSelectChange = (name: string, value: string) => {
         setLogData({ ...logData, [name]: value });
     };
     
-    const handleSubmit = () => {
-        if (!logData.techId || !logData.date || !logData.checkInTime || !logData.checkOutTime) {
-            toast({
-                variant: 'destructive',
-                title: 'Missing details',
-                description: 'Technician, date, check-in and check-out are required.',
-            });
-            return;
-        }
-
-        const checkIn = new Date(`${logData.date}T${logData.checkInTime}`);
-        const checkOut = new Date(`${logData.date}T${logData.checkOutTime}`);
-        const diffMs = checkOut.getTime() - checkIn.getTime();
-
-        if (diffMs < 0) {
-            toast({
-                variant: 'destructive',
-                title: 'Check the times',
-                description: 'Check-out time must follow check-in time.',
-            });
-            return;
-        }
-
-        const totalMinutes = Math.round(diffMs / 60000);
-        const hours = Math.floor(totalMinutes / 60);
-        const minutes = totalMinutes % 60;
-
-        const newLog = {
-            assignmentId: `ts-${new Date().getTime()}`,
-            projectId,
-            techId: logData.techId,
-            date: logData.date,
-            checkInTime: logData.checkInTime, // Store raw HH:mm
-            checkOutTime: logData.checkOutTime, // Store raw HH:mm
-            totalHours: `${hours}h ${minutes}m`,
-            totalMinutes,
-            workSummary: logData.logSummary || 'Manual entry',
-            taskIdsCompleted: [],
-            taskIdsProgressed: [],
-            phaseIdsWorked: [],
-            materialsUsed: [],
-            photoUrls: [],
-        };
-
-        onLogAdded(newLog);
-        setIsOpen(false);
-        setLogData(defaultLogState);
+    const [saving, setSaving] = useState(false);
+    const entryId = useRef<string | null>(null);
+    const handleSubmit = async () => {
+        if (saving) return;
+        try {
+            if (!logData.techId) throw new Error('Choose a technician.');
+            const checkInAt = localInstant(logData.date, logData.checkInTime);
+            const checkOutAt = localInstant(logData.checkOutDate, logData.checkOutTime);
+            if (Date.parse(checkOutAt) < Date.parse(checkInAt)) throw new Error('Set the actual check-out date and time.');
+            setSaving(true);
+            entryId.current ||= 'manual_' + crypto.randomUUID();
+            await onLogAdded({ ...logData, entryId: entryId.current, checkInAt, checkOutAt, workSummary: logData.logSummary || 'Manual entry' });
+            entryId.current = null;
+            setIsOpen(false);
+            setLogData(defaultLogState);
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Session not saved', description: e.message });
+        } finally { setSaving(false); }
     };
 
     return (
@@ -126,6 +99,8 @@ export function LogAssignmentDialog({ isOpen, setIsOpen, technicians, projectId,
                              <Input id="checkInTime" name="checkInTime" type="time" value={logData.checkInTime} onChange={handleInputChange} className="bg-bg-primary h-10 text-xs" />
                         </div>
                         <div className="space-y-2 text-left">
+                             <Label htmlFor="checkOutDate">Check-out date</Label>
+                             <Input id="checkOutDate" name="checkOutDate" type="date" value={logData.checkOutDate} onChange={handleInputChange} />
                              <Label htmlFor="checkOutTime" className="text-[10px] font-bold text-text-muted">Check-out</Label>
                              <Input id="checkOutTime" name="checkOutTime" type="time" value={logData.checkOutTime} onChange={handleInputChange} className="bg-bg-primary h-10 text-xs" />
                         </div>
@@ -137,7 +112,7 @@ export function LogAssignmentDialog({ isOpen, setIsOpen, technicians, projectId,
                 </div>
                 <DialogFooter className="p-6 border-t border-border-sub bg-bg-tertiary/30">
                     <Button variant="outline" onClick={() => setIsOpen(false)} className="h-11 px-8 font-bold uppercase text-[10px] tracking-wider">Discard</Button>
-                    <Button onClick={handleSubmit} className="bg-brand-red hover:bg-brand-red-hover h-11 px-10 font-bold uppercase text-[10px] tracking-wider text-white">Save session</Button>
+                    <Button disabled={saving} onClick={handleSubmit} className="bg-brand-red hover:bg-brand-red-hover h-11 px-10 font-bold uppercase text-[10px] tracking-wider text-white">Save session</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -4,7 +4,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && activeAccount(userData());
     }
 
     // The caller's user doc, or {} for a guest (public forms, invoice/quote
@@ -14,28 +14,34 @@ service cloud.firestore {
       return request.auth == null ? {} : get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Missing status remains valid for legacy role-bearing accounts. Explicit
+    // pending, denied and inactive accounts cannot exercise their roles.
+    function activeAccount(d) {
+      return d != null && d.get('accountStatus', '') != 'inactive'
+          && !(d.get('approvalStatus', '') in ['pending', 'denied']);
+    }
     // Office operations roles. Project Manager is a technician role now
     // (isProjectManager) and Sales an external one (isSales).
     function isAdmin() {
       let d = userData();
-      return d.get('roles', []).hasAny(['super_admin', 'dispatch_admin', 'payroll_admin'])
-          || d.get('role', '') in ['admin', 'super_admin', 'dispatch_admin', 'payroll_admin'];
+      return activeAccount(d) && (d.get('roles', []).hasAny(['super_admin', 'dispatch_admin', 'payroll_admin'])
+          || d.get('role', '') in ['admin', 'super_admin', 'dispatch_admin', 'payroll_admin']);
     }
 
     // Runs every project from the Tech Portal (no pay, no admin pages).
     function isProjectManager() {
       let d = userData();
       let r = d.get('role', '').lower();
-      return d.get('roles', []).hasAny(['project_manager']) || r == 'project_manager'
+      return activeAccount(d) && (d.get('roles', []).hasAny(['project_manager']) || r == 'project_manager'
           // Legacy "Project Manager" (app: normalizeLegacyRole).
-          || (!r.matches('.*(dispatcher|payroll|client|lead|tech|sales).*') && r.matches('.*project.*') && r.matches('.*manager.*'));
+          || (!r.matches('.*(dispatcher|payroll|client|lead|tech|sales).*') && r.matches('.*project.*') && r.matches('.*manager.*')));
     }
 
     // Legacy accounts with only role: 'admin' (no roles array) are treated as
     // super admins, as the app does (normalizeLegacyRole).
     function isSuperAdmin() {
       let d = userData();
-      return d.get('roles', []).hasAny(['super_admin']) || d.get('role', '') in ['super_admin', 'admin'];
+      return activeAccount(d) && (d.get('roles', []).hasAny(['super_admin']) || d.get('role', '') in ['super_admin', 'admin']);
     }
 
     // ── Internal approval of quotes and invoices (lib/approvals) ──
@@ -58,8 +64,8 @@ service cloud.firestore {
 
     function isPayrollAdmin() {
       let d = userData();
-      return d.get('roles', []).hasAny(['super_admin', 'payroll_admin'])
-          || d.get('role', '') in ['super_admin', 'payroll_admin', 'admin'];
+      return activeAccount(d) && (d.get('roles', []).hasAny(['super_admin', 'payroll_admin'])
+          || d.get('role', '') in ['super_admin', 'payroll_admin', 'admin']);
     }
 
     // ── Who may change which parts of a user doc ─────────────────────────
@@ -87,7 +93,7 @@ service cloud.firestore {
     }
     function isDispatchAdmin() {
       let d = userData();
-      return d.get('roles', []).hasAny(['dispatch_admin']) || d.get('role', '') == 'dispatch_admin';
+      return activeAccount(d) && (d.get('roles', []).hasAny(['dispatch_admin']) || d.get('role', '') == 'dispatch_admin');
     }
     // Making someone a Project Manager (or taking it away) is for dispatch
     // and super admins — not payroll.
@@ -133,14 +139,14 @@ service cloud.firestore {
     }
     function isTech() {
       let d = userData();
-      return d.get('roles', []).hasAny(['project_lead', 'field_technician', 'project_manager'])
+      return activeAccount(d) && (d.get('roles', []).hasAny(['project_lead', 'field_technician', 'project_manager'])
           || d.get('role', '') in ['tech', 'project_lead', 'field_technician', 'project_manager']
-          || legacyIsTech();
+          || legacyIsTech());
     }
 
     function isClient() {
       let d = userData();
-      return d.get('roles', []).hasAny(['client']) || d.get('role', '') == 'client';
+      return activeAccount(d) && (d.get('roles', []).hasAny(['client']) || d.get('role', '') == 'client');
     }
 
     // A tech's own record must stay theirs on update (no handing a log,
@@ -197,7 +203,7 @@ service cloud.firestore {
 
     function isSales() {
       let d = userData();
-      return d.get('roles', []).hasAny(['sales']) || d.get('role', '') == 'sales';
+      return activeAccount(d) && (d.get('roles', []).hasAny(['sales']) || d.get('role', '') == 'sales');
     }
 
     // ── Messaging permission enforcement ────────────────────────────────
@@ -235,7 +241,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
       allow create: if adminMayCreateUser()
           || (request.auth != null
               && request.auth.uid == userId
@@ -437,11 +443,13 @@ service cloud.firestore {
           || (isClient() && resource.data.get('projectId', null) != null
               && isMyCompanyProject(resource.data.projectId))
       );
-      allow create: if isAdmin() || isProjectManager()
-          || (isTech() && request.resource.data.techId == request.auth.uid);
-      allow update: if isAdmin() || isProjectManager()
-          || (isTech() && resource.data.techId == request.auth.uid && keepsField('techId'));
-      allow delete: if isAdmin() || isProjectManager();
+      // Time, ownership, totals and closure are server-managed atomically.
+      // A field technician may still update only their own work notes.
+      allow create, delete: if false;
+      allow update: if isTech() && resource.data.techId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workSummary'])
+          && request.resource.data.workSummary is string;
+
     }
 
     // A client's company, or '' when the account has none (never matches a
@@ -479,13 +487,16 @@ service cloud.firestore {
               && request.resource.data.assignedTechnicianIds.size() == 0);
       // PM: any project. The named lead and the crew: their project, but not
       // who is on it, its status, client or budget (those are the PM's).
-      allow update: if isAdmin()
+      allow update: if keepsField('actualHours')
+          && (resource.data.get('status', '') != 'completed' || keepsField('phases'))
+          && (request.resource.data.get('status', '') != 'completed' || keepsField('status'))
+          && (isAdmin()
           || isProjectManager()
           // The project's own Project Manager (team role) runs it fully from
           // the Tech Portal, like a PM — this project only.
           || (isTech() && resource.data.get('team', []).hasAny([{'techId': request.auth.uid, 'role': 'Project Manager'}]))
           || (isTech() && onProjectDoc(resource.data)
-              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(projectControlKeys()));
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(projectControlKeys())));
       allow delete: if isSuperAdmin();
     }
 

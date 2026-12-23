@@ -109,6 +109,7 @@ export default function TechProjectDetailPage() {
           dailyLogs={dailyLogs}
           technicians={technicians}
           documents={documents}
+          canWork={onCrew}
           canLead={canLeadProject(user, project)}
           isManager={isAssignedManager(project, user?.id)}
       />

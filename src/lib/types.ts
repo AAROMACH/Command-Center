@@ -591,6 +591,11 @@ export type ProjectDocument = {
   phaseId?: string;
   taskId?: string;
   url?: string;
+  /** Retention markers only — archival never deletes bytes or revokes URLs. */
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  restoredAt?: string;
+  restoredBy?: string;
 };
 
 export type TimesheetLog = {

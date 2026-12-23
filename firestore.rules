@@ -491,9 +491,17 @@ service cloud.firestore {
 
     match /projectDocuments/{id} {
       allow read: if isSignedIn() && (isAdmin() || isTech());
-      allow create: if isAdmin() || isTech();
-      allow delete: if isAdmin() || isProjectManager()
-          || (isTech() && resource.data.get('projectId', null) is string && leadsProject(resource.data.projectId));
+      allow create: if (isAdmin() || isTech())
+          && !request.resource.data.keys().hasAny(['archivedAt', 'archivedBy', 'restoredAt', 'restoredBy']);
+      // Archive/restore is an authenticated server workflow that validates
+      // project/evidence references. Existing metadata is immutable in clients.
+      allow update, delete: if false;
+    }
+
+    match /projectDocumentRetentionEvents/{id} {
+      // Append-only server audit entries; ordinary clients cannot forge them.
+      allow read: if isAdmin() || isProjectManager();
+      allow write: if false;
     }
 
     match /clients/{id} {

@@ -185,7 +185,7 @@ async function typedSignatureBlob(text: string): Promise<Blob | null> {
  */
 async function upload(projectId: string, phaseId: string | undefined, task: Task, kind: string, blob: Blob, name: string, displayName?: string): Promise<string> {
   const safe = name.replace(/[^\w.-]+/g, '_').slice(-80);
-  const r = storageRef(storage, `projectDocuments/${projectId}/task-${task.id}-${kind}-${Date.now()}-${safe}`);
+  const r = storageRef(storage, `projectDocuments/${projectId}/task-${task.id}-${kind}-${Date.now()}-${crypto.randomUUID()}-${safe}`);
   await uploadBytes(r, blob, { contentType: blob.type || undefined });
   const url = await getDownloadURL(r);
   const ext = name.split('.').pop()?.toLowerCase() || '';

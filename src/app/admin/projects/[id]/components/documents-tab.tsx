@@ -9,7 +9,9 @@ import {
   FileText,
   Image as ImageIcon,
   Eye,
-  Trash2,
+  Archive,
+  ArchiveRestore,
+  LockKeyhole,
   Milestone,
   Plus,
   User,
@@ -22,11 +24,13 @@ import {
 import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { canManageDocumentArchive, documentArchiveBlock, isArchivedDocument } from '@/lib/project-document-retention';
+import { useAuth } from '@/contexts/auth-context';
 import { auth, db } from '@/lib/firebase';
 import { NotificationService } from '@/lib/notification-service';
 import { uploadFile } from '@/lib/upload';
 import { DocumentViewer } from '@/components/document-viewer';
-import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { format } from 'date-fns';
@@ -56,6 +60,9 @@ const DocIcon = ({ type }: { type: ProjectDocument['type'] }) => {
 
 export function DocumentsTab({ project, documents }: DocumentsTabProps) {
     const { toast } = useToast();
+    const { user } = useAuth();
+    const canArchive = canManageDocumentArchive(user, user?.id, project);
+    const [archivingId, setArchivingId] = useState<string | null>(null);
     // Naming Dialog State
     const [isNamingOpen, setIsNamingOpen] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -66,7 +73,10 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
         taskId?: string;
     } | null>(null);
 
-    const preSiteDocs = documents.filter(doc => !doc.phaseId);
+    const activeDocs = documents.filter(d => !isArchivedDocument(d));
+    const archivedDocs = documents.filter(isArchivedDocument);
+    const phaseIds = new Set((project.phases || []).map(p => p.id));
+    const preSiteDocs = activeDocs.filter(d => !d.phaseId || !phaseIds.has(d.phaseId));
 
     const handleFileSelect = (file: File, phaseId?: string, taskId?: string) => {
         if (file.size > 10 * 1024 * 1024) {
@@ -97,7 +107,7 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
         setIsUploading(true);
 
         try {
-            const storagePath = `projectDocuments/${project.id}/${Date.now()}-${file.name}`;
+            const storagePath = `projectDocuments/${project.id}/${Date.now()}-${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
             const { url, size } = await uploadFile(storagePath, file);
 
             const docData: any = {
@@ -131,16 +141,25 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
         }
     };
 
-    const handleDeleteDoc = async (id: string) => {
-        // Every delete button lands here — always confirm first.
-        const name = documents.find(d => d.id === id)?.name || 'this file';
-        if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
+    const handleArchiveDoc = async (document: ProjectDocument, action: 'archive' | 'restore') => {
+        if (!canArchive || archivingId) return;
+        if (action === 'archive' && documentArchiveBlock(document, project, [], activeDocs)) return;
+        if (action === 'archive' && !confirm(`Archive "${document.name}"? It will move to Archived documents. The original file, history, permissions and existing links remain intact. You can restore it.`)) return;
+        setArchivingId(document.id);
         try {
-            await deleteDoc(doc(db, 'projectDocuments', id));
-            toast({ variant: "destructive", title: "File deleted", description: "Document deleted." });
+            const token = await auth.currentUser?.getIdToken();
+            if (!token) throw new Error('Sign in again.');
+            const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/documents/${encodeURIComponent(document.id)}/retention`, {
+                method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action })
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error || 'Document status could not be saved.');
+            toast({ title: action === 'archive' ? 'Document archived' : 'Document restored',
+                description: action === 'archive' ? 'File and existing links retained.' : 'File is back in active documents.' });
         } catch (e: any) {
-            toast({ variant: 'destructive', title: 'Deletion Failed', description: e.message });
-        }
+            toast({ variant: 'destructive', title: 'Document not changed', description: e.message });
+        } finally { setArchivingId(null); }
     };
 
     // Opens the file in the in-app viewer (it has its own Download button),
@@ -193,7 +212,9 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
                                 </button>
                                 <div className="flex items-center gap-0.5">
                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-text-muted hover:text-text-primary" aria-label={`Preview ${doc.name}`} onClick={() => openPreview(doc)}><Eye size={12} /></Button>
-                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-text-muted hover:text-text-red" onClick={() => handleDeleteDoc(doc.id)}><Trash2 size={12} /></Button>
+                                    {canArchive && (documentArchiveBlock(doc, project, [], activeDocs)
+                                        ? <span title="Referenced or evidence document — retained" aria-label="Protected evidence" className="text-text-muted px-2"><LockKeyhole size={12}/></span>
+                                        : <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Archive ${doc.name}`} disabled={!!archivingId} onClick={() => handleArchiveDoc(doc, 'archive')}><Archive size={12} /></Button>)}
                                 </div>
                             </div>
                         )
@@ -215,14 +236,31 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
                         <MilestoneDocuments 
                             key={phase.id} 
                             phase={phase} 
-                            documents={documents} 
-                            onDelete={handleDeleteDoc} 
+                            documents={activeDocs}
                             onUpload={handleFileSelect} 
                             onDownload={openPreview}
                         />
                     ))}
                  </div>
             </div>
+
+            {archivedDocs.length > 0 && (
+                <details className="rounded-md border border-border-sub bg-bg-secondary/30 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold">Archived documents ({archivedDocs.length})</summary>
+                    <p className="text-xs text-text-muted mt-2">Archived files are retained. Existing permissions and download links are unchanged.</p>
+                    <div className="mt-2 space-y-2">
+                        {archivedDocs.map(d => (
+                            <div key={d.id} className="flex items-center gap-2 min-w-0 border-t border-border-sub pt-2">
+                                <button type="button" onClick={() => openPreview(d)} className="min-w-0 flex-1 text-left" aria-label={`Preview archived ${d.name}`}>
+                                    <div className="truncate font-medium text-sm">{d.name}</div>
+                                    <div className="text-xs text-text-muted">Archived {d.archivedAt?.slice(0, 10)}</div>
+                                </button>
+                                {canArchive && <Button variant="outline" size="sm" disabled={!!archivingId} onClick={() => handleArchiveDoc(d, 'restore')} aria-label={`Restore ${d.name}`}><ArchiveRestore size={14} className="mr-1"/> Restore</Button>}
+                            </div>
+                        ))}
+                    </div>
+                </details>
+            )}
 
             <DocumentViewer doc={viewing} onOpenChange={o => { if (!o) setViewing(null); }} />
 
@@ -269,13 +307,11 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
 function MilestoneDocuments({ 
     phase, 
     documents, 
-    onDelete, 
     onUpload,
     onDownload
 }: { 
     phase: Phase, 
     documents: ProjectDocument[], 
-    onDelete: (id: string) => void, 
     onUpload: (file: File, phaseId?: string, taskId?: string) => void,
     onDownload: (doc: ProjectDocument) => void
 }) {
@@ -341,7 +377,6 @@ function MilestoneDocuments({
                                                                 <p className="text-[10px] text-text-muted flex items-center gap-0.5 mt-0.5"><User size={6}/> {photo.uploader}</p>
                                                                 <div className="pointer-events-auto flex gap-1 mt-0.5">
                                                                     <button className="p-0.5 rounded bg-white/10 hover:bg-white/20 text-white" aria-label={`Preview ${photo.name}`} onClick={() => onDownload(photo)}><Eye size={10}/></button>
-                                                                    <button className="p-0.5 rounded bg-brand-red/20 hover:bg-brand-red/40 text-brand-red" aria-label="Delete photo" onClick={(e) => { e.stopPropagation(); onDelete(photo.id); }}><Trash2 size={10}/></button>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -399,7 +434,6 @@ function MilestoneDocuments({
                                     </button>
                                     <div className="flex gap-0.5">
                                         <Button variant="ghost" size="icon" className="h-5 w-5" aria-label={`Preview ${doc.name}`} onClick={() => onDownload(doc)}><Eye size={10} /></Button>
-                                        <Button variant="ghost" size="icon" className="h-5 w-5 text-text-red" onClick={() => onDelete(doc.id)}><Trash2 size={8} /></Button>
                                     </div>
                                 </div>
                             )

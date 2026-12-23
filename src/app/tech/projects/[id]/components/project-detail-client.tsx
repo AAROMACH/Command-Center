@@ -7,6 +7,7 @@ import { statusLabel } from '@/lib/status-styles';
 import { useState, useMemo, useEffect } from 'react';
 import type { Project, ProjectDailyLog, Technician, ProjectDocument, Task } from '@/lib/types';
 import { buildDailyRoute } from '@/lib/daily-route';
+import { isArchivedDocument } from '@/lib/project-document-retention';
 import { DocumentViewer, isImageDoc } from '@/components/document-viewer';
 import { TaskAnswers, TaskCompletionDialog, TaskRequirementIcons, taskHasRequirements } from '@/components/task-completion-dialog';
 import Link from 'next/link';
@@ -424,12 +425,15 @@ const DocumentsTab = ({ project, documents }: { project: Project, documents: Pro
     const taskName = (phaseId?: string, taskId?: string) =>
         taskId ? phases.find(p => p.id === phaseId)?.tasks?.find(t => t.id === taskId)?.name : undefined;
     // Docs tagged with a phase that no longer exists fall back to the general group.
-    const general = documents.filter(d => !d.phaseId || !phaseIds.has(d.phaseId));
+    const activeDocs = documents.filter(d => !isArchivedDocument(d));
+    const archivedDocs = documents.filter(isArchivedDocument);
+    const general = activeDocs.filter(d => !d.phaseId || !phaseIds.has(d.phaseId));
     const groups = [
         { id: 'general', title: 'Before the job', docs: general },
-        ...phases.map(p => ({ id: p.id, title: `Phase ${p.phaseNumber}: ${p.name.replace(/^Phase\s*\d+\s*:\s*/i, '')}`, docs: documents.filter(d => d.phaseId === p.id) })),
+        ...phases.map(p => ({ id: p.id, title: `Phase ${p.phaseNumber}: ${p.name.replace(/^Phase\s*\d+\s*:\s*/i, '')}`, docs: activeDocs.filter(d => d.phaseId === p.id) })),
+        ...(archivedDocs.length ? [{ id: 'archived', title: 'Archived (files and existing links retained)', docs: archivedDocs }] : []),
     ];
-    const [closed, setClosed] = useState<Set<string>>(new Set());
+    const [closed, setClosed] = useState<Set<string>>(new Set(['archived']));
     const [viewing, setViewing] = useState<ProjectDocument | null>(null);
 
     if (documents.length === 0) {

@@ -1104,6 +1104,7 @@ export type InvoiceLineItem = {
   taxable?: boolean;
   /** Price-book source, e.g. `mat:<materialId>` / `svc:<id>`. */
   itemRef?: string;
+  adjustment?: 'deposit-credit' | 'approved-addon';
 };
 
 export type Invoice = {

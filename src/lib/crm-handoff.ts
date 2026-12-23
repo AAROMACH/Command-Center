@@ -1,4 +1,5 @@
 import type { Lead, Phase, Quote, SiteSurvey } from './types';
+import { approvedQuoteTotal } from './quote-deposit';
 import { surveySummary } from './crm-survey';
 
 /**
@@ -28,7 +29,7 @@ export function buildProjectPhases(serviceLines: string[] = []): Phase[] {
   return names.map((name, i) => ({ id: `ph-${i + 1}`, phaseNumber: i + 1, name, tasks: [] }));
 }
 
-export function buildProjectFromLead(lead: Lead, opts: { quote?: Pick<Quote, 'id' | 'title' | 'scopeSummary' | 'description' | 'total'> | null; surveys?: SiteSurvey[]; createdBy: string; now?: string }) {
+export function buildProjectFromLead(lead: Lead, opts: { quote?: Pick<Quote, 'id' | 'title' | 'scopeSummary' | 'description' | 'total'> & Pick<Partial<Quote>, 'optionalChoices'> | null; surveys?: SiteSurvey[]; createdBy: string; now?: string }) {
   const now = opts.now || new Date().toISOString();
   const quote = opts.quote || null;
   const services = lead.serviceLines || [];
@@ -56,7 +57,7 @@ export function buildProjectFromLead(lead: Lead, opts: { quote?: Pick<Quote, 'id
     siteHazardNotes: (opts.surveys || []).filter(s => s.site.hazardNotes).map((s, i) => ({ id: `survey-${i}`, text: s.site.hazardNotes, type: 'danger' as const })),
     siteAccessInstructions: (opts.surveys || []).map(s => s.site.accessNotes).filter(Boolean).join('\n'),
     sourceSurveyIds: (opts.surveys || []).map(s => s.id),
-    projectBudget: quote?.total || lead.estimatedValue || 0,
+    projectBudget: quote ? approvedQuoteTotal(quote) : lead.estimatedValue || 0,
     actualBudget: 0,
     actualHours: 0,
     // Handoff trail back to the deal.

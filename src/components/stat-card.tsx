@@ -16,8 +16,8 @@ export function StatCard({ label, value, sub, tone, icon: Icon, onClick, classNa
     const Comp = onClick ? 'button' : 'div';
     return (
         <Comp onClick={onClick} className={cn('min-w-0 rounded-xl border border-border-main bg-bg-secondary p-4 text-left shadow-sm',
-            onClick && 'transition-colors hover:border-text-muted', className)}>
-            <p className="flex items-center gap-1.5 truncate text-[10px] font-semibold uppercase tracking-wider text-text-muted">
+            onClick && 'transition-colors hover:border-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+            <p className="flex items-center gap-1.5 break-words text-xs font-semibold text-text-muted">
                 {Icon && <Icon size={12} />}{label}
             </p>
             <p className={cn('mt-1 truncate text-2xl font-bold tabular-nums leading-tight', tone ? TONE_TEXT[tone] : 'text-text-primary')}>{value}</p>

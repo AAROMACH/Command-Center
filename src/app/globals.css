@@ -61,12 +61,14 @@
     --text-secondary-rgb: 38 38 38;
     --text-muted: #596273;   /* deeper slate so muted labels/ghost text read */
     --text-muted-rgb: 89 98 115;
-    --text-red: #CC2200;
-    --text-red-rgb: 204 34 0;
-    --text-gold: #8b6c2a;
-    --text-gold-rgb: 139 108 42;
-    --text-green: #1f8a55;
-    --text-green-rgb: 31 138 85;
+    --text-red: #B51F00;
+    --text-red-rgb: 181 31 0;
+    --text-gold: #73591f;
+    --text-gold-rgb: 115 89 31;
+    --text-green: #186B43;
+    --text-green-rgb: 24 107 67;
+    --text-blue: #1746ae;
+    --text-blue-rgb: 23 70 174;
 
     --border-main: #bcc4d1;  /* stronger — outline buttons/inputs/cards read clearly */
 
@@ -188,12 +190,14 @@
     --text-secondary-rgb: 180 180 180;
     --text-muted: #8a8f99;     /* lifted so muted/ghost text is legible */
     --text-muted-rgb: 138 143 153;
-    --text-red: #FF4422;
-    --text-red-rgb: 255 68 34;
+    --text-red: #FF7257;
+    --text-red-rgb: 255 114 87;
     --text-gold: #C89B3C;
     --text-gold-rgb: 200 155 60;
     --text-green: #44CC88;
     --text-green-rgb: 68 204 136;
+    --text-blue: #8ac1ff;
+    --text-blue-rgb: 138 193 255;
 
     --border-main: #3d3d3d;    /* stronger outline against surface */
 
@@ -284,15 +288,15 @@
 
 @layer components {
   /* Typography Classes */
-  .page-eyebrow    { @apply text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-red; }
+  .page-eyebrow    { @apply text-xs font-semibold tracking-wide text-text-red; }
   .page-title      { @apply text-[20px] sm:text-[24px] font-bold tracking-[0.02em] text-text-primary; }
-  .page-subtitle   { @apply text-[12px] text-text-secondary; }
-  .section-label   { @apply text-[10px] font-semibold uppercase tracking-[0.1em] text-text-muted; }
+  .page-subtitle   { @apply text-[14px] leading-relaxed text-text-secondary; }
+  .section-label   { @apply text-xs font-semibold tracking-normal text-text-secondary; }
   .stat-value      { @apply text-[28px] font-bold text-text-primary; }
   .stat-label      { @apply text-[10px] font-medium uppercase tracking-[0.06em] text-text-muted; }
   .stat-delta      { @apply text-[10px] font-semibold; }
   .table-header    { @apply text-[10px] font-semibold uppercase tracking-[0.08em] text-text-muted; }
-  .body-text       { @apply text-[12px] leading-relaxed text-text-secondary; }
+  .body-text       { @apply text-[14px] leading-relaxed text-text-secondary; }
   .id-text         { @apply font-mono text-[11px] text-brand-red; }
   /* External Field Nation work-order numbers — cyan + link affordance, so they
      read as distinct from internal (red) assignment IDs. */
@@ -487,13 +491,13 @@
   /* Wraps onto a second centred row on phones instead of running off-screen. */
   .detail-tabs { @apply mb-3 flex flex-wrap justify-center gap-x-1 border-b border-border-main sm:gap-x-0; }
   /* Same look as .tab-underline (raw <button> tabs on project pages). */
-  .detail-tab { @apply -mb-px cursor-pointer border-b-2 border-transparent px-3 pb-2.5 pt-1 text-[13px] font-medium text-text-muted transition-colors hover:text-text-primary; }
+  .detail-tab { @apply -mb-px min-h-10 sm:min-h-0 cursor-pointer border-b-2 border-transparent px-3 pb-2.5 pt-1 text-[13px] font-medium text-text-muted transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
   .detail-tab.active { @apply border-brand-red font-semibold text-text-primary; }
 
   .project-detail-header { @apply mb-3 rounded-lg border border-border-main bg-bg-secondary p-3; }
   .pdh-top { @apply mb-2 flex items-start justify-between; }
-  .pdh-title { @apply mb-0 text-base font-bold uppercase tracking-wider text-text-primary; }
-  .pdh-meta { @apply flex flex-wrap items-center gap-x-2.5 gap-y-0 text-[10px] text-text-secondary; }
+  .pdh-title { @apply mb-0 text-lg sm:text-xl font-semibold tracking-normal text-text-primary; }
+  .pdh-meta { @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary; }
   .pdh-meta-item { @apply flex items-center gap-1; }
   .pdh-meta-item svg { @apply h-2.5 w-2.5 text-text-muted; }
   .pdh-actions { @apply flex items-center gap-1; }
@@ -506,8 +510,8 @@
   .field-group-title svg { @apply h-2.5 w-2.5 text-brand-red; }
   .field-row { @apply mb-2; }
   .field-row:last-child { @apply mb-0; }
-  .field-label { @apply mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-text-muted; }
-  .field-input, .field-textarea { @apply w-full rounded border-border-sub bg-bg-primary p-1.5 text-[11px] text-text-primary placeholder:text-text-muted focus:border-brand-red focus:outline-none focus:ring-0; }
+  .field-label { @apply mb-1 block text-xs font-semibold tracking-normal text-text-secondary; }
+  .field-input, .field-textarea { @apply w-full rounded-md border-border-sub bg-bg-primary p-2 text-base sm:text-[13px] text-text-primary placeholder:text-text-muted focus:border-brand-red focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring; }
   
   .note-chips { @apply mt-1 flex flex-wrap gap-1 justify-center; }
   .note-chip { @apply inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold; }

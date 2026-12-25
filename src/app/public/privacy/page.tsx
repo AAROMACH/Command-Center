@@ -4,9 +4,9 @@ export const metadata = { title: 'Privacy Policy · AAROMACH' };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 9, 2026">
+    <LegalPage title="Privacy Policy" updated="December 25, 2026">
       <p>
-        AAROMACH (&ldquo;we&rdquo;, &ldquo;us&rdquo;) provides low-voltage, IT and field services in Metro Detroit, and runs the
+        Aaromach LLC (&ldquo;AAROMACH&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) provides low-voltage, IT and field services in Metro Detroit, and runs the
         AAROMACH Command Center app (the &ldquo;App&rdquo;) for our staff, technicians and clients. This policy explains what
         information we collect through the App and our forms, how we use it, and the choices you have.
       </p>
@@ -80,8 +80,16 @@ export default function PrivacyPage() {
       </section>
 
       <section>
+        <h2>Children</h2>
+        <p>
+          The App is for business use and is not directed to children under 13. We do not knowingly collect their
+          information. If you believe a child has given us information, contact us below and we will delete it.
+        </p>
+      </section>
+
+      <section>
         <h2>Contact</h2>
-        <p>AAROMACH · <a href="mailto:support@aaromach.com">support@aaromach.com</a> · (313) 241-0588</p>
+        <p>Aaromach LLC · <a href="mailto:support@aaromach.com">support@aaromach.com</a> · (313) 241-0588</p>
         <p className="mt-2">We may update this policy; the date at the top shows the latest version.</p>
       </section>
     </LegalPage>

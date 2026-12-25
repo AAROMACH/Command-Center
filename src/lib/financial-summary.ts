@@ -1,4 +1,4 @@
-import { startOfMonth, endOfMonth, isWithinInterval, differenceInCalendarDays, startOfDay } from 'date-fns';
+import { startOfMonth, endOfMonth, isWithinInterval } from 'date-fns';
 import type { Expense, Invoice, WeeklyLog, WorkOrder } from './types';
 import { computeWeeklyLogSettlement, effectiveJobPay, jobFeeRate } from './payroll';
 import { parseLocalDate, isArchivedJob } from './jobs';

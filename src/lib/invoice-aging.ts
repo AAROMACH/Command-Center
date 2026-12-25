@@ -131,6 +131,8 @@ export type AgingSummary = {
   totalLate: number;
   /** Open invoices with no due date, so they are not silently ignored. */
   undated: number;
+  /** What those undated invoices still owe. */
+  undatedAmount: number;
 };
 
 /** Totals per band across a list, for the strip above the invoice list. */
@@ -138,17 +140,17 @@ export function agingSummary(invoices: Invoice[], now: Date = new Date()): Aging
   const byBucket = Object.fromEntries(
     AGING_BUCKETS.map(b => [b, { count: 0, amount: 0 }]),
   ) as AgingSummary['byBucket'];
-  let totalOpen = 0, totalLate = 0, undated = 0;
+  let totalOpen = 0, totalLate = 0, undated = 0, undatedAmount = 0;
   for (const inv of invoices) {
     if (!isOpenInvoice(inv)) continue;
     const a = invoiceAging(inv, now);
-    if (!a) { undated++; totalOpen += invoiceBalance(inv); continue; }
+    if (!a) { undated++; undatedAmount += invoiceBalance(inv); totalOpen += invoiceBalance(inv); continue; }
     byBucket[a.bucket].count++;
     byBucket[a.bucket].amount = round2(byBucket[a.bucket].amount + a.balance);
     totalOpen = round2(totalOpen + a.balance);
     if (a.bucket !== 'current') totalLate = round2(totalLate + a.balance);
   }
-  return { byBucket, totalOpen: round2(totalOpen), totalLate: round2(totalLate), undated };
+  return { byBucket, totalOpen: round2(totalOpen), totalLate: round2(totalLate), undated, undatedAmount: round2(undatedAmount) };
 }
 
 /** The bands actually present, so a summary never shows six empty chips. */

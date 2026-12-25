@@ -39,7 +39,7 @@ export function InvoiceAgingBadge({ invoice, className, now }: {
     return (
         <span
             title={late
-                ? `${aging.days} days past due (${aging.label})`
+                ? `${aging.days} day${aging.days === 1 ? '' : 's'} past due (${aging.label})`
                 : `Due in ${Math.abs(aging.days)} day${Math.abs(aging.days) === 1 ? '' : 's'}`}
             className={cn('inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] uppercase tracking-wide',
                 BUCKET_CHIP[aging.bucket], className)}

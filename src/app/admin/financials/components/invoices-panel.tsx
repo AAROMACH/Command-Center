@@ -140,7 +140,7 @@ function AgingStrip({ summary, active, onPick }: {
     onPick: (b: AgingBucket | null) => void;
 }) {
     const present = presentBuckets(summary);
-    if (!present.length) return null;
+    if (!present.length && !summary.undated) return null;
     const usd = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     return (
         <div className="space-y-2 rounded-xl border border-border-sub bg-bg-secondary p-3">

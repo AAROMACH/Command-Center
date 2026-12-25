@@ -63,9 +63,10 @@ const config = {
 } satisfies ChartConfig;
 
 const usd0 = (n: number) => `$${Math.round(n).toLocaleString()}`;
-/** Axis ticks: $12k reads at a glance where $12,000 crowds the axis. */
+/** Axis ticks: $12k reads at a glance where $12,000 crowds the axis. One
+ *  decimal, or $2,500 steps would be labelled $3k, $5k, $8k. */
 const axisMoney = (v: number) =>
-    Math.abs(v) >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`;
+    Math.abs(v) >= 1000 ? `$${Math.round(v / 100) / 10}k` : `$${Math.round(v)}`;
 
 const AXIS = { tickLine: false, axisLine: false, className: 'text-[10px]' } as const;
 const GRID = { vertical: false, strokeDasharray: '3 3', opacity: 0.1 } as const;
@@ -77,9 +78,11 @@ export function CashFlowCharts({ data, aging }: {
 }) {
     const [view, setView] = useState<View>('compare');
 
-    const agingData = AGING_BUCKETS
-        .map(b => ({ name: AGING_LABEL[b].replace(' days late', 'd'), amount: aging.byBucket[b].amount, tone: AGING_TONE[b] }))
-        .filter(d => d.amount > 0);
+    const agingData = [
+        ...AGING_BUCKETS.map(b => ({ name: AGING_LABEL[b].replace(' days late', 'd'), amount: aging.byBucket[b].amount, tone: AGING_TONE[b] })),
+        // Still owed, so it can't be left out of what's outstanding.
+        { name: 'No due date', amount: aging.undatedAmount, tone: 'neutral' as const },
+    ].filter(d => d.amount > 0);
 
     const hasMoney = data.some(d => d.revenue || d.expenses);
     const empty = (

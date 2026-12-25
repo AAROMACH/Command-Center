@@ -130,6 +130,9 @@ test('open invoices with no due date are counted, not dropped', () => {
   // Silently ignoring them would understate what is outstanding.
   const s = agingSummary([inv({ dueDate: undefined, total: 640 })], NOW);
   assert.equal(s.undated, 1);
+  // The bands plus the undated money are everything that's open.
+  assert.ok(s.undatedAmount > 0);
+  assert.equal(Object.values(s.byBucket).reduce((t, b) => t + b.amount, 0) + s.undatedAmount, s.totalOpen);
   assert.equal(s.totalOpen, 640);
   assert.equal(s.totalLate, 0);
 });

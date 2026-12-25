@@ -6,7 +6,8 @@ import { assignedTechOf } from './weekly-log-core';
 // Read-only: it reports differences, it never changes jobs or logs.
 //
 // Matching is by Field Nation work order number. Compared:
-//  - Labor: FN "Labor" vs the job's pay (the app stores FN jobs at full labor).
+//  - Labor: FN "Labor" vs what the job's pay terms work out to for FN's hours
+//    (hourly and blended jobs store a rate until payroll types in the total).
 //  - Hours: FN "Hours Logged" vs the hours the tech entered on their weekly log.
 //  - Filing: is the job on a weekly log, and is that log approved / paid.
 
@@ -79,10 +80,11 @@ export function parseFnReport(text: string): FnRow[] {
   })).filter(r => r.woId);
 }
 
-export type FnIssue = 'not_in_app' | 'labor' | 'hours' | 'not_filed' | 'log_not_approved';
+export type FnIssue = 'not_in_app' | 'labor' | 'rate_only' | 'hours' | 'not_filed' | 'log_not_approved';
 export const ISSUE_LABEL: Record<FnIssue, string> = {
   not_in_app: 'Not in the app',
   labor: 'Pay differs',
+  rate_only: 'Total not entered',
   hours: 'Hours differ',
   not_filed: 'Not on a weekly log',
   log_not_approved: 'Log not approved yet',
@@ -92,7 +94,10 @@ export type FnMatch = {
   row: FnRow;
   job: WorkOrder | null;
   techName: string;
+  /** The job's full labor: its total, or its rate worked out over FN's hours. */
   appLabor: number | null;
+  /** How appLabor was worked out from a rate, e.g. "$65.00/hr × 3.50 h". Null when the job holds a total. */
+  payMath: string | null;
   laborDiff: number;
   logHours: number | null;
   hoursDiff: number;
@@ -109,6 +114,33 @@ export type FnReconcile = {
   period: { from: string; to: string } | null;
   totals: { rows: number; fnLabor: number; appLabor: number; fnHours: number; logHours: number; issues: number };
 };
+
+const usd = (n: number) => `$${n.toFixed(2)}`;
+
+/**
+ * The job's full labor pay for the hours Field Nation logged.
+ *
+ * On an hourly job `pay` is the rate, and on a blended job it is the base,
+ * until payroll types the total over it. payType doesn't change when that
+ * happens, so both readings are possible: use the one nearer to FN's labor.
+ */
+function appLaborFor(job: WorkOrder, row: FnRow): { amount: number; payMath: string | null } {
+  const pay = cents(Number(job.pay) || 0);
+  let worked = pay, payMath = '';
+  if (job.payType === 'hourly') {
+    worked = cents(pay * row.hours);
+    payMath = `${usd(pay)}/hr × ${row.hours.toFixed(2)} h`;
+  } else if (job.payType === 'blended') {
+    const base = Number(job.blendedFixedPay) || pay;
+    const rate = Number(job.blendedHourlyRate) || 0;
+    const extra = Math.max(0, row.hours - (Number(job.blendedIncludedHours) || 0));
+    worked = cents(base + extra * rate);
+    payMath = `${usd(base)} + ${usd(rate)}/hr × ${extra.toFixed(2)} h`;
+  }
+  return Math.abs(row.labor - worked) < Math.abs(row.labor - pay)
+    ? { amount: worked, payMath }
+    : { amount: pay, payMath: null };
+}
 
 const HOURS_TOLERANCE = 0.25;
 const toIso = (us: string) => { // M/D/YYYY → YYYY-MM-DD
@@ -141,26 +173,34 @@ export function reconcile(rows: FnRow[], jobs: WorkOrder[], logs: WeeklyLog[], p
     }
   }
 
+  // Jobs whose pay was corrected later, on any log (the job keeps its old pay).
+  const corrected = new Set(logs.flatMap(l => (l.payAdjustments || [])
+    .filter(a => a.kind !== 'held_job' && a.workOrderId).map(a => a.workOrderId!)));
+
   const seen = new Set<string>();
   const matches: FnMatch[] = rows.map(row => {
     const key = normalizeExternalId(row.woId);
     seen.add(key);
     const job = byFn.get(key) || null;
     if (!job) {
-      return { row, job: null, techName: '', appLabor: null, laborDiff: 0, logHours: null, hoursDiff: 0, logStatus: null, issues: ['not_in_app'] };
+      return { row, job: null, techName: '', appLabor: null, payMath: null, laborDiff: 0, logHours: null, hoursDiff: 0, logStatus: null, issues: ['not_in_app'] };
     }
     const issues: FnIssue[] = [];
-    const appLabor = cents(job.pay || 0);
+    const { amount: appLabor, payMath } = appLaborFor(job, row);
     const laborDiff = cents(row.labor - appLabor);
     if (Math.abs(laborDiff) >= 0.01) issues.push('labor');
     const f = filed.get(job.id);
+    // Payroll pays a Field Nation job from job.pay. A closed log whose job
+    // still holds the rate paid the tech for the rate, not the full labor.
+    if (payMath && job.source === 'Imported' && (f?.status === 'Approved' || f?.status === 'Paid')
+      && !corrected.has(job.id) && !(job.workOrderId && corrected.has(job.workOrderId))) issues.push('rate_only');
     const logHours = f?.hours ?? null;
     const hoursDiff = logHours == null ? 0 : Math.round((row.hours - logHours) * 100) / 100;
     if (logHours != null && Math.abs(hoursDiff) > HOURS_TOLERANCE) issues.push('hours');
     if (!f) issues.push('not_filed');
     else if (f.status !== 'Approved' && f.status !== 'Paid') issues.push('log_not_approved');
     const techId = assignedTechOf(job);
-    return { row, job, techName: (techId && nameOf.get(techId)) || '', appLabor, laborDiff, logHours, hoursDiff, logStatus: f?.status ?? null, issues };
+    return { row, job, techName: (techId && nameOf.get(techId)) || '', appLabor, payMath, laborDiff, logHours, hoursDiff, logStatus: f?.status ?? null, issues };
   });
 
   const dates = rows.map(r => toIso(r.approved || r.paid)).filter(Boolean).sort();

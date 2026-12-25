@@ -18,7 +18,6 @@ import { useToast } from '@/hooks/use-toast';
 import { displayDate } from '@/lib/display-date';
 
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0);
-const signed = (n: number, f: (x: number) => string) => (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n));
 type Filter = 'issues' | FnIssue | 'app_only' | 'all';
 
 /**
@@ -106,14 +105,14 @@ export function FieldNationCheck() {
 
   const exportCsv = () => {
     if (!result) return;
-    const out = [['FN work order', 'Provider', 'App tech', 'Buyer', 'Type of work', 'FN approved', 'FN labor', 'App pay', 'Pay diff', 'FN hours', 'Log hours', 'Hours diff', 'Additional charges', 'Log status', 'Issues']];
+    const out = [['FN work order', 'Provider', 'App tech', 'Buyer', 'Type of work', 'FN approved', 'FN labor', 'App pay', 'App pay math', 'Pay diff', 'FN hours', 'Log hours', 'Hours diff', 'Additional charges', 'Log status', 'Issues']];
     for (const m of result.matches) {
       out.push([m.row.woId, m.row.provider, m.techName, m.row.buyer, m.row.typeOfWork, m.row.approved, m.row.labor.toFixed(2),
-        m.appLabor == null ? '' : m.appLabor.toFixed(2), m.job ? m.laborDiff.toFixed(2) : '', String(m.row.hours), m.logHours == null ? '' : String(m.logHours),
+        m.appLabor == null ? '' : m.appLabor.toFixed(2), m.payMath || '', m.job ? m.laborDiff.toFixed(2) : '', String(m.row.hours), m.logHours == null ? '' : String(m.logHours),
         m.logHours == null ? '' : String(m.hoursDiff), m.row.additionalCharges.toFixed(2), m.logStatus || '', m.issues.map(i => ISSUE_LABEL[i]).join('; ')]);
     }
     for (const a of result.appOnly) {
-      out.push([a.job.externalWorkOrderId || '', '', a.techName, a.job.clientName || '', a.job.projectType || '', '', '', (a.job.pay || 0).toFixed(2), '', '', '', '', '', a.logStatus || '', 'In the app, not in this report']);
+      out.push([a.job.externalWorkOrderId || '', '', a.techName, a.job.clientName || '', a.job.projectType || '', '', '', (a.job.pay || 0).toFixed(2), '', '', '', '', '', '', a.logStatus || '', 'In the app, not in this report']);
     }
     const csv = out.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -125,6 +124,7 @@ export function FieldNationCheck() {
   const FILTERS: { key: Filter; label: string }[] = [
     { key: 'issues', label: 'Needs a look' },
     { key: 'labor', label: ISSUE_LABEL.labor },
+    { key: 'rate_only', label: ISSUE_LABEL.rate_only },
     { key: 'hours', label: ISSUE_LABEL.hours },
     { key: 'not_in_app', label: ISSUE_LABEL.not_in_app },
     { key: 'not_filed', label: ISSUE_LABEL.not_filed },
@@ -233,7 +233,8 @@ export function FieldNationCheck() {
                       <TableCell className="text-right font-mono text-[12px]">{money(m.row.labor)}{m.row.additionalCharges ? <div className="text-[11px] text-text-muted">+{money(m.row.additionalCharges)} charges</div> : null}</TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px]', m.issues.includes('labor') && 'text-text-red')}>
                         {m.appLabor == null ? '—' : money(m.appLabor)}
-                        {m.issues.includes('labor') && <div className="text-[11px]">{signed(m.laborDiff, money)} FN</div>}
+                        {m.payMath && <div className="text-[11px] text-text-muted whitespace-nowrap">{m.payMath}</div>}
+                        {m.issues.includes('labor') && <div className="text-[11px]">FN is {money(Math.abs(m.laborDiff))} {m.laborDiff > 0 ? 'more' : 'less'}</div>}
                       </TableCell>
                       <TableCell className="text-right font-mono text-[12px]">{m.row.hours.toFixed(2)}</TableCell>
                       <TableCell className={cn('text-right font-mono text-[12px]', m.issues.includes('hours') && 'text-accent-gold')}>
@@ -243,7 +244,7 @@ export function FieldNationCheck() {
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
                           {m.issues.length === 0 ? <Badge variant="outline" className="text-[10px]">OK</Badge>
-                            : m.issues.map(i => <Badge key={i} variant="outline" className={cn('text-[10px]', i === 'not_in_app' || i === 'labor' ? 'border-brand-red/50 text-text-red' : 'border-accent-gold/50 text-accent-gold')}>{ISSUE_LABEL[i]}</Badge>)}
+                            : m.issues.map(i => <Badge key={i} variant="outline" className={cn('text-[10px]', i === 'not_in_app' || i === 'labor' || i === 'rate_only' ? 'border-brand-red/50 text-text-red' : 'border-accent-gold/50 text-accent-gold')}>{ISSUE_LABEL[i]}</Badge>)}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -253,7 +254,7 @@ export function FieldNationCheck() {
             </div>
           )}
           <p className="text-[11px] text-text-muted">
-            Pay compares Field Nation&rsquo;s Labor to the job&rsquo;s pay in the app (additional charges are shown, not compared). Hours compare Field Nation&rsquo;s Hours Logged to the hours on the tech&rsquo;s weekly log, within 15 minutes. Nothing here changes jobs or logs.
+            Pay compares Field Nation&rsquo;s Labor to the job&rsquo;s pay in the app; hourly and blended jobs are worked out from Field Nation&rsquo;s hours (additional charges are shown, not compared). &ldquo;Total not entered&rdquo; means the weekly log is approved or paid but the job still has only its hourly rate or base pay, so the tech may have been underpaid. Hours compare Field Nation&rsquo;s Hours Logged to the hours on the tech&rsquo;s weekly log, within 15 minutes. Nothing here changes jobs or logs.
           </p>
         </>
       )}

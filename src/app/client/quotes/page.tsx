@@ -17,8 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { FileText, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { endOfDay, isPast, format } from 'date-fns';
-import { parseLocalDate } from '@/lib/jobs';
+import { CLIENT_QUOTE_STATUSES, quoteExpired } from '@/lib/quote-access';
 import { displayDate } from '@/lib/display-date';
 import { QuotePdfButton } from '@/components/invoice-pdf-button';
 import { PageHeader } from '@/components/page-header';
@@ -51,12 +50,6 @@ function fmtDate(iso: string | null | undefined) {
     return displayDate(iso);
 }
 
-/** "Valid until Oct 6" includes Oct 6: it lapses when that day ends. */
-function hasLapsed(expirationDate: string | null | undefined) {
-    const day = parseLocalDate(expirationDate);
-    return !!day && isPast(endOfDay(day));
-}
-
 function fmtCurrency(n: number | null | undefined) {
     return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -69,6 +62,7 @@ function ClientQuotesContent() {
     const [quotes, setQuotes] = useState<Quote[]>([]);
     const [mounted, setMounted] = useState(false);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [selectedQuote, setSelectedQuote] = useState<Quote | null>(null);
     const [isApproveDialogOpen, setIsApproveDialogOpen] = useState(false);
     const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
@@ -89,10 +83,9 @@ function ClientQuotesContent() {
         if (!userId) return;
 
         const unsubQuotes = onSnapshot(
-            query(collection(db, 'quotes'), where('clientId', '==', userId)),
-            // Drafts are still being priced and approved in the office.
-            (snap) => { setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)).filter(q => q.status !== 'draft')); setLoading(false); },
-            () => setLoading(false),
+            query(collection(db, 'quotes'), where('clientId', '==', userId), where('status', 'in', CLIENT_QUOTE_STATUSES)),
+            (snap) => { setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))); setLoading(false); },
+            () => { setFailed(true); setLoading(false); },
         );
 
         return () => unsubQuotes();
@@ -176,15 +169,9 @@ function ClientQuotesContent() {
     const optionsTotal = (choices: QuoteOptionalGroup[]) =>
         choices.flatMap(g => g.options).filter(o => o.selected).reduce((s, o) => s + (Number(o.priceAdjustment) || 0), 0);
 
-    const isActionable = (quote: Quote) => {
-        if (quote.status !== 'sent' && quote.status !== 'viewed') return false;
-        return !hasLapsed(quote.expirationDate);
-    };
-
-    const isExpired = (quote: Quote) => {
-        if (quote.status === 'expired') return true;
-        return (quote.status === 'sent' || quote.status === 'viewed') && hasLapsed(quote.expirationDate);
-    };
+    const isExpired = (quote: Quote) => quoteExpired(quote);
+    const isActionable = (quote: Quote) =>
+        (quote.status === 'sent' || quote.status === 'viewed') && !quoteExpired(quote);
 
     const visibleQuotes = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -204,8 +191,8 @@ function ClientQuotesContent() {
     // "Waiting for your response" is only what they can still answer: an expired
     // quote moves to past quotes, and one they sent back is waiting on us.
     const activeQuotes = visibleQuotes.filter(isActionable);
-    const revisingQuotes = visibleQuotes.filter(q => q.status === 'changes_requested');
-    const pastQuotes = visibleQuotes.filter(q => !isActionable(q) && q.status !== 'changes_requested');
+    const revisingQuotes = visibleQuotes.filter(q => q.status === 'changes_requested' && !isExpired(q));
+    const pastQuotes = visibleQuotes.filter(q => !isActionable(q) && !(q.status === 'changes_requested' && !isExpired(q)));
     const pastPager = usePaged(pastQuotes, PAGE_SIZES_SMALL, 'client-quotes-past', [search, sortBy, dateAsc]);
 
     // An alert or email about one quote: bring that card into view.
@@ -384,7 +371,7 @@ function ClientQuotesContent() {
                         </div>
                     )}
 
-                    {expired && (quote.status === 'sent' || quote.status === 'viewed') && (
+                    {expired && (
                         <div className="flex items-center gap-2 pt-2 border-t border-border-sub">
                             <AlertCircle size={13} className="text-text-muted shrink-0" />
                             <p className="text-[12px] text-text-muted">This quote has expired. Contact Aaromach for an updated quote.</p>
@@ -404,7 +391,9 @@ function ClientQuotesContent() {
                 subtitle="Review and respond to quotes from Aaromach."
             />
 
-            {loading ? <LoadingState label="Loading your quotes…" rows={3} /> : quotes.length === 0 ? (
+            {loading ? <LoadingState label="Loading your quotes…" rows={3} /> : failed ? (
+                <EmptyState icon={AlertCircle} title="We couldn’t load your quotes" description="Refresh the page to try again. If it keeps happening, contact Aaromach." />
+            ) : quotes.length === 0 ? (
                 <EmptyState icon={FileText} title="No quotes yet" description="Contact Aaromach to request a quote." />
             ) : (
                 <div className="space-y-6">

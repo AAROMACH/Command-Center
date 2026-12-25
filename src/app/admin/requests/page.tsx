@@ -9,8 +9,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import Link from 'next/link';
 import { db, auth } from '@/lib/firebase';
-import { addDoc, collection, doc, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, updateDoc, setDoc, writeBatch } from 'firebase/firestore';
 import { clientFromIntake, existingClientForIntake } from '@/lib/intake-client';
+import { askConfirm } from '@/lib/ask';
 import { staffBrief } from '@/components/staff-picker';
 import { NewRequestDialog } from './components/new-request-dialog';
 import { Button } from '@/components/ui/button';
@@ -249,24 +250,31 @@ function RequestsPageContent() {
   };
 
   // Clients live in `users` (see lib/intake-client.ts). Someone already on the
-  // client list is linked instead of added twice.
+  // client list is linked instead of added twice. Both writes land together.
+  const addClientFor = async (req: GlobalRequest, known: Technician[]) => {
+    const now = new Date().toISOString();
+    const existing = existingClientForIntake(req.raw, known);
+    const batch = writeBatch(db);
+    const clientRef = existing ? doc(db, 'users', existing.id) : doc(collection(db, 'users'));
+    // Whoever converted the request is their contact here until changed.
+    const contact = known.find(p => p.id === req.raw.reviewedBy && req.status === 'converted') || user;
+    const record = { ...clientFromIntake(req.raw, req.rawId, now), ...(contact ? { accountManagerId: contact.id, accountManager: staffBrief(contact) } : {}) };
+    if (!existing) batch.set(clientRef, record);
+    batch.update(doc(db, req.rawCollection, req.rawId), {
+      status: 'converted_to_client',
+      convertedClientId: clientRef.id,
+      reviewedBy: auth.currentUser?.uid || null,
+      reviewedAt: now,
+      updatedAt: now,
+    });
+    await batch.commit();
+    return { existing, client: existing || ({ ...record, id: clientRef.id } as unknown as Technician) };
+  };
+
   const convertToClient = async (req: GlobalRequest) => {
     setActing(true);
     try {
-      const now = new Date().toISOString();
-      const existing = existingClientForIntake(req.raw, people);
-      const clientId = existing?.id || (await addDoc(collection(db, 'users'), {
-        ...clientFromIntake(req.raw, req.rawId, now),
-        // Whoever added them is their contact here until changed.
-        ...(user ? { accountManagerId: user.id, accountManager: staffBrief(user) } : {}),
-      })).id;
-      await updateDoc(doc(db, req.rawCollection, req.rawId), {
-        status: 'converted_to_client',
-        convertedClientId: clientId,
-        reviewedBy: auth.currentUser?.uid || null,
-        reviewedAt: now,
-        updatedAt: now,
-      });
+      const { existing } = await addClientFor(req, people);
       const company = existing?.clientCompany || req.companyName || req.displayName;
       toast(existing
         ? { title: 'Already a client', description: `This request is now linked to ${company}.` }
@@ -275,9 +283,48 @@ function RequestsPageContent() {
       toast({ variant: 'destructive', title: 'Could not add the client', description: e.message });
     } finally { setActing(false); }
   };
-  // Requests converted before this was fixed point at a client nobody can open.
-  const clientMissing = (r: GlobalRequest) => peopleReady && r.category === 'client_intake' && r.status === 'converted'
-    && !people.some(p => p.id === r.convertedClientId);
+
+  // Converting used to save the client in `clients`, which nothing reads. That
+  // leftover record is the proof: a client someone deleted since has none, and
+  // must not come back.
+  const unlinked = useMemo(() => (peopleReady ? allRequests : [])
+    .filter(r => r.category === 'client_intake' && r.status === 'converted' && r.convertedClientId && !people.some(p => p.id === r.convertedClientId)),
+  [allRequests, people, peopleReady]);
+  const unlinkedIds = unlinked.map(r => r.convertedClientId).join(',');
+  const [oldClientIds, setOldClientIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    Promise.all(unlinkedIds.split(',').filter(Boolean).map(id =>
+      getDoc(doc(db, 'clients', id)).then(s => (s.exists() ? id : null)).catch(() => null)))
+      .then(ids => { if (live) setOldClientIds(new Set(ids.filter((id): id is string => !!id))); });
+    return () => { live = false; };
+  }, [unlinkedIds]);
+  const missingClients = unlinked.filter(r => oldClientIds.has(r.convertedClientId!));
+  const clientMissing = (r: GlobalRequest) => missingClients.some(m => m.id === r.id);
+
+  const addMissingClients = async () => {
+    const list = missingClients;
+    const names = list.map(r => r.companyName || r.displayName);
+    if (!(await askConfirm(`Add ${new Set(names).size === 1 ? 'this client' : `these ${new Set(names).size} clients`} to your client list?`, {
+      description: `${[...new Set(names)].join(', ')}. Anyone already on the list is linked, not added twice. No one is emailed.`,
+      confirmLabel: 'Add to clients',
+    }))) return;
+    setActing(true);
+    const known = [...people];
+    const failed: string[] = [];
+    let added = 0, linked = 0;
+    for (const [i, r] of list.entries()) {
+      try {
+        const res = await addClientFor(r, known);
+        if (res.existing) linked++; else { added++; known.push(res.client); }
+      } catch { failed.push(names[i]); }
+    }
+    setActing(false);
+    const done = [added && `${added} added`, linked && `${linked} linked to a client you already had`].filter(Boolean).join(', ');
+    toast(failed.length
+      ? { variant: 'destructive', title: `Could not add ${[...new Set(failed)].join(', ')}`, description: `${done ? `${done}. ` : ''}Try again; the rest won’t be repeated.` }
+      : { title: 'Client list updated', description: `${done}.` });
+  };
 
   // Manual request creation reuses the existing dispatch dialog and writes
   // the normalized intake fields.
@@ -335,6 +382,19 @@ function RequestsPageContent() {
           </TabsList>
         </div>
       </Tabs>
+
+      {missingClients.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-accent-gold/40 bg-accent-gold/5 px-4 py-3">
+          <p className="min-w-0 flex-1 basis-64 text-[13px] text-text-secondary">
+            <span className="font-semibold text-text-primary">{missingClients.length === 1 ? '1 converted client is' : `${missingClients.length} converted clients are`} missing from your client list.</span>{' '}
+            Their requests were converted before this was fixed.
+          </p>
+          <Button size="sm" className="shrink-0" onClick={addMissingClients} disabled={acting}>
+            {acting ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <UserCheck size={14} className="mr-1.5" />}
+            Add to clients
+          </Button>
+        </div>
+      )}
 
       {/* Filters + search */}
       <div className="space-y-2.5 py-1 border-b border-border-sub pb-3">

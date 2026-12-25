@@ -26,6 +26,9 @@ import {
     AlertDialogAction,
     AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
+import Link from 'next/link';
 
 type Props = {
     rows: UnloggedCompletion[];
@@ -91,7 +94,7 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
         setBusy(r.job.id, true);
         try {
             const result = await fileRow(r);
-            toast({ title: 'Filed to Weekly Log', description: `${displayWorkOrderNumber(r.job)} → ${techName(r.techId)}, week of ${result.weekOf}${result.placedIn === 'reporting_week_override' ? ' (scheduled week closed — flagged cross-week)' : ''}.` });
+            toast({ title: 'Filed to Weekly Log', description: `${displayWorkOrderNumber(r.job)} → ${techName(r.techId)}, week of ${displayDate(result.weekOf)}${result.placedIn === 'reporting_week_override' ? ' (scheduled week closed — flagged cross-week)' : ''}.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not file', description: e?.message || 'Please try again.' });
         } finally {
@@ -180,12 +183,12 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
                     />
                 </div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
-                    {visible.length} job{visible.length !== 1 ? 's' : ''} · ${totalPay.toFixed(2)} listed pay
+                    {visible.length} job{visible.length !== 1 ? 's' : ''} · ${cents(totalPay)} listed pay
                 </p>
-                <Button variant="outline" size="sm" className="h-9 text-[10px] uppercase font-bold tracking-wider" onClick={exportCsv} disabled={visible.length === 0}>
+                <Button variant="outline" size="sm" className="h-9" onClick={exportCsv} disabled={visible.length === 0}>
                     <Download size={11} className="mr-1" /> CSV
                 </Button>
-                <Button size="sm" className="h-9 text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setConfirmFileAll(true)} disabled={bulkRows.length === 0 || filingAll}>
+                <Button size="sm" className="h-9 bg-brand-red hover:bg-brand-red/90 text-white" onClick={() => setConfirmFileAll(true)} disabled={bulkRows.length === 0 || filingAll}>
                     {filingAll ? <Loader2 size={11} className="mr-1 animate-spin" /> : null} File All ({bulkRows.length})
                 </Button>
             </div>
@@ -204,21 +207,21 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
                             <div key={r.job.id} className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3 text-left">
                                 <div className="min-w-0 space-y-0.5">
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <a href={`/admin/assignments/${r.job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{r.job.id.toUpperCase()}</a>
+                                        <Link href={`/admin/assignments/${r.job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{r.job.id.toUpperCase()}</Link>
                                         <span className="text-[10px] font-mono text-text-muted">WO {displayWorkOrderNumber(r.job)}</span>
                                         {tech && isInactiveTechnician(tech) && <Badge variant="destructive" className="text-[10px] h-4">Inactive tech</Badge>}
                                     </div>
                                     <p className="text-[11px] font-bold text-text-primary truncate">{r.job.title || r.job.description || '—'}</p>
                                     <p className="text-[10px] text-text-muted uppercase tracking-wider font-bold">
-                                        {techName(r.techId)} · {r.job.scheduleDate || 'No date'} · week of {weekOfForScheduleDate(r.job.scheduleDate)} · ${(Number(r.job.pay) || 0).toFixed(2)}
+                                        {techName(r.techId)} · {displayDate(r.job.scheduleDate, 'No date')} · week of {displayDate(weekOfForScheduleDate(r.job.scheduleDate))} · ${cents(Number(r.job.pay) || 0)}
                                     </p>
                                     <p className="text-[11px] text-accent-gold">{r.source}</p>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
-                                    <Button size="sm" variant="outline" className="h-8 text-[10px] uppercase font-bold tracking-wider" disabled={busy || filingAll} onClick={() => handleExclude(r)}>
+                                    <Button size="sm" variant="outline" className="h-8" disabled={busy || filingAll} onClick={() => handleExclude(r)}>
                                         Not Payable
                                     </Button>
-                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-on-positive" disabled={busy || filingAll} onClick={() => handleFile(r)}>
+                                    <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={busy || filingAll} onClick={() => handleFile(r)}>
                                         {busy ? <Loader2 size={11} className="animate-spin" /> : 'File to Log'}
                                     </Button>
                                 </div>
@@ -247,7 +250,7 @@ export function UnloggedCompletions({ rows, excluded, technicians, currentUser }
                         <div className="divide-y divide-border-sub border-t border-border-sub">
                             {excluded.map(e => (
                                 <div key={e.job.id} className="px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                                    <a href={`/admin/assignments/${e.job.id}`} className="text-[10px] font-mono font-bold text-brand-blue hover:underline">{e.job.id.toUpperCase()}</a>
+                                    <Link href={`/admin/assignments/${e.job.id}`} className="text-[10px] font-mono font-bold text-brand-blue hover:underline">{e.job.id.toUpperCase()}</Link>
                                     <span className="text-[10px] font-mono text-text-muted">WO {displayWorkOrderNumber(e.job)}</span>
                                     <span className="text-[10px] text-text-secondary">{techName(e.techId)} · {e.job.scheduleDate || 'No date'}</span>
                                     <span className="text-[11px] text-text-muted basis-full">{reasonLabel(e)}</span>

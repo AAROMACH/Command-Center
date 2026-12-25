@@ -320,7 +320,7 @@ export default function TechMessagingPage() {
               {unread > 0 && <span className="h-4 w-4 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center shrink-0">{unread}</span>}
             </div>
             <p className="text-[12px] text-text-muted truncate mt-0.5">{p.client}{p.location ? ` · ${p.location}` : ''}</p>
-            {lastMsg && <p className="text-[12px] text-text-muted/80 truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
+            {lastMsg && <p className="text-[12px] text-text-muted truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
           </button>
         );
       })}
@@ -437,14 +437,14 @@ export default function TechMessagingPage() {
               {dmImageUrl && (
                 <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-border-sub">
                   <img src={dmImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                  <button onClick={() => setDmImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
+                  <button aria-label="Remove photo" onClick={() => setDmImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
                     <X size={8} className="text-white" />
                   </button>
                 </div>
               )}
               <div className="flex items-center gap-2">
                 <input type="file" ref={dmFileRef} accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setDmImageUrl, dmFileRef); }} />
-                <button onClick={() => dmFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
+                <button aria-label="Attach a photo" onClick={() => dmFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
                   <Paperclip size={14} className="text-text-muted" />
                 </button>
                 <Input
@@ -454,7 +454,7 @@ export default function TechMessagingPage() {
                   onChange={e => setBody(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
                 />
-                <Button
+                <Button aria-label="Send message"
                   size="sm"
                   className="h-9 bg-brand-red hover:bg-brand-red/90 text-white shrink-0"
                   onClick={handleSend}
@@ -562,14 +562,14 @@ export default function TechMessagingPage() {
                   {projectImageUrl && (
                     <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-border-sub">
                       <img src={projectImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                      <button onClick={() => setProjectImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
+                      <button aria-label="Remove photo" onClick={() => setProjectImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
                         <X size={8} className="text-white" />
                       </button>
                     </div>
                   )}
                   <div className="flex items-center gap-2">
                     <input type="file" ref={projFileRef} accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setProjectImageUrl, projFileRef); }} />
-                    <button onClick={() => projFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
+                    <button aria-label="Attach a photo" onClick={() => projFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
                       <Paperclip size={14} className="text-text-muted" />
                     </button>
                     <Input
@@ -579,7 +579,7 @@ export default function TechMessagingPage() {
                       onChange={e => setProjectBody(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendProject(); } }}
                     />
-                    <Button
+                    <Button aria-label="Send message"
                       size="sm"
                       className="h-9 bg-brand-red hover:bg-brand-red/90 text-white shrink-0"
                       onClick={handleSendProject}

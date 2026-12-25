@@ -145,7 +145,7 @@ export default function CompanyPlanningPage() {
                                     <div className="flex items-center gap-3 shrink-0">
                                         {g.dueDate && <p className="text-[11px] text-text-muted">{parseLocalDate(g.dueDate)?.toLocaleDateString() ?? g.dueDate}</p>}
                                         <Select value={g.status} onValueChange={v => handleUpdateGoalStatus(g.id, v)}>
-                                            <SelectTrigger className={cn('h-6 text-[10px] font-bold border px-2 rounded w-auto gap-1', statusColor)}>
+                                            <SelectTrigger aria-label="Goal status" className={cn('h-6 text-[10px] font-bold border px-2 rounded w-auto gap-1', statusColor)}>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -203,7 +203,7 @@ export default function CompanyPlanningPage() {
                                             <div className="flex items-center gap-3 shrink-0">
                                                 {m.targetDate && <p className="text-[11px] text-text-muted">{new Date(m.targetDate).toLocaleDateString()}</p>}
                                                 <Select value={m.status} onValueChange={v => handleUpdateMilestoneStatus(m.id, v)}>
-                                                    <SelectTrigger className={cn('h-6 text-[10px] font-bold w-auto gap-1', statusColor)}>
+                                                    <SelectTrigger aria-label="Status" className={cn('h-6 text-[10px] font-bold w-auto gap-1', statusColor)}>
                                                         <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -274,19 +274,19 @@ export default function CompanyPlanningPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Goal title</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Goal title</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={goalForm.title} onChange={e => setGoalForm(p => ({ ...p, title: e.target.value }))} placeholder="e.g. Expand to 3 new markets" />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Owner</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Owner</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={goalForm.owner} onChange={e => setGoalForm(p => ({ ...p, owner: e.target.value }))} placeholder="Name or department" />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Due date</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Due date</Label>
                             <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={goalForm.dueDate} onChange={e => setGoalForm(p => ({ ...p, dueDate: e.target.value }))} />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Status</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Status</Label>
                             <Select value={goalForm.status} onValueChange={v => setGoalForm(p => ({ ...p, status: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent>
@@ -314,11 +314,11 @@ export default function CompanyPlanningPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Title</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Title</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={milestoneForm.title} onChange={e => setMilestoneForm(p => ({ ...p, title: e.target.value }))} placeholder="Milestone name" />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Quarter</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Quarter</Label>
                             <Select value={milestoneForm.quarter} onValueChange={v => setMilestoneForm(p => ({ ...p, quarter: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent>
@@ -327,11 +327,11 @@ export default function CompanyPlanningPage() {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Target date</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Target date</Label>
                             <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={milestoneForm.targetDate} onChange={e => setMilestoneForm(p => ({ ...p, targetDate: e.target.value }))} />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Owner</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Owner</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={milestoneForm.owner} onChange={e => setMilestoneForm(p => ({ ...p, owner: e.target.value }))} placeholder="Name or department" />
                         </div>
                     </div>
@@ -354,11 +354,11 @@ export default function CompanyPlanningPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Task title</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Task title</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={taskForm.title} onChange={e => setTaskForm(p => ({ ...p, title: e.target.value }))} placeholder="e.g. Weekly team standup" />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Frequency</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Frequency</Label>
                             <Select value={taskForm.frequency} onValueChange={v => setTaskForm(p => ({ ...p, frequency: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent>
@@ -369,7 +369,7 @@ export default function CompanyPlanningPage() {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Assigned to</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Assigned to</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={taskForm.assignedTo} onChange={e => setTaskForm(p => ({ ...p, assignedTo: e.target.value }))} placeholder="Name or team" />
                         </div>
                     </div>

@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import { Boxes, Edit2, History, Plus, Receipt, Wrench } from 'lucide-react';
+import { cents } from '@/lib/display-money';
 
 /**
  * A&M → Inventory: what we have on hand (cable, connectors, cameras…), with
@@ -34,9 +35,9 @@ import { Boxes, Edit2, History, Plus, Receipt, Wrench } from 'lucide-react';
  */
 
 const UNIT_TYPES: InventoryItem['unitType'][] = ['each', 'box', 'pack', 'foot', 'roll', 'set', 'bag', 'bundle'];
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-[11px] bg-bg-secondary border-border-main';
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => `$${cents(n)}`;
 const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 export function useInventory() {
@@ -270,7 +271,7 @@ function PullStockDialog({ invoice, items, actorName, onClose }: { invoice: Invo
                                 <div className="text-[12px] font-semibold text-text-primary">{l.description} <span className="font-normal text-text-muted">× {qty(Number(l.quantity) || 0)} on invoice</span></div>
                                 <div className="grid grid-cols-[1fr_90px] gap-2">
                                     <Select value={picks[idx].itemId} onValueChange={v => setPicks(ps => ps.map((p, j) => j === idx ? { ...p, itemId: v } : p))}>
-                                        <SelectTrigger className={inputCls}><SelectValue /></SelectTrigger>
+                                        <SelectTrigger aria-label="Stock item" className={inputCls}><SelectValue /></SelectTrigger>
                                         <SelectContent className="bg-bg-elevated border-border-main">
                                             <SelectItem value="__none__">Not from stock</SelectItem>
                                             {active.map(i => <SelectItem key={i.id} value={i.id}>{i.name} ({qty(i.quantityOnHand)} {i.unitType})</SelectItem>)}

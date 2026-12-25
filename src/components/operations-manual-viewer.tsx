@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { MANUAL_SOURCE_URL, type ManualSection } from '@/content/operations-manual';
 import { useHandbookSync, type HandbookSection } from '@/lib/use-handbook';
 import { GlossaryTip, rehypeGlossary } from '@/components/glossary-terms';
+import { askConfirm } from '@/lib/ask';
 
 const MD = cn(
   'text-[14px] leading-relaxed text-text-secondary break-words',
@@ -93,7 +94,7 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!draft?.id || draft.isNew || !confirm(`Delete “${draft.title}” from the manual? It’s also removed from the Google Doc.`)) return;
+    if (!draft?.id || draft.isNew || !(await askConfirm(`Delete “${draft.title}” from the manual? It’s also removed from the Google Doc.`))) return;
     setBusy(true);
     try { const d = await call('DELETE', undefined, `?id=${encodeURIComponent(draft.id)}`); setDraft(null); setOpen(sections[0]?.id || ''); docToast(d.doc); }
     catch (e) { toast({ variant: 'destructive', title: 'Couldn’t delete', description: (e as Error).message }); }

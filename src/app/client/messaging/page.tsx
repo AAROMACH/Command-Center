@@ -381,7 +381,7 @@ export default function ClientMessagingPage() {
                   <div className="mb-2 flex items-center gap-2 px-2 py-1.5 bg-bg-secondary rounded-lg border border-border-sub">
                     <ImageIcon size={12} className="text-text-muted shrink-0" />
                     <img src={pendingImageUrl} alt="Pending attachment" className="h-10 rounded object-contain" />
-                    <button onClick={() => setPendingImageUrl(null)} className="ml-auto text-text-muted hover:text-text-primary">
+                    <button aria-label="Remove photo" onClick={() => setPendingImageUrl(null)} className="ml-auto text-text-muted hover:text-text-primary">
                       <X size={12} />
                     </button>
                   </div>

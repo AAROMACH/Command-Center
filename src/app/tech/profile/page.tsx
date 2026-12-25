@@ -37,6 +37,7 @@ import { getSubroles, isTech as isTechRole, SUBROLE_DEFINITIONS } from '@/lib/pe
 import { resolveNotificationPrefs, withNotificationPref } from '@/lib/notification-prefs';
 import { hasW9OnFile } from '@/lib/accounting-readiness';
 import { useBusy } from '@/hooks/use-busy';
+import { displayDate } from '@/lib/display-date';
 
 const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 type DaySlot = { on: boolean; start: string; end: string };
@@ -309,7 +310,7 @@ export default function TechProfilePage() {
         };
         await setDoc(doc(db, 'timeOffRequests', id), { ...newRequest });
         NotificationService.notifyAdmins('Time-off request',
-            `${preferredName || name || 'A technician'} requested ${newRequest.type} time off, ${newRequest.startDate} to ${newRequest.endDate}.`).catch(() => {});
+            `${preferredName || name || 'A technician'} requested ${newRequest.type} time off, ${displayDate(newRequest.startDate)} to ${displayDate(newRequest.endDate)}.`).catch(() => {});
         // The live listener picks the new request up — no local prepend (it duplicated).
         toast({ title: 'Request submitted', description: 'Your time-off request is pending review.' });
         setIsTimeOffDialogOpen(false);
@@ -447,14 +448,14 @@ export default function TechProfilePage() {
                                             <p className="text-[13px] font-semibold text-text-primary">Email alerts</p>
                                             <p className="text-[12px] text-text-muted">Get emailed when assigned to a new job</p>
                                         </div>
-                                        <Switch checked={alertPrefs.email} onCheckedChange={v => handleToggleAlert('email', v)} />
+                                        <Switch aria-label="Email alerts" checked={alertPrefs.email} onCheckedChange={v => handleToggleAlert('email', v)} />
                                     </div>
                                     <div className="flex items-center justify-between">
                                         <div>
                                             <p className="text-[13px] font-semibold text-text-primary">Text alerts</p>
                                             <p className="text-[12px] text-text-muted">Get a text message when assigned to a new job</p>
                                         </div>
-                                        <Switch checked={alertPrefs.sms} onCheckedChange={v => handleToggleAlert('sms', v)} />
+                                        <Switch aria-label="Text message alerts" checked={alertPrefs.sms} onCheckedChange={v => handleToggleAlert('sms', v)} />
                                     </div>
                                 </CardContent>
                             </Card>
@@ -534,7 +535,7 @@ export default function TechProfilePage() {
                                         {(tech?.skills || []).map(skill => (
                                             <Badge key={skill} variant="outline" className="text-[10px] uppercase tracking-wider flex items-center gap-1.5 pr-1.5">
                                                 {skill}
-                                                <button
+                                                <button aria-label={`Remove ${skill}`}
                                                     onClick={() => handleRemoveSkill(skill)}
                                                     className="rounded-full hover:bg-brand-red/20 hover:text-brand-red transition-colors p-0.5"
                                                 >
@@ -548,7 +549,7 @@ export default function TechProfilePage() {
                                     </div>
                                     <div className="flex gap-2">
                                         <Select value={selectedSkill} onValueChange={setSelectedSkill}>
-                                            <SelectTrigger className="h-10 sm:h-9 flex-1">
+                                            <SelectTrigger aria-label="Skill to add" className="h-10 sm:h-9 flex-1">
                                                 <SelectValue placeholder="Add a skill..." />
                                             </SelectTrigger>
                                             <SelectContent>

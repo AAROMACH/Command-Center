@@ -119,7 +119,7 @@ export default function TechSettingsPage() {
                                         saveField('routePreference', v);
                                     }}
                                 >
-                                    <SelectTrigger className="h-10 sm:h-9 w-[160px] bg-bg-primary border-border-main">
+                                    <SelectTrigger aria-label="Route preference" className="h-10 sm:h-9 w-[160px] bg-bg-primary border-border-main">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">

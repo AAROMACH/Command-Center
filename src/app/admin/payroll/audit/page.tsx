@@ -59,6 +59,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
 import { SearchField } from '@/components/search-field';
+import { askConfirm } from '@/lib/ask';
+import { cents } from '@/lib/display-money';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -160,8 +162,8 @@ function PayrollAuditPageContent() {
             const found = await findStaleLogAdjustments();
             const total = found.reduce((s, c) => s + c.remove.length, 0);
             if (!total) { toast({ title: "No duplicates", description: "Every adjustment on a log matches the adjustments list." }); return; }
-            const lines = found.map(c => `\u2022 ${technicians.find(t => t.id === c.techId)?.name || c.techId}, week of ${c.weekOf}${c.paid ? " (paid)" : ""}: remove ${c.remove.map(a => `${a.amount >= 0 ? "+" : "-"}\$${Math.abs(a.amount).toFixed(2)}`).join(", ")}`).join("\n");
-            if (!window.confirm(`Remove ${total} leftover adjustment copies from logs?\n\n${lines}\n\nOnly copies that aren't in the adjustments list (or belong to another week) are removed. Open logs are re-totaled; paid logs keep the total that was paid.`)) return;
+            const lines = found.map(c => `\u2022 ${technicians.find(t => t.id === c.techId)?.name || c.techId}, week of ${displayDate(c.weekOf)}${c.paid ? " (paid)" : ""}: remove ${c.remove.map(a => `${a.amount >= 0 ? "+" : "-"}\$${cents(Math.abs(a.amount))}`).join(", ")}`).join("\n");
+            if (!(await askConfirm(`Remove ${total} leftover adjustment copies from logs?\n\n${lines}\n\nOnly copies that aren't in the adjustments list (or belong to another week) are removed. Open logs are re-totaled; paid logs keep the total that was paid.`))) return;
             const n = await removeStaleLogAdjustments(found, jobsById);
             toast({ title: "Duplicates removed", description: `Removed ${n} leftover adjustment${n === 1 ? "" : "s"} from logs.` });
         } catch (e) {
@@ -427,12 +429,12 @@ function PayrollAuditPageContent() {
 
             await auditEvent(
                 'weeklyLogs', merged.kept.id, adminId, adminName, 'merged_duplicate',
-                `Merged ${merged.rest.length} duplicate log${merged.rest.length > 1 ? 's' : ''} (${merged.rest.map(l => l.id).join(', ')}) for week of ${merged.kept.weekOf} into ${merged.kept.id}.${merged.kept.status === 'Approved' ? 'Prior approval reopened; payroll review required.' : ''}`
+                `Merged ${merged.rest.length} duplicate log${merged.rest.length > 1 ? 's' : ''} (${merged.rest.map(l => l.id).join(', ')}) for week of ${displayDate(merged.kept.weekOf)} into ${merged.kept.id}.${merged.kept.status === 'Approved' ? 'Prior approval reopened; payroll review required.' : ''}`
             ).catch(() => {});
 
             toast({ title: 'Logs merged', description: merged.kept.status === 'Approved'
                 ? `Combined logs for ${merged.kept.weekOf}. Approval reopened; payroll review is required.`
-                : `Combined ${group.length} logs for week of ${merged.kept.weekOf} into ${merged.kept.id.toUpperCase()}.` });
+                : `Combined ${group.length} logs for week of ${displayDate(merged.kept.weekOf)} into ${merged.kept.id.toUpperCase()}.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Merge failed', description: e.message });
         } finally {
@@ -540,7 +542,7 @@ function PayrollAuditPageContent() {
             const job = jobsById.get(i.workOrderId);
             return {
                 key: `${l.id}|${i.workOrderId}`, log: l, workOrderId: i.workOrderId,
-                label: `Week of ${l.weekOf} · ${jobLabelFor(job, i.workOrderId)}`,
+                label: `Week of ${displayDate(l.weekOf)} · ${jobLabelFor(job, i.workOrderId)}`,
                 // What the search box matches: assignment #, WO #, job name, client.
                 haystack: [i.workOrderId, job ? displayWorkOrderNumber(job) : '', job?.externalWorkOrderId, job?.title, job?.description, job?.clientName, l.weekOf]
                     .filter(Boolean).join(' ').toLowerCase(),
@@ -592,24 +594,24 @@ function PayrollAuditPageContent() {
                                                 <span className="truncate">{tech?.name || log.techId}</span>
                                                 <Badge variant={statusVariant(logDisplayStatus(log))} className="sm:hidden text-[10px] h-5 shrink-0">{logDisplayStatus(log)}</Badge>
                                             </div>
-                                            <p className="hidden sm:block text-[11px] text-text-muted font-mono whitespace-nowrap">Week of {log.weekOf} · {log.id.toUpperCase()}</p>
+                                            <p className="hidden sm:block text-[11px] text-text-muted font-mono whitespace-nowrap">Week of {displayDate(log.weekOf)} · {log.id.toUpperCase()}</p>
                                         </div>
                                         <div className="sm:hidden shrink-0 text-right">
-                                            <p className="text-[13px] font-semibold font-mono text-text-green">${weeklyTotalOf(log).toFixed(2)}</p>
+                                            <p className="text-[13px] font-semibold font-mono text-text-green">${cents(weeklyTotalOf(log))}</p>
                                             <WeeklyPayBreakdown pay={payOf(log)} staffPaid={staffPaidOf(log)} stacked />
                                         </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-start sm:gap-1">
                                         <Badge variant={statusVariant(logDisplayStatus(log))} className="hidden sm:inline-flex text-[10px] h-5 w-fit">{logDisplayStatus(log)}</Badge>
                                         <span className="sm:hidden text-[12px] text-text-muted whitespace-nowrap">
-                                            Week of {log.weekOf} · {log.items?.length || 0} {log.items?.length === 1 ? 'job' : 'jobs'}
-                                            {(() => { const st = logStamp(log); return st.iso ? ` · ${st.label.toLowerCase()} ${fmtStamp(st.iso, 'MM/dd')}` : log.status === 'Approved' ? ' · approved' : ''; })()}
+                                            Week of {displayDate(log.weekOf)} · {log.items?.length || 0} {log.items?.length === 1 ? 'job' : 'jobs'}
+                                            {(() => { const st = logStamp(log); return st.iso ? ` · ${st.label.toLowerCase()} ${fmtStamp(st.iso, 'MMM d')}` : log.status === 'Approved' ? ' · approved' : ''; })()}
                                         </span>
                                         {log.mergeReviewRequired && <span className="text-[11px] font-semibold text-accent-gold flex items-center gap-1"><AlertTriangle size={11} /> Needs reapproval</span>}
                                     </div>
                                     <div className="hidden sm:block text-right">
                                         <p className="text-[12px] font-bold font-mono text-text-green">
-                                            ${weeklyTotalOf(log).toFixed(2)}
+                                            ${cents(weeklyTotalOf(log))}
                                         </p>
                                         <WeeklyPayBreakdown pay={payOf(log)} staffPaid={staffPaidOf(log)} stacked />
                                         <p className="text-[10px] text-text-muted">{log.items?.length || 0} {log.items?.length === 1 ? 'job' : 'jobs'}</p>
@@ -619,15 +621,15 @@ function PayrollAuditPageContent() {
                                         title={(() => {
                                             const st = logStamp(log);
                                             const parts = [];
-                                            if (log.submittedAt) parts.push(`Submitted ${fmtStamp(log.submittedAt, 'MM/dd/yyyy h:mm a')}`);
-                                            if (st.label === 'Approved') parts.push(st.iso ? `Approved ${fmtStamp(st.iso, 'MM/dd/yyyy h:mm a')}${(log as any).approvedByName ? ` by ${(log as any).approvedByName}` : ''}` : 'Approved (time not recorded)');
+                                            if (log.submittedAt) parts.push(`Submitted ${fmtStamp(log.submittedAt, 'MMM d, yyyy h:mm a')}`);
+                                            if (st.label === 'Approved') parts.push(st.iso ? `Approved ${fmtStamp(st.iso, 'MMM d, yyyy h:mm a')}${(log as any).approvedByName ? ` by ${(log as any).approvedByName}` : ''}` : 'Approved (time not recorded)');
                                             return parts.join('\n') || 'Not submitted yet';
                                         })()}
                                     >
                                         {(() => {
                                             const st = logStamp(log);
                                             if (!st.iso) return st.label;
-                                            return <><span className="block text-[10px]">{st.label}</span>{fmtStamp(st.iso, 'MM/dd/yy h:mm a')}</>;
+                                            return <><span className="block text-[10px]">{st.label}</span>{fmtStamp(st.iso, 'MMM d, h:mm a')}</>;
                                         })()}
                                     </div>
                                 </button>
@@ -675,7 +677,7 @@ function PayrollAuditPageContent() {
                                                     'text-[11px] font-bold font-mono',
                                                     disputed ? 'text-text-muted line-through' : PAY_KIND_TEXT.job
                                                 )}>
-                                                    ${effectiveJobPay(item, jobsById.get(item.workOrderId)).toFixed(2)}
+                                                    ${cents(effectiveJobPay(item, jobsById.get(item.workOrderId)))}
                                                 </p>
                                             </div>
                                         </button>
@@ -687,7 +689,7 @@ function PayrollAuditPageContent() {
                                             {log.reimbursements.map(r => (
                                                 <div key={r.id} className="flex justify-between text-[11px] text-text-muted py-0.5">
                                                     <span>{r.description}</span>
-                                                    <span className={cn("font-mono", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
+                                                    <span className={cn("font-mono", PAY_KIND_TEXT.reimbursement)}>${cents(r.amount)}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -725,9 +727,9 @@ function PayrollAuditPageContent() {
                 hand-built chips, so the eye read them as unrelated things. */}
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
                 {[
-                    { icon: CheckCircle, label: 'Approved — awaiting payment', value: `$${totals.approved.toFixed(2)}`, tone: 'done' as const },
-                    { icon: DollarSign, label: 'Paid', value: `$${totals.paid.toFixed(2)}`, tone: 'done' as const },
-                    { icon: Clock, label: 'Submitted — awaiting approval', value: `$${totals.pending.toFixed(2)}`, tone: 'progress' as const },
+                    { icon: CheckCircle, label: 'Approved — awaiting payment', value: `$${cents(totals.approved)}`, tone: 'done' as const },
+                    { icon: DollarSign, label: 'Paid', value: `$${cents(totals.paid)}`, tone: 'done' as const },
+                    { icon: Clock, label: 'Submitted — awaiting approval', value: `$${cents(totals.pending)}`, tone: 'progress' as const },
                     { icon: DollarSign, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
                     { icon: AlertTriangle, label: 'Needs a decision', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
                 ].map(c => (
@@ -757,7 +759,7 @@ function PayrollAuditPageContent() {
                                         <AlertTriangle size={16} className="text-brand-red shrink-0" />
                                         <div>
                                             <p className="text-[11px] font-bold text-brand-red">
-                                                {group.length} duplicate logs — {tech?.name || group[0].techId} — week of {group[0].weekOf}
+                                                {group.length} duplicate logs — {tech?.name || group[0].techId} — week of {displayDate(group[0].weekOf)}
                                             </p>
                                             <p className="text-[12px] text-text-muted">
                                                 {totalItems} total job entries across the {group.length} logs ({uniqueItems} unique) — merge combines everything, or delete an individual duplicate below.
@@ -773,7 +775,7 @@ function PayrollAuditPageContent() {
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Button
                                                 size="sm" variant="outline"
-                                                className="h-8 text-[10px] font-bold uppercase tracking-wider shrink-0"
+                                                className="h-8 shrink-0"
                                                 disabled={ignoringKey === key || mergingKey === key}
                                                 onClick={() => setIgnoreGroup(group)}
                                             >
@@ -781,7 +783,7 @@ function PayrollAuditPageContent() {
                                             </Button>
                                             <Button
                                                 size="sm"
-                                                className="h-8 text-[10px] font-bold uppercase tracking-wider bg-brand-red hover:bg-brand-red-hover shrink-0"
+                                                className="h-8 bg-brand-red hover:bg-brand-red-hover shrink-0"
                                                 disabled={mergingKey === key || ignoringKey === key}
                                                 onClick={() => handleMergeDuplicateLogs(group)}
                                             >
@@ -790,7 +792,7 @@ function PayrollAuditPageContent() {
                                             </Button>
                                             <Button
                                                 size="sm" variant="outline"
-                                                className="h-8 text-[10px] font-bold uppercase tracking-wider border-brand-red/40 text-brand-red shrink-0"
+                                                className="h-8 border-brand-red/40 text-brand-red shrink-0"
                                                 disabled={mergingKey === key || ignoringKey === key}
                                                 onClick={() => setDeleteSelectionKey(current => current === key ? null : key)}
                                             >
@@ -822,7 +824,7 @@ function PayrollAuditPageContent() {
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
-                                                        className="h-6 text-[10px] font-bold uppercase tracking-wider border-brand-red/40 text-brand-red hover:bg-brand-red-dim shrink-0"
+                                                        className="h-6 border-brand-red/40 text-brand-red hover:bg-brand-red-dim shrink-0"
                                                         disabled={deletingLogId === log.id}
                                                         onClick={() => setLogToDelete({ log, primary })}
                                                     >
@@ -850,9 +852,9 @@ function PayrollAuditPageContent() {
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="uppercase font-bold text-[10px] tracking-wider">Cancel</AlertDialogCancel>
+                        <AlertDialogCancel >Cancel</AlertDialogCancel>
                         <AlertDialogAction
-                            className="uppercase font-bold text-[10px] tracking-wider"
+                            
                             onClick={() => { if (ignoreGroup) void handleIgnoreDuplicateAlert(ignoreGroup); }}
                         >
                             Ignore alert
@@ -873,9 +875,9 @@ function PayrollAuditPageContent() {
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="uppercase font-bold text-[10px] tracking-wider">Cancel</AlertDialogCancel>
+                        <AlertDialogCancel >Cancel</AlertDialogCancel>
                         <AlertDialogAction
-                            className="bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider"
+                            className="bg-brand-red hover:bg-brand-red-hover"
                             onClick={() => {
                                 const group = approvedMergeGroup;
                                 setApprovedMergeGroup(null);
@@ -908,9 +910,9 @@ function PayrollAuditPageContent() {
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="uppercase font-bold text-[10px] tracking-wider">Cancel</AlertDialogCancel>
+                        <AlertDialogCancel >Cancel</AlertDialogCancel>
                         <AlertDialogAction
-                            className="bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider"
+                            className="bg-brand-red hover:bg-brand-red-hover"
                             onClick={() => logToDelete && handleDeleteDuplicateLog(logToDelete.log, logToDelete.primary)}
                         >
                             Delete Duplicate
@@ -1017,7 +1019,7 @@ function PayrollAuditPageContent() {
                             <Select value={historyWeek} onValueChange={setHistoryWeek}>
                                 <SelectTrigger className="h-9 w-full sm:w-72" aria-label="Week"><SelectValue placeholder="Choose a week" /></SelectTrigger>
                                 <SelectContent>
-                                    {logWeeks.map(w => <SelectItem key={w} value={w}>Week of {w}</SelectItem>)}
+                                    {logWeeks.map(w => <SelectItem key={w} value={w}>Week of {displayDate(w)}</SelectItem>)}
                                 </SelectContent>
                             </Select>
                         )}
@@ -1036,7 +1038,7 @@ function PayrollAuditPageContent() {
                                     <div className="flex items-center justify-between px-4 py-3 bg-bg-tertiary/30 border-b border-border-sub">
                                         <div>
                                             <p className="text-[13px] font-semibold text-text-primary">{tech?.name || techId}</p>
-                                            <p className="text-[12px] text-text-muted">{logs.length} approved logs · ${logs.reduce((s, l) => s + settlementOf(l), 0).toFixed(2)} total</p>
+                                            <p className="text-[12px] text-text-muted">{logs.length} approved logs · ${cents(logs.reduce((s, l) => s + settlementOf(l), 0))} total</p>
                                         </div>
                                         <Badge variant="active" className="text-[10px] h-5">{logs.length} stubs</Badge>
                                     </div>
@@ -1044,11 +1046,11 @@ function PayrollAuditPageContent() {
                                         {(allStubsFor.has(techId) ? logs : logs.slice(0, 12)).map(log => (
                                             <div key={log.id} className="flex items-center justify-between px-4 py-2.5">
                                                 <div>
-                                                    <p className="text-[12px] font-semibold text-text-primary font-mono">Week of {log.weekOf}</p>
+                                                    <p className="text-[12px] font-semibold text-text-primary font-mono">Week of {displayDate(log.weekOf)}</p>
                                                     <p className="text-[11px] text-text-muted">{log.items?.length || 0} items</p>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <p className="text-[12px] font-semibold font-mono text-text-green">${settlementOf(log).toFixed(2)}</p>
+                                                    <p className="text-[12px] font-semibold font-mono text-text-green">${cents(settlementOf(log))}</p>
                                                     <Button variant="outline" size="sm" onClick={() => openReview(log)}><Receipt size={12} className="mr-1.5" /> Audit log</Button>
                                                     <Button variant="outline" size="sm" onClick={() => downloadPaystub(log, tech, techId, jobsById)}><Download size={12} className="mr-1.5" /> Stub</Button>
                                                 </div>
@@ -1086,12 +1088,12 @@ function PayrollAuditPageContent() {
                                             <div className="min-w-0">
                                                 <p className="text-[13px] font-semibold text-text-primary">{tech?.name || log.techId}</p>
                                                 <p className="text-[11px] text-text-muted">
-                                                    {log.items?.length || 0} items · {(() => { const st = logStamp(log); return st.iso ? `${st.label.toLowerCase()} ${fmtStamp(st.iso, 'MM/dd/yy h:mm a')}` : st.label.toLowerCase(); })()}
+                                                    {log.items?.length || 0} items · {(() => { const st = logStamp(log); return st.iso ? `${st.label.toLowerCase()} ${fmtStamp(st.iso, 'MMM d, h:mm a')}` : st.label.toLowerCase(); })()}
                                                 </p>
                                             </div>
                                             <div className="flex items-center gap-2">
                                                 <Badge variant={statusVariant(logDisplayStatus(log))} className="text-[10px] h-5">{logDisplayStatus(log)}</Badge>
-                                                <p className="text-[12px] font-semibold font-mono text-text-primary">${settlementOf(log).toFixed(2)}</p>
+                                                <p className="text-[12px] font-semibold font-mono text-text-primary">${cents(settlementOf(log))}</p>
                                                 <Button variant="outline" size="sm" onClick={() => openReview(log)}><Receipt size={12} className="mr-1.5" /> Audit log</Button>
                                                 {log.status === 'Approved' && (
                                                     <Button variant="outline" size="sm" onClick={() => downloadPaystub(log, tech, log.techId, jobsById)}><Download size={12} className="mr-1.5" /> Stub</Button>
@@ -1183,14 +1185,14 @@ function PayrollAuditPageContent() {
                                             <TableCell className="font-bold text-[12px] text-text-primary">{tech?.name || adj.techId}</TableCell>
                                             <TableCell className="text-[12px] text-text-muted">{adjTime(adj) ? new Date(adjTime(adj)).toLocaleDateString() : '—'}</TableCell>
                                             <TableCell className={cn('text-[11px] font-bold font-mono whitespace-nowrap', PAY_KIND_TEXT.adjustment)}>
-                                                {amount >= 0 ? '+' : ''}${amount.toFixed(2)}
+                                                {amount >= 0 ? '+' : ''}${cents(amount)}
                                                 {adj.paidAmount != null && adj.correctAmount != null && (
-                                                    <span className="block text-[10px] font-normal text-text-muted">${Number(adj.paidAmount).toFixed(2)} → ${Number(adj.correctAmount).toFixed(2)}</span>
+                                                    <span className="block text-[10px] font-normal text-text-muted">${cents(Number(adj.paidAmount))} → ${cents(Number(adj.correctAmount))}</span>
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-[12px] text-text-muted max-w-[220px]">{adj.status ? adjustmentForText(adj).replace(/^For /, '') : '—'}</TableCell>
                                             <TableCell className="text-[12px] whitespace-nowrap">
-                                                {adj.status === 'applied' ? <span className="text-text-primary">Week of {adj.appliedWeekOf}</span>
+                                                {adj.status === 'applied' ? <span className="text-text-primary">Week of {displayDate(adj.appliedWeekOf)}</span>
                                                     : adj.status === 'queued' ? <span className="text-accent-gold">Next log (none open)</span>
                                                     : <span className="text-text-muted" title="Added before adjustments were paid through logs">Record only</span>}
                                             </TableCell>
@@ -1256,7 +1258,7 @@ function PayrollAuditPageContent() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Technician</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Technician</Label>
                             <Select value={adjustForm.techId} onValueChange={v => { setAdjustForm(p => ({ ...p, techId: v, jobKey: '' })); setAdjCalc(null); }}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue placeholder="Select tech..." /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -1265,7 +1267,7 @@ function PayrollAuditPageContent() {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">For job (optional)</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">For job (optional)</Label>
                             {pickedAdjJob ? (
                                 <div className="flex items-center gap-2 rounded-md border border-border-main bg-bg-secondary px-3 py-2">
                                     <span className="min-w-0 flex-1 text-[12px] text-text-primary break-words">{pickedAdjJob.label}</span>
@@ -1302,13 +1304,13 @@ function PayrollAuditPageContent() {
                                 onChange={setAdjCalc} />
                         ) : (
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Amount (use negative to take money back)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Amount (use negative to take money back)</Label>
                                 <Input type="number" step="0.01" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. 100.00 or -100.00" value={adjustForm.amount} onChange={e => setAdjustForm(p => ({ ...p, amount: e.target.value }))} />
                                 <p className="text-[11px] text-text-muted">Paid to the tech as entered. Link a job above to correct a job’s pay with the calculator.</p>
                             </div>
                         )}
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Reason</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Reason</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Reason for adjustment" value={adjustForm.reason} onChange={e => setAdjustForm(p => ({ ...p, reason: e.target.value }))} />
                         </div>
                         <p className="text-[11px] text-text-muted leading-relaxed">Paid on the tech&apos;s next open log, labeled with the job it&apos;s for. If they have no open log, it goes on the next one.</p>
@@ -1333,7 +1335,7 @@ function PayrollAuditPageContent() {
                                     sourceLogId: job?.log.id ?? null,
                                     sourceWeekOf: job?.log.weekOf ?? null,
                                 });
-                                toast({ title: 'Adjustment added', description: adj.status === 'applied' ? `Paid on ${techNameOf(adj.techId)}'s week of ${adj.appliedWeekOf}.` : `${techNameOf(adj.techId)} has no open log — it goes on the next one.` });
+                                toast({ title: 'Adjustment added', description: adj.status === 'applied' ? `Paid on ${techNameOf(adj.techId)}'s week of ${displayDate(adj.appliedWeekOf)}.` : `${techNameOf(adj.techId)} has no open log — it goes on the next one.` });
                                 setAdjustForm({ techId: '', jobKey: '', amount: '', reason: '' }); setAdjCalc(null);
                                 setAdjustDialogOpen(false);
                             } catch (e: any) {

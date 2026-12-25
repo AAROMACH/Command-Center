@@ -2,6 +2,7 @@
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { CalendarClock, Lock } from 'lucide-react';
+import { displayDate } from '@/lib/display-date';
 
 type Props = {
   open: boolean;
@@ -55,7 +56,7 @@ export function CompletionWeekDialog({
             <div>
               <p className="text-[13px] font-semibold text-text-primary">Add to the scheduled week</p>
               <p className="text-[12px] text-text-muted">
-                {scheduledWeekEligible ? `Week of ${scheduledWeek}` : 'That week’s log is locked'}
+                {scheduledWeekEligible ? `Week of ${displayDate(scheduledWeek)}` : 'That week’s log is locked'}
               </p>
             </div>
             {scheduledWeekEligible ? <CalendarClock size={14} className="text-accent-gold shrink-0" /> : <Lock size={14} className="text-text-muted shrink-0" />}
@@ -68,7 +69,7 @@ export function CompletionWeekDialog({
           >
             <div>
               <p className="text-[13px] font-semibold text-text-primary">Add to this week</p>
-              <p className="text-[12px] text-text-muted">Week of {reportingWeek} · marked as done in a different week</p>
+              <p className="text-[12px] text-text-muted">Week of {displayDate(reportingWeek)} · marked as done in a different week</p>
             </div>
             <CalendarClock size={14} className="text-brand-red shrink-0" />
           </button>

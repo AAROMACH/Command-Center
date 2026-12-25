@@ -25,6 +25,7 @@ import {
 } from '@/lib/estimating';
 import { deleteSiteWalk, newSiteWalk, saveSiteWalk, submitSiteWalk, useEstimatingSettings } from '@/lib/site-walk-actions';
 import type { WalkClient, WalkSite } from '@/app/api/site-walk/clients/route';
+import { askConfirm } from '@/lib/ask';
 
 /**
  * The site walk as a page — a tablet-first workflow for a tech on site (or
@@ -329,7 +330,7 @@ export function SiteWalkPage({ walkId, basePath, backHref }: { walkId: string; b
 
   const canDelete = w.status === 'draft' && (w.createdBy === user?.id || basePath.startsWith('/admin'));
   const remove = async () => {
-    if (!confirm(`Delete this site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`)) return;
+    if (!(await askConfirm(`Delete this site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`))) return;
     try {
       if (timer.current) clearTimeout(timer.current);
       dirty.current = false;

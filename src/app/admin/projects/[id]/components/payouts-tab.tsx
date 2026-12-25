@@ -18,6 +18,7 @@ import { Plus, DollarSign, Check, Loader2, Banknote, Clock, Calculator, ChevronD
 import { cn, isInactiveTechnician } from '@/lib/utils';
 import { isTech } from '@/lib/permissions';
 import { money } from '@/lib/financial-summary';
+import { cents } from '@/lib/display-money';
 
 const STATUS_STYLES: Record<ProjectPayout['status'], { label: string; variant: any }> = {
   pending: { label: 'Pending', variant: 'scheduled' },
@@ -255,9 +256,9 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
                     </div>
                     <div className="flex items-center gap-3">
                       <p className="font-mono text-sm font-bold text-text-green tabular-nums">
-                        ${summary.suggested.toFixed(2)}
+                        ${cents(summary.suggested)}
                       </p>
-                      <button
+                      <button aria-label="Show or hide details"
                         onClick={() => setExpandedTechs(prev => {
                           const next = new Set(prev);
                           next.has(summary.tech.id) ? next.delete(summary.tech.id) : next.add(summary.tech.id);
@@ -327,7 +328,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
         {showFilters && (
           <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-border-sub bg-bg-primary">
             <Select value={filterTech} onValueChange={setFilterTech}>
-              <SelectTrigger className="h-7 text-[10px] w-[160px] bg-bg-tertiary border-border-main">
+              <SelectTrigger aria-label="Filter by technician" className="h-7 text-[10px] w-[160px] bg-bg-tertiary border-border-main">
                 <SelectValue placeholder="All Technicians" />
               </SelectTrigger>
               <SelectContent className="bg-bg-elevated border-border-main">
@@ -338,7 +339,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
               </SelectContent>
             </Select>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="h-7 text-[10px] w-[130px] bg-bg-tertiary border-border-main">
+              <SelectTrigger aria-label="Filter by status" className="h-7 text-[10px] w-[130px] bg-bg-tertiary border-border-main">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent className="bg-bg-elevated border-border-main">
@@ -349,7 +350,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
               </SelectContent>
             </Select>
             <Select value={filterSource} onValueChange={setFilterSource}>
-              <SelectTrigger className="h-7 text-[10px] w-[130px] bg-bg-tertiary border-border-main">
+              <SelectTrigger aria-label="Filter by source" className="h-7 text-[10px] w-[130px] bg-bg-tertiary border-border-main">
                 <SelectValue placeholder="All Sources" />
               </SelectTrigger>
               <SelectContent className="bg-bg-elevated border-border-main">
@@ -423,7 +424,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
                     {payout.hoursWorked ? `${payout.hoursWorked.toFixed(2)}h` : '—'}
                   </TableCell>
                   <TableCell className="font-mono text-sm font-bold tabular-nums text-text-primary">
-                    ${payout.amount.toFixed(2)}
+                    ${cents(payout.amount)}
                   </TableCell>
                   <TableCell>
                     <div className="space-y-0.5">
@@ -488,7 +489,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Technician *</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Technician *</Label>
               <Select value={form.technicianId} onValueChange={v => setForm(f => ({ ...f, technicianId: v }))}>
                 <SelectTrigger className="h-9 text-xs bg-bg-tertiary border-border-main">
                   <SelectValue placeholder="Select technician" />
@@ -503,7 +504,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Role</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Role</Label>
                 <Select value={form.role} onValueChange={v => setForm(f => ({ ...f, role: v as ProjectPayout['role'] }))}>
                   <SelectTrigger className="h-9 text-xs bg-bg-tertiary border-border-main">
                     <SelectValue />
@@ -515,7 +516,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Pay Type</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Pay Type</Label>
                 <Select value={form.payType} onValueChange={v => setForm(f => ({ ...f, payType: v as ProjectPayout['payType'] }))}>
                   <SelectTrigger className="h-9 text-xs bg-bg-tertiary border-border-main">
                     <SelectValue />
@@ -530,7 +531,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Amount ($) *</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Amount ($) *</Label>
               <Input
                 type="number"
                 min="0"
@@ -547,7 +548,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
               <Input id="payout-work-date" type="date" value={form.workDate || businessToday()} onChange={e => setForm(f => ({ ...f, workDate: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Notes</Label>
               <Input
                 placeholder="Milestone bonus, phase completion..."
                 value={form.notes}

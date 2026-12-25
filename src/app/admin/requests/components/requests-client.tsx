@@ -83,6 +83,7 @@ import { LiveRequestTracker } from '@/components/request-tracker';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
 import { createQuoteFromEditor } from '@/lib/quote-actions';
 import { useBusy } from '@/hooks/use-busy';
+import { normalizeRequestStatus } from '@/lib/request-intake';
 
 type RequestsClientProps = {
     requests: ServiceRequest[];
@@ -155,6 +156,14 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
             return next;
         });
     };
+
+    // Requests from the public form arrive as "pending_review", and ones from the
+    // portal as "new". Both are waiting for review; only "new" used to get buttons,
+    // so public requests sat here with nothing to press and every detail ticked.
+    const reviewed = selectedRequest?.status === 'reviewed';
+    const stage = selectedRequest ? normalizeRequestStatus(selectedRequest.status, selectedRequest) : null;
+    const awaitingReview = !reviewed && (stage === 'new' || stage === 'pending_review');
+    const isFinished = stage === 'closed' || stage === 'converted' || stage === 'denied' || stage === 'archived';
 
     const isAllVerified = verifiedFields.size >= 5;
 
@@ -353,17 +362,17 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
     const VerifyToggle = ({ field, label }: { field: string, label: string }) => (
         <button 
             type="button"
-            disabled={selectedRequest?.status !== 'new'}
+            disabled={!awaitingReview}
             onClick={() => toggleVerify(field)}
             className={cn(
                 "flex items-center gap-1.5 px-2 py-0.5 rounded transition-all",
-                (verifiedFields.has(field) || (selectedRequest?.status !== 'new' && selectedRequest?.status !== 'rejected'))
+                (verifiedFields.has(field) || (!awaitingReview && stage !== 'denied'))
                     ? "bg-green-dim text-text-green border border-green-border" 
                     : "bg-bg-tertiary text-text-muted border border-border-sub hover:border-text-primary",
-                selectedRequest?.status !== 'new' && "cursor-default"
+                !awaitingReview && "cursor-default"
             )}
         >
-            {(verifiedFields.has(field) || (selectedRequest?.status !== 'new' && selectedRequest?.status !== 'rejected')) ? <CheckCircle2 size={10} /> : <Circle size={10} />}
+            {(verifiedFields.has(field) || (!awaitingReview && stage !== 'denied')) ? <CheckCircle2 size={10} /> : <Circle size={10} />}
             <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
         </button>
     );
@@ -516,7 +525,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-2">Progress (what the client sees)</p>
                                 <LiveRequestTracker request={selectedRequest} audience="staff" collapsible />
                             </div>
-                            {selectedRequest.status === 'closed' && selectedRequest.convertedId && (
+                            {selectedRequest.convertedId && (
                                 <div className="p-4 rounded-xl bg-bg-secondary border border-border-sub flex items-center justify-between mb-6 shadow-sm">
                                     <div className="flex items-center gap-4">
                                         <div className="p-2 bg-bg-tertiary rounded border border-border-sub text-text-green">
@@ -561,7 +570,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                         {selectedRequest.closedAt && (
                                             <div className="space-y-1 text-left">
                                                 <p className="text-[10px] font-bold text-text-muted">Closed</p>
-                                                <p className="text-xs font-bold text-text-primary">{format(parseISO(selectedRequest.closedAt), 'MM-dd-yyyy')}</p>
+                                                <p className="text-xs font-bold text-text-primary">{format(parseISO(selectedRequest.closedAt), 'MMM d, yyyy')}</p>
                                             </div>
                                         )}
                                     </div>
@@ -682,7 +691,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                                         <p className="text-[10px] text-text-muted uppercase font-bold tracking-wider mt-0.5 text-left">Document</p>
                                                     </div>
                                                 </div>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-text-muted hover:text-text-primary">
+                                                <Button aria-label="Download" variant="ghost" size="icon" className="h-8 w-8 text-text-muted hover:text-text-primary">
                                                     <Download size={16}/>
                                                 </Button>
                                             </div>
@@ -694,7 +703,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                     )}
 
                     <div className="bg-bg-tertiary/30 p-6 border-t border-border-default shrink-0">
-                        {selectedRequest?.status === 'new' && (
+                        {awaitingReview && (
                             <div className="flex flex-col items-center gap-4 w-full">
                                 <div className="flex items-center justify-between w-full">
                                     <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Verify details</p>
@@ -706,9 +715,9 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                     disabled={!isAllVerified || (!userIsSuper && !userIsDispatch)}
                                     onClick={() => handleAction('reviewed')} 
                                     className={cn(
-                                        "w-full h-11 text-[10px] uppercase font-bold tracking-wider transition-all",
-                                        isAllVerified ? "bg-brand-red hover:bg-brand-red-hover shadow-lg" : "bg-bg-tertiary text-text-muted border border-border-sub"
-                                    )}
+ "w-full h-11 transition-all",
+ isAllVerified ? "bg-brand-red hover:bg-brand-red-hover shadow-lg": "bg-bg-tertiary text-text-muted border border-border-sub"
+ )}
                                 >
                                     {isAllVerified ? (
                                         <><SearchCheck size={16} className="mr-2" /> Mark as reviewed</>
@@ -719,7 +728,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                             </div>
                         )}
 
-                        {selectedRequest?.status === 'reviewed' && (
+                        {reviewed && (
                             <div className="flex flex-col gap-4 w-full">
                                 <div className="flex items-center justify-between w-full border-b border-border-sub pb-2">
                                     <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Decision</p>
@@ -730,18 +739,19 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                         variant="destructive-outline" 
                                         disabled={!userIsSuper}
                                         onClick={() => setIsRejectionDialogOpen(true)} 
-                                        className="h-11 uppercase font-bold text-[10px] tracking-wider border-brand-red text-text-red hover:bg-brand-red-dim"
+                                        className="h-11 border-brand-red text-text-red hover:bg-brand-red-dim"
                                     >
                                         <X size={16} className="mr-2" /> Reject request
                                     </Button>
                                     <Button 
                                         disabled={!userIsSuper}
                                         onClick={() => handleAction('approved')} 
-                                        className="h-11 bg-text-green hover:bg-text-green/90 uppercase font-bold text-[10px] tracking-wider text-on-positive shadow-lg"
+                                        className="h-11 bg-text-green hover:bg-text-green/90 text-on-positive shadow-lg"
                                     >
                                         <Check size={16} className="mr-2" /> Approve request
                                     </Button>
                                 </div>
+                                {!userIsSuper && <p className="text-[12px] leading-relaxed text-text-muted">Only a super admin can approve or reject here. It's ready for them.</p>}
                             </div>
                         )}
 
@@ -755,7 +765,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                     <Button 
                                         disabled={!userIsSuper}
                                         onClick={() => handleOpenConversion('assignment')} 
-                                        className="h-11 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider text-white shadow-lg"
+                                        className="h-11 bg-brand-red hover:bg-brand-red-hover text-white shadow-lg"
                                     >
                                         <Wrench size={16} className="mr-2" /> Convert to job
                                     </Button>
@@ -763,13 +773,14 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                         disabled={!userIsSuper || !!selectedRequest.quoteId}
                                         variant="outline"
                                         onClick={() => setQuoteOpen(true)} 
-                                        className="h-11 border-accent-gold text-accent-gold hover:bg-accent-gold/10 uppercase font-bold text-[10px] tracking-wider"
+                                        className="h-11 border-accent-gold text-accent-gold hover:bg-accent-gold/10"
                                         title="Projects are quoted first: the client approves the quote, then it becomes the project"
                                     >
                                         <Briefcase size={16} className="mr-2" /> {selectedRequest.quoteId ? 'Quote created' : 'Project — send a quote'}
                                     </Button>
                                 </div>
-                                <p className="text-[11px] text-text-muted leading-relaxed">
+                                {!userIsSuper && <p className="text-[12px] leading-relaxed text-text-secondary">Only a super admin can turn a request into a job or quote. Ask one to open {selectedRequest.id.toUpperCase()}.</p>}
+                                <p className="text-[12px] text-text-muted leading-relaxed">
                                     {selectedRequest.quoteId
                                         ? <>Quote <span className="font-mono">{selectedRequest.quoteId.toUpperCase()}</span> is in Quotes &amp; Invoices. Send it; once the client approves, use <b>Convert to project</b> on the quote.</>
                                         : <>Job: goes straight to the dispatch pool, no quote. Project: you build a quote, the client approves it, then it becomes the project.</>}
@@ -777,7 +788,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                             </div>
                         )}
                         
-                        {(selectedRequest?.status === 'closed' || selectedRequest?.status === 'rejected') && (
+                        {selectedRequest && isFinished && (
                             <div className="flex flex-col gap-4 w-full">
                                 <div className="p-4 rounded-xl bg-bg-tertiary/50 border border-border-sub flex items-start gap-4 text-left">
                                     <Info size={18} className="text-accent-gold shrink-0 mt-0.5" />
@@ -786,15 +797,15 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                     </p>
                                 </div>
                                 <div className="flex gap-3 w-full">
-                                    <Button variant="outline" className="flex-1 h-11 uppercase font-bold text-[10px] tracking-wider" onClick={() => setIsReviewOpen(false)}>
+                                    <Button variant="outline" className="flex-1 h-11" onClick={() => setIsReviewOpen(false)}>
                                         Close
                                     </Button>
-                                    {selectedRequest.status === 'closed' && selectedRequest.convertedId && (
+                                    {selectedRequest.convertedId && (
                                         <Button
-                                            className="flex-1 h-11 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider"
+                                            className="flex-1 h-11 bg-brand-red hover:bg-brand-red-hover"
                                             onClick={() => handleViewMissionCard(selectedRequest)}
                                         >
-                                            View job <ArrowUpRight size={14} className="ml-2" />
+                                            {selectedRequest.conversionType === 'project' ? 'View project' : 'View job'} <ArrowUpRight size={14} className="ml-2" />
                                         </Button>
                                     )}
                                 </div>
@@ -854,12 +865,12 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                     </div>
 
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex gap-3">
-                        <Button variant="outline" onClick={() => setIsRejectionDialogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
+                        <Button variant="outline" onClick={() => setIsRejectionDialogOpen(false)} className="flex-1 h-11">Cancel</Button>
                         <Button 
                             variant="destructive" 
                             disabled={!rejectionReason.trim()}
                             onClick={() => handleAction('rejected')} 
-                            className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white shadow-lg"
+                            className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white shadow-lg"
                         >
                             <X size={16} className="mr-2" /> Reject request
                         </Button>
@@ -932,7 +943,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                 {conversionPayType === 'blended' && (
                                     <div className="grid grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-2 duration-300 p-3 rounded-lg bg-bg-secondary/50 border border-border-sub text-left">
                                         <div className="space-y-2 text-left">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Fixed base ($)</Label>
+                                            <Label className="text-[12px] font-medium text-text-secondary">Fixed base ($)</Label>
                                             <div className="relative">
                                                 <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                                 <Input 
@@ -948,7 +959,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                             </div>
                                         </div>
                                         <div className="space-y-2 text-left">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Incl. hours</Label>
+                                            <Label className="text-[12px] font-medium text-text-secondary">Incl. hours</Label>
                                             <Input 
                                                 type="number"
                                                 value={blendedHours || ''}
@@ -957,7 +968,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                                             />
                                         </div>
                                         <div className="space-y-2 text-left">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Then ($/hr)</Label>
+                                            <Label className="text-[12px] font-medium text-text-secondary">Then ($/hr)</Label>
                                             <div className="relative">
                                                 <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                                 <Input 
@@ -990,11 +1001,11 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                     </div>
 
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex gap-3">
-                        <Button variant="outline" onClick={() => setIsConversionDialogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
+                        <Button variant="outline" onClick={() => setIsConversionDialogOpen(false)} className="flex-1 h-11">Cancel</Button>
                         <Button 
                             onClick={executeConversion}
                             disabled={busy || !conversionTitle.trim()}
-                            className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white shadow-lg"
+                            className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white shadow-lg"
                         >
                             <CheckCircle2 size={16} className="mr-2" /> {busy ? 'Creating…' : 'Create'}
                         </Button>

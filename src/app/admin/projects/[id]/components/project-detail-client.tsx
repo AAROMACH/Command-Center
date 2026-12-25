@@ -273,7 +273,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                                 <div className="flex items-center gap-3">
                                     <AlertDialog>
                                         <AlertDialogTrigger asChild>
-                                            <Button variant="ghost" className="h-8 px-2 text-[10px] text-text-muted hover:text-text-red hover:bg-brand-red/10 uppercase tracking-wider font-bold">
+                                            <Button variant="ghost" className="h-8 px-2 text-text-muted hover:text-text-red hover:bg-brand-red/10">
                                                 <Archive size={12} className="mr-1.5"/> Archive Project
                                             </Button>
                                         </AlertDialogTrigger>
@@ -335,7 +335,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                                         />
                                     </div>
                                     <div className="space-y-2 text-left">
-                                        <Label className="text-[10px] font-bold text-text-muted">Client Entity</Label>
+                                        <Label className="text-[10px] font-bold text-text-muted">Client</Label>
                                         {isReadOnly ? <Input disabled value={editedProject.client || ''} className="bg-bg-primary h-10 text-xs" /> : (
                                             <ClientField value={editedProject.client || ''} clientId={editedProject.clientId} clients={dir.clients} className="bg-bg-primary h-10 text-xs"
                                                 onChange={(name, c) => setEditedProject({ ...editedProject, client: name, ...(c ? { clientId: c.id } : {}) })} />
@@ -503,15 +503,15 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
                     </div>
 
                     <DialogFooter className="bg-bg-tertiary/50 p-6 border-t border-border-default flex flex-row items-center justify-end gap-3">
-                        <Button variant="outline" onClick={() => setIsEditOpen(false)} className="h-11 px-8 uppercase font-bold text-[10px] tracking-wider">
+                        <Button variant="outline" onClick={() => setIsEditOpen(false)} className="h-11 px-8">
                             {isReadOnly ? 'Close' : 'Discard'}
                         </Button>
                         {isReadOnly ? (
-                            <Button variant="outline" className="h-11 bg-green-dim border-green-border text-text-green hover:bg-green-dim/80 text-[10px] uppercase font-bold tracking-wider pointer-events-none">
+                            <Button variant="outline" className="h-11 bg-green-dim border-green-border text-text-green hover:bg-green-dim/80 pointer-events-none">
                                 <FileCheck size={16} className="mr-2"/> Project Archived
                             </Button>
                         ) : (
-                            <Button onClick={handleSaveEdit} className="h-11 px-12 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider text-white">
+                            <Button onClick={handleSaveEdit} className="h-11 px-12 bg-brand-red hover:bg-brand-red-hover text-white">
                                 <Check size={16} className="mr-2"/> Save changes
                             </Button>
                         )}

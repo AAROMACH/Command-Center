@@ -370,7 +370,7 @@ export function AppSidebar() {
             <div key={gi}>
               {group.label && (
                 <div className={cn("px-2 pb-1", gi > 0 ? "pt-4" : "pt-1")}>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted/70 group-data-[collapsible=icon]:hidden">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted group-data-[collapsible=icon]:hidden">
                     {group.label}
                   </p>
                   <div className="h-px bg-border-main mt-1 group-data-[collapsible=icon]:hidden" />

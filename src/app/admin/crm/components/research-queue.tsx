@@ -225,14 +225,14 @@ export function ResearchQueue() {
 
         <div className="ml-auto flex items-center gap-2">
           <Select value={trackFilter} onValueChange={v => setTrackFilter(v as ResearchTrack | 'all')}>
-            <SelectTrigger className="h-8 w-[180px] text-[12px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by track" className="h-8 w-[180px] text-[12px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All tracks</SelectItem>
               {TRACKS.map(t => <SelectItem key={t.key} value={t.key}>{t.label}</SelectItem>)}
             </SelectContent>
           </Select>
           <Select value={statusFilter} onValueChange={v => setStatusFilter(v as CandidateStatus | 'open')}>
-            <SelectTrigger className="h-8 w-[160px] text-[12px]"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by status" className="h-8 w-[160px] text-[12px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="open">Needs review</SelectItem>
               {Object.entries(CANDIDATE_STATUS_LABELS).map(([k, label]) => (

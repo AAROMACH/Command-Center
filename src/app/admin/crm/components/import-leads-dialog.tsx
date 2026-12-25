@@ -313,7 +313,7 @@ export function ImportLeadsDialog({ open, onClose, currentUserId, currentUserNam
             <div className="flex items-center gap-3">
               <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Lead Source</span>
               <Select value={source} onValueChange={v => setSource(v as Lead['source'])}>
-                <SelectTrigger className="h-8 w-[180px] text-xs bg-bg-tertiary border-border-main"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Lead source" className="h-8 w-[180px] text-xs bg-bg-tertiary border-border-main"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
                   {SOURCES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
                 </SelectContent>

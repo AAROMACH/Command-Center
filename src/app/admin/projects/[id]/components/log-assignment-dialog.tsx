@@ -111,8 +111,8 @@ export function LogAssignmentDialog({ isOpen, setIsOpen, technicians, projectId,
                     </div>
                 </div>
                 <DialogFooter className="p-6 border-t border-border-sub bg-bg-tertiary/30">
-                    <Button variant="outline" onClick={() => setIsOpen(false)} className="h-11 px-8 font-bold uppercase text-[10px] tracking-wider">Discard</Button>
-                    <Button disabled={saving} onClick={handleSubmit} className="bg-brand-red hover:bg-brand-red-hover h-11 px-10 font-bold uppercase text-[10px] tracking-wider text-white">Save session</Button>
+                    <Button variant="outline" onClick={() => setIsOpen(false)} className="h-11 px-8">Discard</Button>
+                    <Button disabled={saving} onClick={handleSubmit} className="bg-brand-red hover:bg-brand-red-hover h-11 px-10 text-white">Save session</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

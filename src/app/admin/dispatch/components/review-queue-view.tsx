@@ -153,7 +153,7 @@ export function ReviewQueueView({ jobs, technicians, onSendToDispatch, onArchive
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 text-[10px] font-bold uppercase tracking-wider border-brand-blue text-brand-blue hover:bg-brand-blue/10"
+                    className="h-8 border-brand-blue text-brand-blue hover:bg-brand-blue/10"
                     onClick={() => onSendToDispatch(wo)}
                   >
                     <Send size={13} className="mr-1.5" /> Move to Unassigned
@@ -161,7 +161,7 @@ export function ReviewQueueView({ jobs, technicians, onSendToDispatch, onArchive
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 text-[10px] font-bold uppercase tracking-wider border-text-muted text-text-muted hover:bg-bg-tertiary"
+                    className="h-8 border-text-muted text-text-muted hover:bg-bg-tertiary"
                     onClick={() => onArchive(wo)}
                   >
                     <ArchiveIcon size={13} className="mr-1.5" /> Archive

@@ -6,6 +6,7 @@ import {
   PAY_KIND_DOT, PAY_KIND_HINT, PAY_KIND_LABEL, PAY_KIND_TEXT,
   presentKinds, type PayBreakdown, type PayKind,
 } from '@/lib/pay-kinds';
+import { cents } from '@/lib/display-money';
 
 export function WeeklyPayBreakdown({
   pay, stacked = false, staffPaid = 0, className,
@@ -13,12 +14,12 @@ export function WeeklyPayBreakdown({
   return (
     <span className={cn('flex text-[10px] font-mono tabular-nums leading-tight', stacked ? 'flex-col' : 'flex-wrap gap-x-2', className)}
       title="Work pay, reimbursements (net of the Field Nation fee), and adjustments">
-      <span className={PAY_KIND_TEXT.job}>Work ${pay.jobPay.toFixed(2)}</span>
-      <span className={PAY_KIND_TEXT.reimbursement}>Reimb. ${pay.reimbursementPay.toFixed(2)}</span>
+      <span className={PAY_KIND_TEXT.job}>Work ${cents(pay.jobPay)}</span>
+      <span className={PAY_KIND_TEXT.reimbursement}>Reimb. ${cents(pay.reimbursementPay)}</span>
       {pay.adjustmentPay !== 0 && (
-        <span className={PAY_KIND_TEXT.adjustment}>Adj. {pay.adjustmentPay > 0 ? '+' : '−'}${Math.abs(pay.adjustmentPay).toFixed(2)}</span>
+        <span className={PAY_KIND_TEXT.adjustment}>Adj. {pay.adjustmentPay > 0 ? '+' : '−'}${cents(Math.abs(pay.adjustmentPay))}</span>
       )}
-      {staffPaid !== 0 && <span className={PAY_KIND_TEXT.staff}>Staff bank paid ${staffPaid.toFixed(2)}</span>}
+      {staffPaid !== 0 && <span className={PAY_KIND_TEXT.staff}>Staff bank paid ${cents(staffPaid)}</span>}
     </span>
   );
 }
@@ -54,7 +55,7 @@ export function PayKindLegend({
           <span className="text-[11px] font-medium text-text-muted">{PAY_KIND_LABEL[k]}</span>
           {showAmounts && breakdown && (
             <span className={cn('font-mono text-[11px] font-semibold tabular-nums', PAY_KIND_TEXT[k])}>
-              ${(breakdown[k] || 0).toFixed(2)}
+              ${cents(breakdown[k] || 0)}
             </span>
           )}
         </span>

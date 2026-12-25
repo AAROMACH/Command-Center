@@ -55,6 +55,7 @@ import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPaus
 import { useHelperLogSync } from '@/hooks/use-helper-log-sync';
 import { techDisplayName } from '@/lib/utils';
 import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
 
 export default function TechDashboardPage() {
     const { user: tech, hasPermission } = useAuth();
@@ -205,7 +206,7 @@ export default function TechDashboardPage() {
                                             <CalendarIcon size={12} className="text-accent-gold"/> {displayDate(activeJob.scheduleDate, 'TBD')}
                                         </p>
                                         <p className="text-[12px] text-text-muted flex items-center gap-1.5 text-left">
-                                            <Clock size={12} className="text-accent-gold"/> {activeJob.scheduleTime}
+                                            <Clock size={12} className="text-accent-gold"/> {formatClock(activeJob.scheduleTime)}
                                         </p>
                                     </div>
                                 </div>
@@ -295,7 +296,7 @@ export default function TechDashboardPage() {
                                 <Card key={log.id} className="rounded-xl shadow-sm bg-bg-secondary border-brand-red/40 cursor-pointer hover:border-brand-red transition-all" onClick={() => router.push('/tech/logs')}>
                                     <CardContent className="p-3 flex items-center justify-between gap-2">
                                         <div className="min-w-0">
-                                            <p className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</p>
+                                            <p className="text-[13px] font-semibold text-text-primary">Week of {displayDate(log.weekOf)}</p>
                                             <p className="text-[12px] text-text-muted">Fix what payroll flagged, then resubmit.</p>
                                         </div>
                                         <span className="shrink-0 text-[12px] font-semibold text-brand-red">Fix →</span>
@@ -313,7 +314,7 @@ export default function TechDashboardPage() {
                                 <Card key={log.id} className="rounded-xl shadow-sm bg-bg-secondary border-accent-gold/30 cursor-pointer hover:border-accent-gold transition-all" onClick={() => { setSelectedLog(log); }}>
                                     <CardContent className="p-3 flex items-center justify-between">
                                         <div>
-                                            <p className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</p>
+                                            <p className="text-[13px] font-semibold text-text-primary">Week of {displayDate(log.weekOf)}</p>
                                             <p className="text-[12px] text-text-muted">{(log.items || []).length} {(log.items || []).length === 1 ? 'job' : 'jobs'}</p>
                                         </div>
                                         <span className="text-[12px] font-semibold text-accent-gold">Submit →</span>

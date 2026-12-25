@@ -66,7 +66,7 @@ function fromLead(l: Lead): Form {
   };
 }
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-xs bg-bg-tertiary border-border-main';
 
 export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, lead, leads = [], companies = [], contacts = [], presetCompany, prefill, onDeleted }: Props) {

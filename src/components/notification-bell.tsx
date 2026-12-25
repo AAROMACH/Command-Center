@@ -172,13 +172,6 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
     const currentPortal = portal;
     const now = new Date();
 
-    // 1. Load Broadcast Ledger (Custom messages from same device/session)
-    let storedMessages: AdminMessage[] = [];
-    try {
-        const json = localStorage.getItem('aaromach_broadcast_ledger');
-        if (json) storedMessages = JSON.parse(json);
-    } catch (e) {}
-
     // 2. Cleared Registry — the user's synced acknowledgments (Firestore) merged
     //    with any legacy local-only ones, so a dismissal on one device applies
     //    on all of them.
@@ -195,9 +188,8 @@ export function NotificationBell({ compact = false }: { compact?: boolean } = {}
         if (revokedJson) revokedIds = JSON.parse(revokedJson);
     } catch (e) {}
 
-    // Merge localStorage broadcasts with Firestore broadcasts (deduplicate by id)
     // (Demo messages from lib/data used to be mixed in here — real ones only now.)
-    const allMessages = [...personal, ...firestoreBroadcasts, ...storedMessages];
+    const allMessages = [...personal, ...firestoreBroadcasts];
 
     // Filter by Portal AND verify not cleared AND not revoked AND not expired
     const filtered = allMessages.filter(m => {

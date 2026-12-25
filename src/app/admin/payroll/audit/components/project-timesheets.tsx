@@ -14,8 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EmptyState } from '@/components/empty-state';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { cents } from '@/lib/display-money';
 
-const money = (n: number) => `$${n.toFixed(2)}`;
+const money = (n: number) => `$${cents(n)}`;
 const weekLabel = (weekOf: string) => {
   const mon = parse(weekOf, 'MM-dd-yyyy', new Date());
   return `${format(mon, 'MMM d')} – ${format(addDays(mon, 6), 'MMM d, yyyy')}`;
@@ -108,7 +109,7 @@ export function ProjectTimesheets({ technicians, approverName, canEditRate }: {
           <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search project…" className="h-10 pl-8" aria-label="Search project" />
         </div>
         <Select value={week} onValueChange={setWeek}>
-          <SelectTrigger className="h-10 w-full sm:w-[240px]"><SelectValue placeholder="Week" /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by week" className="h-10 w-full sm:w-[240px]"><SelectValue placeholder="Week" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All dates</SelectItem>
             {weeks.map(w => <SelectItem key={w} value={w}>{weekLabel(w)}</SelectItem>)}

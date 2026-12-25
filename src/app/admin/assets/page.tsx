@@ -46,6 +46,7 @@ import { TONE_BADGE, statusLabel, type Tone } from '@/lib/status-styles';
 import { ViewToggle, useViewMode } from '@/components/view-toggle';
 import { useToast } from '@/hooks/use-toast';
 import { format, parseISO, differenceInDays, formatDistanceStrict } from 'date-fns';
+import { cents } from '@/lib/display-money';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -277,7 +278,7 @@ export default function AssetsAndMaterialsPage() {
                     category: 'inventory', condition: 'excellent',
                     notes: [`Bought by ${r.techName || 'a tech'}${r.vendorName ? ` at ${r.vendorName}` : ''} (receipt reimbursement).`, r.notes || ''].filter(Boolean).join(' '),
                 };
-                label = `${r.techName || 'Receipt'} · $${(r.amount || 0).toFixed(2)}${r.vendorName ? ` · ${r.vendorName}` : ''}`;
+                label = `${r.techName || 'Receipt'} · $${cents(r.amount || 0)}${r.vendorName ? ` · ${r.vendorName}` : ''}`;
             } else {
                 const e = d as Expense;
                 form = {
@@ -288,7 +289,7 @@ export default function AssetsAndMaterialsPage() {
                     category: e.category === 'Tools' ? 'tool' : 'inventory', condition: 'excellent',
                     notes: `Bought by ${e.submittedBy || 'a tech'} (${e.category || 'expense'}).`,
                 };
-                label = `${e.submittedBy || 'Expense'} · $${(e.amount || 0).toFixed(2)}`;
+                label = `${e.submittedBy || 'Expense'} · $${cents(e.amount || 0)}`;
             }
             setMainTab('stock');
             setReceiptAssetForm(form);
@@ -852,7 +853,7 @@ export default function AssetsAndMaterialsPage() {
                             >
                                 <cat.icon size={12} />
                                 {cat.label}
-                                <span className="opacity-70">
+                                <span>
                                     ({cat.value === 'all' ? assets.length : assets.filter(a => a.category === cat.value).length})
                                 </span>
                             </button>
@@ -1183,8 +1184,8 @@ export default function AssetsAndMaterialsPage() {
                                         {m.sku && <span className="text-[10px] font-mono text-text-muted">SKU {m.sku}</span>}
                                     </div>
                                     <div className="flex items-center gap-3 pt-1 border-t border-border-sub">
-                                        <div><p className="text-[10px] font-bold text-text-muted">Cost</p><p className="text-[11px] font-mono text-text-muted">${m.standardCost.toFixed(2)}</p></div>
-                                        <div><p className="text-[10px] font-bold text-text-muted">Billable</p><p className="text-[12px] font-mono font-bold text-text-primary">${materialPrice(m, pricing).toFixed(2)}</p></div>
+                                        <div><p className="text-[10px] font-bold text-text-muted">Cost</p><p className="text-[11px] font-mono text-text-muted">${cents(m.standardCost)}</p></div>
+                                        <div><p className="text-[10px] font-bold text-text-muted">Billable</p><p className="text-[12px] font-mono font-bold text-text-primary">${cents(materialPrice(m, pricing))}</p></div>
                                         <div><p className="text-[10px] font-bold text-text-muted">Markup</p><p className="text-[11px] font-mono text-text-amber">{markupLabel(m)}</p></div>
                                     </div>
                                 </div>
@@ -1225,8 +1226,8 @@ export default function AssetsAndMaterialsPage() {
                                             <TableCell>
                                                 <Badge variant="scheduled" className="text-[10px] h-4">{m.unitType}</Badge>
                                             </TableCell>
-                                            <TableCell className="text-[12px] font-mono text-text-muted text-right">${m.standardCost.toFixed(2)}</TableCell>
-                                            <TableCell className="text-[12px] font-mono font-bold text-text-primary text-right">${materialPrice(m, pricing).toFixed(2)}</TableCell>
+                                            <TableCell className="text-[12px] font-mono text-text-muted text-right">${cents(m.standardCost)}</TableCell>
+                                            <TableCell className="text-[12px] font-mono font-bold text-text-primary text-right">${cents(materialPrice(m, pricing))}</TableCell>
                                             <TableCell className="text-[11px] font-mono text-text-amber text-right">{markupLabel(m)}</TableCell>
                                             <TableCell className="text-[11px] font-mono text-text-muted">{m.sku || '—'}</TableCell>
                                             <TableCell>
@@ -1424,7 +1425,7 @@ export default function AssetsAndMaterialsPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Assign To *</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Assign To *</Label>
                             <Select value={assignForm.assignedToUserId} onValueChange={v => setAssignForm(f => ({ ...f, assignedToUserId: v }))}>
                                 <SelectTrigger className="h-9 text-[10px] bg-bg-secondary border-border-main font-bold">
                                     <SelectValue placeholder="Select person" />
@@ -1437,7 +1438,7 @@ export default function AssetsAndMaterialsPage() {
                             </Select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Checkout Condition</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Checkout Condition</Label>
                             <Select value={assignForm.checkoutCondition} onValueChange={v => setAssignForm(f => ({ ...f, checkoutCondition: v }))}>
                                 <SelectTrigger className="h-9 text-[10px] bg-bg-secondary border-border-main font-bold"><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -1448,11 +1449,11 @@ export default function AssetsAndMaterialsPage() {
                             </Select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Expected Return</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Expected Return</Label>
                             <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={assignForm.expectedReturnAt} onChange={e => setAssignForm(f => ({ ...f, expectedReturnAt: e.target.value }))} />
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Notes</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Optional notes..." value={assignForm.notes} onChange={e => setAssignForm(f => ({ ...f, notes: e.target.value }))} />
                         </div>
                     </div>
@@ -1474,7 +1475,7 @@ export default function AssetsAndMaterialsPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Return Condition</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Return Condition</Label>
                             <Select value={returnForm.returnCondition} onValueChange={v => setReturnForm(f => ({ ...f, returnCondition: v }))}>
                                 <SelectTrigger className="h-9 text-[10px] bg-bg-secondary border-border-main font-bold"><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -1485,7 +1486,7 @@ export default function AssetsAndMaterialsPage() {
                             </Select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Notes</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Return notes..." value={returnForm.notes} onChange={e => setReturnForm(f => ({ ...f, notes: e.target.value }))} />
                         </div>
                     </div>
@@ -1511,12 +1512,12 @@ export default function AssetsAndMaterialsPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Asset Name *</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Asset Name *</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Milwaukee Drill M18" value={assetForm.name} onChange={e => setAssetForm(f => ({ ...f, name: e.target.value }))} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Category *</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Category *</Label>
                                 <Select value={assetForm.category} onValueChange={v => setAssetForm(f => ({ ...f, category: v as AssetCategory, subCategory: '' }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue placeholder="Select category" />
@@ -1531,7 +1532,7 @@ export default function AssetsAndMaterialsPage() {
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Sub-Category</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Sub-Category</Label>
                                 <Select value={assetForm.subCategory} onValueChange={v => setAssetForm(f => ({ ...f, subCategory: v }))} disabled={!assetForm.category}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue placeholder="Select type" />
@@ -1544,15 +1545,15 @@ export default function AssetsAndMaterialsPage() {
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Brand</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Brand</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Milwaukee" value={assetForm.brand} onChange={e => setAssetForm(f => ({ ...f, brand: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Model</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Model</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. M18 FUEL" value={assetForm.model} onChange={e => setAssetForm(f => ({ ...f, model: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Condition *</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Condition *</Label>
                                 <Select value={assetForm.condition} onValueChange={v => setAssetForm(f => ({ ...f, condition: v as Asset['condition'] }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue placeholder="Select condition" />
@@ -1565,7 +1566,7 @@ export default function AssetsAndMaterialsPage() {
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Status</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Status</Label>
                                 <Select value={assetForm.status} onValueChange={v => setAssetForm(f => ({ ...f, status: v as Asset['status'] }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue />
@@ -1580,49 +1581,49 @@ export default function AssetsAndMaterialsPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Serial Number</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Serial Number</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="S/N" value={assetForm.serialNumber} onChange={e => setAssetForm(f => ({ ...f, serialNumber: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Vendor</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Vendor</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Supplier" value={assetForm.vendor} onChange={e => setAssetForm(f => ({ ...f, vendor: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Purchase Date</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Purchase Date</Label>
                                 <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={assetForm.purchaseDate} onChange={e => setAssetForm(f => ({ ...f, purchaseDate: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Purchase Price ($)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Purchase Price ($)</Label>
                                 <Input type="number" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="0.00" value={assetForm.purchasePrice} onChange={e => setAssetForm(f => ({ ...f, purchasePrice: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Warranty Expiry</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Warranty Expiry</Label>
                                 <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={assetForm.warrantyExpiry} onChange={e => setAssetForm(f => ({ ...f, warrantyExpiry: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Next Maintenance</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Next Maintenance</Label>
                                 <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={assetForm.nextMaintenanceDate} onChange={e => setAssetForm(f => ({ ...f, nextMaintenanceDate: e.target.value }))} />
                             </div>
                         </div>
                         {assetForm.category === 'vehicle' && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">VIN</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">VIN</Label>
                                     <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Vehicle ID number" value={assetForm.vin} onChange={e => setAssetForm(f => ({ ...f, vin: e.target.value }))} />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">License Plate</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">License Plate</Label>
                                     <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="ABC-1234" value={assetForm.licensePlate} onChange={e => setAssetForm(f => ({ ...f, licensePlate: e.target.value }))} />
                                 </div>
                             </div>
                         )}
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Current Location</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Current Location</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Warehouse A" value={assetForm.currentLocation} onChange={e => setAssetForm(f => ({ ...f, currentLocation: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Assign To</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Assign To</Label>
                                 <Select value={assetForm.assignedUserId || '__none__'} onValueChange={v => setAssetForm(f => ({ ...f, assignedUserId: v === '__none__' ? '' : v }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue placeholder="Unassigned" />
@@ -1637,7 +1638,7 @@ export default function AssetsAndMaterialsPage() {
                             </div>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Notes</Label>
                             <Textarea className="text-[11px] bg-bg-secondary border-border-main min-h-[60px]" placeholder="Additional notes..." value={assetForm.notes} onChange={e => setAssetForm(f => ({ ...f, notes: e.target.value }))} />
                         </div>
                     </div>
@@ -1674,12 +1675,12 @@ export default function AssetsAndMaterialsPage() {
                                 <div className="grid grid-cols-3 gap-3">
                                     <div className="p-3 rounded-lg bg-bg-secondary border border-border-sub text-center">
                                         <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Cost</p>
-                                        <p className="text-[16px] font-bold font-mono text-text-muted mt-0.5">${selectedMaterial.standardCost.toFixed(2)}</p>
+                                        <p className="text-[16px] font-bold font-mono text-text-muted mt-0.5">${cents(selectedMaterial.standardCost)}</p>
                                         <p className="text-[10px] text-text-muted">per {selectedMaterial.unitType}</p>
                                     </div>
                                     <div className="p-3 rounded-lg bg-brand-red/5 border border-brand-red/20 text-center">
                                         <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Billable</p>
-                                        <p className="text-[16px] font-bold font-mono text-brand-red mt-0.5">${materialPrice(selectedMaterial, pricing).toFixed(2)}</p>
+                                        <p className="text-[16px] font-bold font-mono text-brand-red mt-0.5">${cents(materialPrice(selectedMaterial, pricing))}</p>
                                         <p className="text-[10px] text-text-muted">per {selectedMaterial.unitType}</p>
                                     </div>
                                     <div className="p-3 rounded-lg bg-text-amber/5 border border-text-amber/20 text-center">
@@ -1726,7 +1727,7 @@ export default function AssetsAndMaterialsPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Image</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Image</Label>
                             <div className="flex items-center gap-3">
                                 <MaterialThumb url={matImagePreview || matForm.imageUrl} name={matForm.name || 'Material'} size={64} />
                                 <div className="flex flex-wrap items-center gap-2">
@@ -1751,12 +1752,12 @@ export default function AssetsAndMaterialsPage() {
                             </div>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Material Name *</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Material Name *</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Cat6 Cable" value={matForm.name} onChange={e => setMatForm(f => ({ ...f, name: e.target.value }))} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Category *</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Category *</Label>
                                 <Select value={matForm.category} onValueChange={v => setMatForm(f => ({ ...f, category: v }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold">
                                         <SelectValue placeholder="Select category" />
@@ -1769,7 +1770,7 @@ export default function AssetsAndMaterialsPage() {
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Unit Type *</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Unit Type *</Label>
                                 <Select value={matForm.unitType} onValueChange={v => setMatForm(f => ({ ...f, unitType: v as Material['unitType'] }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">
@@ -1781,21 +1782,21 @@ export default function AssetsAndMaterialsPage() {
                             </div>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Description</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Description</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Brief description..." value={matForm.description} onChange={e => setMatForm(f => ({ ...f, description: e.target.value }))} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Your cost ($)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Your cost ($)</Label>
                                 <Input type="number" step="0.01" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="0.00" value={matForm.standardCost} onChange={e => setMatForm(f => ({ ...f, standardCost: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Sell price ($)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Sell price ($)</Label>
                                 {matForm.priceOverride ? (
                                     <Input type="number" step="0.01" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="0.00" value={matForm.billablePrice} onChange={e => setMatForm(f => ({ ...f, billablePrice: e.target.value }))} />
                                 ) : (
                                     <p className="h-9 flex items-center px-3 rounded-md border border-border-sub bg-bg-primary text-[12px] font-mono font-bold">
-                                        ${((parseFloat(matForm.standardCost) || 0) * (1 + markupFor(matForm.category, pricing) / 100)).toFixed(2)}
+                                        ${cents((parseFloat(matForm.standardCost) || 0) * (1 + markupFor(matForm.category, pricing) / 100))}
                                     </p>
                                 )}
                             </div>
@@ -1810,17 +1811,17 @@ export default function AssetsAndMaterialsPage() {
                         </label>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Vendor / Source</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Vendor / Source</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Supplier name" value={matForm.vendor} onChange={e => setMatForm(f => ({ ...f, vendor: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">SKU / Part #</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">SKU / Part #</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Part number or SKU" value={matForm.sku} onChange={e => setMatForm(f => ({ ...f, sku: e.target.value }))} />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Status</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Status</Label>
                                 <Select value={matForm.status} onValueChange={v => setMatForm(f => ({ ...f, status: v as Material['status'] }))}>
                                     <SelectTrigger className="h-9 bg-bg-secondary border-border-main text-[10px] font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">
@@ -1842,7 +1843,7 @@ export default function AssetsAndMaterialsPage() {
                             </div>
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Notes</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Notes</Label>
                             <Textarea className="text-[11px] bg-bg-secondary border-border-main min-h-[60px]" placeholder="Additional notes..." value={matForm.notes} onChange={e => setMatForm(f => ({ ...f, notes: e.target.value }))} />
                         </div>
                     </div>

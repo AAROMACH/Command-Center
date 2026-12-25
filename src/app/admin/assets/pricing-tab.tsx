@@ -17,7 +17,7 @@ import type { Material } from '@/lib/types';
 import { doc, writeBatch } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-xs bg-bg-secondary border-border-main';
 const newId = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 

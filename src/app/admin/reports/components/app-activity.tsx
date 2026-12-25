@@ -34,6 +34,8 @@ import { isSuperAdmin, isPayAdmin } from '@/lib/permissions';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
 import { findUnloggedCompletions, findMismatchedLogEntries, findDesyncedAssignments } from '@/lib/weekly-log-audit';
 import { usePenaltyEvents, penaltyPoints } from '@/hooks/use-penalty-events';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 // History → App activity: what happened in the app, newest first — jobs
 // assigned / completed, work orders created, weekly logs submitted, approved
@@ -93,9 +95,9 @@ export function AppActivity() {
             // Logs approved before approvals were timestamped have no time to show.
             const approvedAt = (log as { approvedAt?: string | null }).approvedAt;
             const approvedBy = (log as { approvedByName?: string | null }).approvedByName;
-            if (log.status === 'Approved' && approvedAt) events.push({ id: `log-appr-${log.id}`, timestamp: approvedAt, type: 'payroll', eventLabel: 'Payroll Approved Log', entity: `Week of ${log.weekOf}${approvedBy ? ` — by ${approvedBy}` : ''}`, techName: tech?.name, techId: log.techId });
+            if (log.status === 'Approved' && approvedAt) events.push({ id: `log-appr-${log.id}`, timestamp: approvedAt, type: 'payroll', eventLabel: 'Payroll Approved Log', entity: `Week of ${displayDate(log.weekOf)}${approvedBy ? ` — by ${approvedBy}` : ''}`, techName: tech?.name, techId: log.techId });
             // Paid out (the step after approval).
-            if (log.status === 'Approved' && log.paid && log.paidAt) events.push({ id: `log-paid-${log.id}`, timestamp: log.paidAt, type: 'payroll_paid', eventLabel: 'Payroll Paid Out', entity: `Week of ${log.weekOf}${log.paidByName ? ` — by ${log.paidByName}` : ''}`, techName: tech?.name, techId: log.techId });
+            if (log.status === 'Approved' && log.paid && log.paidAt) events.push({ id: `log-paid-${log.id}`, timestamp: log.paidAt, type: 'payroll_paid', eventLabel: 'Payroll Paid Out', entity: `Week of ${displayDate(log.weekOf)}${log.paidByName ? ` — by ${log.paidByName}` : ''}`, techName: tech?.name, techId: log.techId });
         });
         importBatches.forEach(b => {
             if (!b.importedAt) return;
@@ -104,7 +106,7 @@ export function AppActivity() {
             events.push({ id: `import-${b.id}`, timestamp: b.importedAt, type: 'dispatch', eventLabel: 'Dispatch Imported Jobs', entity: `${n} job${n === 1 ? '' : 's'}${clients ? ` · ${clients}${(b.clients || []).length > 3 ? '…' : ''}` : ''}${b.importedByName ? ` — by ${b.importedByName}` : ''}`, batchId: b.id });
         });
         invoices.forEach(inv => {
-            if (inv.issueDate) events.push({ id: `inv-${inv.id}`, timestamp: inv.issueDate, type: 'invoice', eventLabel: 'Invoice Issued', entity: `#${(inv as any).invoiceNumber || inv.id} — $${(inv.total || 0).toFixed(2)}`, clientName: inv.clientName });
+            if (inv.issueDate) events.push({ id: `inv-${inv.id}`, timestamp: inv.issueDate, type: 'invoice', eventLabel: 'Invoice Issued', entity: `#${(inv as any).invoiceNumber || inv.id} — $${cents(inv.total || 0)}`, clientName: inv.clientName });
         });
         return events.filter(e => !!e.timestamp).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
     }, [assignments, workOrders, weeklyLogs, invoices, technicians, importBatches]);
@@ -132,7 +134,7 @@ export function AppActivity() {
                     <div className="space-y-5">
                         <div className="flex flex-wrap items-center gap-3 p-4 bg-bg-secondary rounded-xl border border-border-sub">
                             <Select value={timelineTechFilter} onValueChange={setTimelineTechFilter}>
-                                <SelectTrigger className="h-8 w-[160px] text-[10px] font-bold bg-bg-primary border-border-main">
+                                <SelectTrigger aria-label="Filter by technician" className="h-8 w-[160px] text-[10px] font-bold bg-bg-primary border-border-main">
                                     <SelectValue placeholder="All Techs" />
                                 </SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -143,7 +145,7 @@ export function AppActivity() {
                                 </SelectContent>
                             </Select>
                             <Select value={timelineTypeFilter} onValueChange={setTimelineTypeFilter}>
-                                <SelectTrigger className="h-8 w-[160px] text-[10px] font-bold bg-bg-primary border-border-main">
+                                <SelectTrigger aria-label="Filter by event" className="h-8 w-[160px] text-[10px] font-bold bg-bg-primary border-border-main">
                                     <SelectValue placeholder="All Events" />
                                 </SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">

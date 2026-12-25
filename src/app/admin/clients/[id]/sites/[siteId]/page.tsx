@@ -285,7 +285,7 @@ export default function SiteDetailPage() {
                                 value={noteText}
                                 onChange={e => setNoteText(e.target.value)}
                             />
-                            <Button size="sm" onClick={handleAddNote} disabled={addingNote || !noteText.trim()} className="h-auto py-2 bg-brand-red hover:bg-brand-red/90 text-white text-[10px] font-bold">
+                            <Button aria-label="Add note" size="sm" onClick={handleAddNote} disabled={addingNote || !noteText.trim()} className="h-auto py-2 bg-brand-red hover:bg-brand-red/90 text-white text-[10px] font-bold">
                                 <Plus size={12} />
                             </Button>
                         </div>
@@ -320,7 +320,7 @@ export default function SiteDetailPage() {
                                     <div key={d.id} className={cn('flex items-center justify-between p-3 rounded-lg border bg-bg-secondary mb-2', expired ? 'border-text-red/30' : 'border-border-sub')}>
                                         <div>
                                             <p className="text-[12px] font-bold text-text-primary">{d.name}</p>
-                                            <p className="text-[10px] text-text-muted">{CDOC_TYPE_LABELS[d.documentType] || d.documentType} · {d.uploadedAt ? format(new Date(d.uploadedAt), 'MM/dd/yyyy') : ''}</p>
+                                            <p className="text-[10px] text-text-muted">{CDOC_TYPE_LABELS[d.documentType] || d.documentType} · {d.uploadedAt ? format(new Date(d.uploadedAt), 'MMM d, yyyy') : ''}</p>
                                         </div>
                                         <div className="flex items-center gap-2">
                                             {expired && <Badge variant="destructive" className="text-[10px] h-4">Expired</Badge>}
@@ -362,7 +362,7 @@ export default function SiteDetailPage() {
                                         { key: 'accessInstructions', label: 'Access Instructions', icon: Shield },
                                     ].map(f => (
                                         <div key={f.key} className="space-y-1">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">{f.label}</Label>
+                                            <Label className="text-[12px] font-medium text-text-secondary">{f.label}</Label>
                                             <Input
                                                 className="h-8 text-[11px] bg-bg-primary border-border-main"
                                                 value={(accessForm as any)[f.key] || ''}
@@ -420,7 +420,7 @@ export default function SiteDetailPage() {
                                 <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-lg border border-border-sub bg-bg-secondary mb-1.5">
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-primary">{inv.invoiceNumber}</p>
-                                        <p className="text-[10px] text-text-muted">Due {inv.dueDate}</p>
+                                        <p className="text-[10px] text-text-muted">Due {displayDate(inv.dueDate)}</p>
                                     </div>
                                     <div className="text-right shrink-0">
                                         <p className={cn('text-[10px] font-bold font-mono', inv.status === 'paid' ? 'text-text-green' : inv.status === 'overdue' ? 'text-text-red' : 'text-text-primary')}>${inv.total}</p>
@@ -443,11 +443,11 @@ export default function SiteDetailPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Document Name</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Document Name</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Floor Plan" value={docForm.name} onChange={e => setDocForm(p => ({ ...p, name: e.target.value }))} />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Type</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Type</Label>
                             <Select value={docForm.documentType} onValueChange={v => setDocForm(p => ({ ...p, documentType: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -458,7 +458,7 @@ export default function SiteDetailPage() {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Expiration Date (optional)</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Expiration Date (optional)</Label>
                             <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={docForm.expirationDate} onChange={e => setDocForm(p => ({ ...p, expirationDate: e.target.value }))} />
                         </div>
                     </div>

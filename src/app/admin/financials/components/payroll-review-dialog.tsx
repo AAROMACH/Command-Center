@@ -79,6 +79,10 @@ import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
 import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 import { StaffPayOnLog, useStaffPayOnLog } from '@/components/staff-pay-on-log';
 import { money } from '@/lib/financial-summary';
+import { askConfirm, askText } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 type PayrollReviewDialogProps = {
     isOpen: boolean;
@@ -147,8 +151,8 @@ function CounterpartPayBadge({
             <PopoverContent className="w-56 p-3 bg-bg-elevated border-border-main shadow-md text-left" onClick={e => e.stopPropagation()}>
                 <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider">{wantHelper ? 'Helper pay' : 'Lead pay'}</p>
                 <p className="text-[13px] font-semibold text-text-primary mt-1">{counterpart.techName}</p>
-                <p className="text-lg font-mono font-bold text-text-green mt-0.5">${counterpart.jobPay.toFixed(2)}</p>
-                <p className="text-[11px] text-text-muted mt-1">Week of {counterpart.weekOf} · {counterpart.status}</p>
+                <p className="text-lg font-mono font-bold text-text-green mt-0.5">${cents(counterpart.jobPay)}</p>
+                <p className="text-[11px] text-text-muted mt-1">Week of {displayDate(counterpart.weekOf)} · {counterpart.status}</p>
             </PopoverContent>
         </Popover>
     );
@@ -178,7 +182,7 @@ function HelperPayBox({ item, logId, locked, onSaved }: {
             await updateDoc(ref, { items: sanitize(items) });
             onSaved(items);
             setDraft(null);
-            toast({ title: 'Helper pay saved', description: `$${amount.toFixed(2)}, paid as entered.` });
+            toast({ title: 'Helper pay saved', description: `$${cents(amount)}, paid as entered.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not save helper pay', description: e.message });
         } finally {
@@ -190,7 +194,7 @@ function HelperPayBox({ item, logId, locked, onSaved }: {
             <div className="text-left">
                 <p className="text-[11px] text-text-muted">Helper pay</p>
                 {locked ? (
-                    <p className="text-[13px] font-mono font-semibold text-text-green leading-tight">${(item.jobPay || 0).toFixed(2)}</p>
+                    <p className="text-[13px] font-mono font-semibold text-text-green leading-tight">${cents(item.jobPay || 0)}</p>
                 ) : (
                     <div className="flex items-center gap-1.5">
                         <div className="relative">
@@ -246,7 +250,7 @@ function HelperPayEditor({ workOrderId, leadLog, allWeeklyLogs, allTechnicians, 
                 approvedFromLeadLog: { leadLogId: leadLog.id, leadTechId: leadLog.techId, by, at: new Date().toISOString() },
             } : i);
             await updateDoc(ref, { items: sanitize(items) });
-            toast({ title: 'Helper pay saved', description: `$${amount.toFixed(2)} on ${name}'s log, marked approved from this log.` });
+            toast({ title: 'Helper pay saved', description: `$${cents(amount)} on ${name}'s log, marked approved from this log.` });
             setDrafts(prev => { const n = { ...prev }; delete n[itemId]; return n; });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not save helper pay', description: e.message });
@@ -278,7 +282,7 @@ function HelperPayEditor({ workOrderId, leadLog, allWeeklyLogs, allTechnicians, 
                         <div key={item.id} className="space-y-1.5 border-t border-border-sub pt-2 first:border-0 first:pt-0">
                             <div className="flex items-center justify-between gap-2">
                                 <p className="text-[13px] font-semibold text-text-primary truncate">{name}</p>
-                                <span className="text-[11px] text-text-muted shrink-0">Week of {log.weekOf}</span>
+                                <span className="text-[11px] text-text-muted shrink-0">Week of {displayDate(log.weekOf)}</span>
                             </div>
                             {canEdit && !locked ? (
                                 <div className="flex items-center gap-1.5">
@@ -294,7 +298,7 @@ function HelperPayEditor({ workOrderId, leadLog, allWeeklyLogs, allTechnicians, 
                                     </Button>
                                 </div>
                             ) : (
-                                <p className="text-lg font-mono font-bold text-text-green">${(item.jobPay || 0).toFixed(2)}</p>
+                                <p className="text-lg font-mono font-bold text-text-green">${cents(item.jobPay || 0)}</p>
                             )}
                             <p className="text-[11px] text-text-muted">
                                 {locked ? `${logDisplayStatus(log)} — locked` : tagged ? 'Approved from this lead’s log' : 'Not priced yet'}
@@ -415,7 +419,7 @@ function ImportedJobAudit({
                         />
                         {localReimb > 0 && (
                             <span className={cn("block sm:absolute sm:left-0 sm:top-full mt-0.5 text-[11px] font-medium whitespace-nowrap", PAY_KIND_TEXT.reimbursement)} title="Reimbursement paid to tech, net of the Field Nation fee">
-                                → ${reimbPayout.toFixed(2)} to tech
+                                → ${cents(reimbPayout)} to tech
                             </span>
                         )}
                     </div>
@@ -439,19 +443,19 @@ function ImportedJobAudit({
              <div className="grid grid-cols-4 gap-1.5 min-w-0 w-full sm:flex sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-1 sm:w-auto sm:pl-3 sm:border-l border-border-sub/50">
                 <div className="flex flex-col items-start gap-0.5 min-w-0 sm:flex-row sm:items-center sm:gap-1 sm:w-auto whitespace-nowrap">
                     <span className="text-[11px] font-medium text-text-muted" title="Field Nation fee (15.85%)">FN fee<span className="hidden sm:inline"> (15.85%)</span></span>
-                    <span className="text-[12px] font-mono font-bold text-text-primary">${totalFnFee.toFixed(2)}</span>
+                    <span className="text-[12px] font-mono font-bold text-text-primary">${cents(totalFnFee)}</span>
                 </div>
                 <div className="flex flex-col items-start gap-0.5 min-w-0 sm:flex-row sm:items-center sm:gap-1 sm:w-auto whitespace-nowrap">
                     <span className="text-[11px] font-medium text-text-muted">Net</span>
-                    <span className="text-[12px] font-mono font-bold text-text-primary">${netLabor.toFixed(2)}</span>
+                    <span className="text-[12px] font-mono font-bold text-text-primary">${cents(netLabor)}</span>
                 </div>
                 <div className="flex flex-col items-start gap-0.5 min-w-0 sm:flex-row sm:items-center sm:gap-1 sm:w-auto whitespace-nowrap">
                     <span className="text-[11px] font-medium text-text-green">Tech pay</span>
-                    <span className="text-[11px] font-mono font-bold text-text-green" title="Tech labor payout (50% of net labor). Reimbursement is added separately, net of the FN fee.">${laborPayout.toFixed(2)}</span>
+                    <span className="text-[11px] font-mono font-bold text-text-green" title="Tech labor payout (50% of net labor). Reimbursement is added separately, net of the FN fee.">${cents(laborPayout)}</span>
                 </div>
                 <div className="flex flex-col items-start gap-0.5 min-w-0 sm:flex-row sm:items-center sm:gap-1 sm:w-auto whitespace-nowrap">
                     <span className="text-[11px] font-medium text-brand-red">Aaromach</span>
-                    <span className="text-[11px] font-mono font-bold text-brand-red">${aaromachPay.toFixed(2)}</span>
+                    <span className="text-[11px] font-mono font-bold text-brand-red">${cents(aaromachPay)}</span>
                 </div>
              </div>
 
@@ -471,7 +475,7 @@ function ImportedJobAudit({
                         className={cn("rounded-md bg-brand-red flex items-center gap-1 text-white hover:bg-brand-red-hover transition-colors shadow-sm font-medium", commitLabel ? "h-9 px-3 text-[13px]" : "h-7 px-2.5 text-[12px]")}
                         title="Save pay changes"
                     >
-                        <Save size={12}/> {commitLabel ? `${commitLabel} $${(laborPayout + reimbPayout).toFixed(2)}` : 'Save'}
+                        <Save size={12}/> {commitLabel ? `${commitLabel} $${cents(laborPayout + reimbPayout)}` : 'Save'}
                     </button>
                 </div>
              )}
@@ -502,10 +506,10 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
             <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-semibold text-text-primary break-words">{wo?.title || adj.jobLabel || (adj.workOrderId || '').toUpperCase()}</p>
-                    <p className="text-[11px] text-text-muted">Done the week of {adj.sourceWeekOf || '—'} · paid on this week’s log</p>
+                    <p className="text-[11px] text-text-muted">Done the week of {displayDate(adj.sourceWeekOf)} · paid on this week’s log</p>
                 </div>
                 <Badge variant="outline" className="shrink-0 text-[10px] uppercase tracking-wide">Earlier week</Badge>
-                <span className={cn("shrink-0 font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${adj.amount.toFixed(2)}</span>
+                <span className={cn("shrink-0 font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${cents(adj.amount)}</span>
             </div>
             {!locked && !adj.paidOutAt && (editing ? (
                 isImported && wo ? (
@@ -643,7 +647,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         try {
             const saved = await updatePayAdjustment(adj, { amount, reason: adj.reason }, localLog.id, auth.currentUser?.displayName || 'Payroll', jobsById);
             setLocalLog(prev => prev ? { ...prev, payAdjustments: (prev.payAdjustments || []).map(a => a.id === saved.id ? saved : a) } : prev);
-            toast({ title: 'Pay updated', description: `$${saved.amount.toFixed(2)} paid on the week of ${localLog.weekOf}.` });
+            toast({ title: 'Pay updated', description: `$${cents(saved.amount)} paid on the week of ${displayDate(localLog.weekOf)}.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not save', description: e.message });
         }
@@ -654,7 +658,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         try {
             await reholdReleasedJob(adj.id, auth.currentUser?.displayName || 'Payroll', jobsById);
             setLocalLog(prev => prev ? { ...prev, payAdjustments: (prev.payAdjustments || []).filter(a => a.id !== adj.id) } : prev);
-            toast({ title: 'Job pay on hold', description: `Removed from this week; it waits on the week of ${adj.sourceWeekOf || 'its original week'} again.` });
+            toast({ title: 'Job pay on hold', description: `Removed from this week; it waits on the week of ${displayDate(adj.sourceWeekOf, '') || 'its original week'} again.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not put it back on hold', description: e.message });
         }
@@ -665,7 +669,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             const adj = await releaseHeldJob(logId, itemId, localLog.id, auth.currentUser?.displayName || 'Payroll', jobsById);
             setLocalLog(prev => prev ? { ...prev, payAdjustments: [...(prev.payAdjustments || []).filter(a => a.id !== adj.id), adj] } : prev);
             setJustPaidId(adj.id);
-            toast({ title: 'Added to the bottom of this week', description: `$${adj.amount.toFixed(2)} — check the pay there.` });
+            toast({ title: 'Added to the bottom of this week', description: `$${cents(adj.amount)} — check the pay there.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not add it', description: e.message });
         }
@@ -676,7 +680,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         if (!localLog) return;
         let reason = DEFAULT_HOLD_REASON;
         if (hold) {
-            const r = window.prompt('Why is this job on hold? The tech sees this.', DEFAULT_HOLD_REASON);
+            const r = await askText('Hold this job’s pay?', { label: 'Reason (the technician sees this)', value: DEFAULT_HOLD_REASON, confirmLabel: 'Hold pay' });
             if (r === null) return;
             reason = r.trim() || DEFAULT_HOLD_REASON;
         }
@@ -749,7 +753,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             const r = (localLog.reimbursements || []).find(x => x.id === reimbId);
             if (r && localLog.techId) NotificationService.notify(localLog.techId,
                 decision === 'approved' ? 'Reimbursement approved' : 'Reimbursement rejected',
-                `Your $${(Number(r.amount) || 0).toFixed(2)} reimbursement (${r.description || 'expense'}) on your log for ${localLog.weekOf} was ${decision === 'approved' ? 'approved' : 'not approved'}.`,
+                `Your $${cents(Number(r.amount) || 0)} reimbursement (${r.description || 'expense'}) on your log for ${localLog.weekOf} was ${decision === 'approved' ? 'approved' : 'not approved'}.`,
                 { id: localLog.id, type: 'weeklyLog' }, { portal: 'tech', inAppOnly: decision === 'approved' }).catch(() => {});
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Update failed', description: e.message });
@@ -787,11 +791,11 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                 onStatusChange(localLog.id, status, finalTotal);
                 toast({
                     title: status === 'Approved' ? 'Log approved' : status === 'Rejected' ? 'Returned to tech' : 'Log updated',
-                    description: status === 'Approved' ? `${technician?.name ?? 'Tech'} · week of ${localLog.weekOf} · $${calculatedTotalPayout.toFixed(2)}` : undefined,
+                    description: status === 'Approved' ? `${technician?.name ?? 'Tech'} · week of ${displayDate(localLog.weekOf)} · $${cents(calculatedTotalPayout)}` : undefined,
                 });
                 if (localLog.techId && status !== localLog.status) {
                     const msg = status === 'Approved'
-                        ? { title: 'Weekly log approved', body: `Your log for ${localLog.weekOf} was approved — $${calculatedTotalPayout.toFixed(2)}.` }
+                        ? { title: 'Weekly log approved', body: `Your log for ${localLog.weekOf} was approved — $${cents(calculatedTotalPayout)}.` }
                         : status === 'Rejected'
                             ? { title: 'Weekly log rejected', body: `Your log for ${localLog.weekOf} was rejected. Check it under Logs and talk to payroll.` }
                             : { title: 'Weekly log returned', body: `Your log for ${localLog.weekOf} was sent back to Draft for corrections. Fix it and submit again.` };
@@ -806,7 +810,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     adminId,
                     adminName,
                     `payroll_${status.toLowerCase()}`,
-                    `Log for week of ${localLog.weekOf} (tech: ${technician?.name ?? localLog.techId}) ${status.toLowerCase()} by ${adminName}. Total payout: $${calculatedTotalPayout.toFixed(2)}`
+                    `Log for week of ${localLog.weekOf} (tech: ${technician?.name ?? localLog.techId}) ${status.toLowerCase()} by ${adminName}. Total payout: $${cents(calculatedTotalPayout)}`
                 ).catch(() => {});
             } catch (e: any) {
                 toast({ variant: 'destructive', title: 'Could not save', description: e.message });
@@ -1074,7 +1078,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             setLocalLog(prev => prev ? { ...prev, items: (prev.items || []).filter(i => i.id !== item.id), reimbursements: (prev.reimbursements || []).filter(r => r.workOrderId !== item.workOrderId) } : prev);
             await auditEvent('weeklyLogs', localLog.id, auth.currentUser?.uid || '', adminName(), 'item_moved',
                 `Moved ${item.workOrderId} from week of ${localLog.weekOf} to ${toLogId} (week of ${toWeek}).`).catch(() => {});
-            toast({ title: 'Job moved', description: `Now on the week of ${toWeek}.` });
+            toast({ title: 'Job moved', description: `Now on the week of ${displayDate(toWeek)}.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Move failed', description: e.message });
         } finally {
@@ -1083,7 +1087,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
     };
 
     const handleRemoveItemTool = async (item: WeeklyLogItem) => {
-        if (!localLog || !confirm(`Remove ${item.workOrderId} from this log? The job itself is not deleted.`)) return;
+        if (!localLog || !(await askConfirm(`Remove ${item.workOrderId} from this log? The job itself is not deleted.`))) return;
         setToolBusy(item.id);
         try {
             await removeLogItem(item.id);
@@ -1099,7 +1103,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
 
     const handleDeleteEmptyLog = async () => {
         if (!localLog || (localLog.items || []).length > 0 || (localLog.reimbursements || []).length > 0) return;
-        if (!confirm(`Delete the empty log for the week of ${localLog.weekOf}?`)) return;
+        if (!(await askConfirm(`Delete the empty log for the week of ${displayDate(localLog.weekOf)}?`))) return;
         setToolBusy('log');
         try {
             await deleteDoc(doc(db, 'weeklyLogs', localLog.id));
@@ -1165,7 +1169,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         const text = (resolution ? DISPUTE_CARDS[kind].outcome(resolution.decision, resolution.note) : 'Payroll is taking another look').replace(/[.!?\s]+$/, '');
         auditEvent('weeklyLogs', localLog.id, auth.currentUser?.uid || '', adminName(),
             resolution ? 'dispute_decision' : 'dispute_decision_cleared',
-            `${adminName()} ${resolution ? `answered ${resolution.decision.toUpperCase()}` : 'cleared the decision'} on ${woLabel} (${DISPUTE_CARDS[kind].title}) for ${technician?.name ?? localLog.techId}'s week of ${localLog.weekOf}. ${text}.`
+            `${adminName()} ${resolution ? `answered ${resolution.decision.toUpperCase()}` : 'cleared the decision'} on ${woLabel} (${DISPUTE_CARDS[kind].title}) for ${technician?.name ?? localLog.techId}'s week of ${displayDate(localLog.weekOf)}. ${text}.`
         ).catch(() => {});
         if (resolution && localLog.techId) NotificationService.notify(localLog.techId, 'Payroll decided a flagged job',
             `${woLabel} on your week of ${shortWeek(localLog.weekOf)}: ${text}.`,
@@ -1355,7 +1359,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             return { warn: true, text: assigned ? `The job record shows it's assigned to ${who || 'another tech'}.` : 'The job record has no tech assigned.' };
         }
         const sched = wo.scheduleDate || item.workDate;
-        const facts = `Time on site: ${getHoursOnsite(wo.id)} · Pay: $${effectiveJobPay(item, wo).toFixed(2)}`;
+        const facts = `Time on site: ${getHoursOnsite(wo.id)} · Pay: $${cents(effectiveJobPay(item, wo))}`;
         const schedWeek = sched ? weekOfForScheduleDate(sched) : '';
         if (schedWeek && schedWeek !== localLog?.weekOf) return { warn: true, text: `Scheduled ${sched}, which is the week of ${shortWeek(schedWeek)}, not this week. ${facts}` };
         return { warn: false, text: `Scheduled ${sched || '(no date)'}, in this week. ${facts}` };
@@ -1497,7 +1501,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     <div className="min-w-0 flex items-center gap-2">
                         <Receipt size={11} className="shrink-0 text-text-muted" />
                         <p className="text-[12px] font-medium text-text-primary truncate">{r.description}</p>
-                        <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
+                        <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${cents(r.amount)}</span>
                     </div>
                     {r.status === 'pending' ? (
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1519,7 +1523,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{label}</p>
                 <p className="text-[13px] font-semibold text-text-primary break-words mt-0.5">{wo?.title || woLabelFor(item.workOrderId)}</p>
                 <p className="text-[12px] text-text-muted break-words">{woLabelFor(item.workOrderId)} · {wo?.scheduleDate || item.workDate || 'No date'}</p>
-                <p className="text-[12px] text-text-muted">Pay <span className="font-mono font-semibold text-text-green">${effectiveJobPay(item, wo).toFixed(2)}</span> · {extra}</p>
+                <p className="text-[12px] text-text-muted">Pay <span className="font-mono font-semibold text-text-green">${cents(effectiveJobPay(item, wo))}</span> · {extra}</p>
             </div>
         );
     };
@@ -1568,7 +1572,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                     className="h-9 w-32 text-[13px] pl-5 bg-bg-primary font-mono"
                                 />
                             </div>
-                            <span className="text-[12px] text-text-muted">now ${(item.jobPay || 0).toFixed(2)}</span>
+                            <span className="text-[12px] text-text-muted">now ${cents(item.jobPay || 0)}</span>
                         </div>
                     )}
                 </div>
@@ -1719,7 +1723,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             )}
                             {report.assignmentId && <span className="font-mono text-brand-red">Assignment #{report.assignmentId.toUpperCase()}</span>}
                             <span className="break-words">{report.date}{report.time ? ` · ${report.time}` : ''} · {formatCityState(report.location)}</span>
-                            {report.pay != null && <span>Tech says pay: <span className="font-mono text-text-green">${report.pay.toFixed(2)}</span></span>}
+                            {report.pay != null && <span>Tech says pay: <span className="font-mono text-text-green">${cents(report.pay)}</span></span>}
                         </div>
                     ),
                 })}
@@ -1765,7 +1769,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                         </div>
                     ),
                     yesCommit: isImportedReport ? null : {
-                        label: `Add it and pay $${(Number.isFinite(manualPay) ? manualPay : 0).toFixed(2)}`,
+                        label: `Add it and pay $${cents(Number.isFinite(manualPay) ? manualPay : 0)}`,
                         disabled: !Number.isFinite(manualPay) || manualPay < 0,
                     },
                     onYes: () => decideReport(report, 'yes', '', { pay: manualPay, finalPay: manualPay }),
@@ -1827,7 +1831,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             </div>
                             <div className="rounded-xl border border-green-border/40 bg-green-dim/40 px-3 py-2.5">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-green">Total pay</p>
-                                <p className="text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${totalPayForReview.toFixed(2)}</p>
+                                <p className="text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${cents(totalPayForReview)}</p>
                                 <WeeklyPayBreakdown pay={logPay} staffPaid={staffPay.totals.paid} />
                             </div>
                         </div>
@@ -1844,12 +1848,12 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                         <div className="min-w-0">
                                             <p className="font-semibold text-text-primary break-words">{adjustmentForText(a)}</p>
                                             <p className="text-text-muted break-words">
-                                                {a.paidAmount != null && a.correctAmount != null ? `Paid $${a.paidAmount.toFixed(2)} → should be $${a.correctAmount.toFixed(2)}. ` : ''}{a.reason}
+                                                {a.paidAmount != null && a.correctAmount != null ? `Paid $${cents(a.paidAmount)} → should be $${cents(a.correctAmount)}. ` : ''}{a.reason}
                                             </p>
                                         </div>
                                         {/* Gold says what this money is — a correction —
                                             and the sign says which way it goes. */}
-                                        <span className={cn('font-mono font-bold shrink-0', PAY_KIND_TEXT.adjustment)}>{a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</span>
+                                        <span className={cn('font-mono font-bold shrink-0', PAY_KIND_TEXT.adjustment)}>{a.amount >= 0 ? '+' : '−'}${cents(Math.abs(a.amount))}</span>
                                     </div>
                                 ))}
                             </div>
@@ -1893,7 +1897,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                 >
                                                     <option value="">{otherOpenLogs.length ? 'Move to…' : 'No other open logs'}</option>
                                                     {otherOpenLogs.map(l => (
-                                                        <option key={l.id} value={l.id}>Week of {l.weekOf} · {l.status}</option>
+                                                        <option key={l.id} value={l.id}>Week of {displayDate(l.weekOf)} · {l.status}</option>
                                                     ))}
                                                 </select>
                                                 <Button size="sm" variant="ghost" className="h-8 px-2 text-text-muted hover:text-text-red"
@@ -2007,7 +2011,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                     className="w-full flex items-center gap-2 px-3 py-2.5 text-left">
                                                     <ChevronRight size={14} className={cn('shrink-0 text-text-muted transition-transform', holdsOpen && 'rotate-90')} />
                                                     <span className="flex-1 min-w-0 text-[13px] font-semibold text-text-primary">Jobs on hold from earlier weeks ({carriedHolds.length})</span>
-                                                    <span className={cn("shrink-0 font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>${carriedHolds.reduce((t, h) => t + h.hold.amount, 0).toFixed(2)} owed</span>
+                                                    <span className={cn("shrink-0 font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>${cents(carriedHolds.reduce((t, h) => t + h.hold.amount, 0))} owed</span>
                                                 </button>
                                                 {holdsOpen && (
                                                 <div className="px-3 pb-3 space-y-2">
@@ -2018,9 +2022,9 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                         <div key={`${h.log.id}-${h.item.id}`} className="flex flex-wrap items-center gap-2 rounded-lg border border-border-sub bg-bg-primary px-3 py-2">
                                                             <div className="min-w-0 flex-1">
                                                                 <p className="text-[13px] font-semibold text-text-primary truncate">{wo?.title || wo?.description || (h.item.workOrderId || '').toUpperCase()}</p>
-                                                                <p className="text-[11px] text-text-muted">Week of {h.log.weekOf} · {h.hold.reason}</p>
+                                                                <p className="text-[11px] text-text-muted">Week of {displayDate(h.log.weekOf)} · {h.hold.reason}</p>
                                                             </div>
-                                                            <span className={cn("font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${h.hold.amount.toFixed(2)}</span>
+                                                            <span className={cn("font-mono text-[13px] font-semibold", PAY_KIND_TEXT.adjustment)}>${cents(h.hold.amount)}</span>
                                                             {canPayHoldsHere ? (
                                                                 <Button size="sm" className="h-8" onClick={() => payHoldHere(h.log.id, h.item.id)}>Pay on this week</Button>
                                                             ) : (
@@ -2071,14 +2075,14 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                             <div className="flex items-center gap-1">
                                                                 <Badge variant="outline" className="border-brand-blue/50 bg-brand-blue/10 text-brand-blue text-[10px] uppercase tracking-wide whitespace-nowrap"
                                                                     title={`${item.payHold.reason} · not in this week's total. Release it from Payroll Audit → Holds.`}>
-                                                                    On hold · ${item.payHold.amount.toFixed(2)}
+                                                                    On hold · ${cents(item.payHold.amount)}
                                                                 </Badge>
                                                                 {!localLog?.paid && (
                                                                     <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[11px] text-text-muted" onClick={() => toggleHold(item, false)}>Undo</Button>
                                                                 )}
                                                             </div>
                                                         ) : item.payHold?.status === 'released' ? (
-                                                            <Badge variant="outline" className="border-text-green/40 bg-text-green/10 text-text-green text-[10px] uppercase tracking-wide whitespace-nowrap">Released · ${item.payHold.amount.toFixed(2)}</Badge>
+                                                            <Badge variant="outline" className="border-text-green/40 bg-text-green/10 text-text-green text-[10px] uppercase tracking-wide whitespace-nowrap">Released · ${cents(item.payHold.amount)}</Badge>
                                                         ) : !localLog?.paid && (
                                                             <Button size="sm" variant="outline" className="w-full sm:w-auto h-8 sm:h-7 px-2 text-[11px]" onClick={() => toggleHold(item, true)}
                                                                 title="Leave this job out of this week's pay until you release it (e.g. waiting on the customer to pay)">
@@ -2119,7 +2123,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                 <span>•</span>
                                                                 <span>{wo?.location ? formatCityState(wo.location) : 'No location'}</span>
                                                                 <span>•</span>
-                                                                <span>{wo?.scheduleDate || 'No date'} · {wo?.scheduleTime || 'No time'}</span>
+                                                                <span>{displayDate(wo?.scheduleDate, 'No date')} · {wo?.scheduleTime ? formatClock(wo.scheduleTime) : 'No time'}</span>
                                                             </div>
                                                             {helperNames.length > 0 && (
                                                                 <p className="text-[12px] text-brand-blue mt-0.5 text-left">
@@ -2155,7 +2159,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                     <div className="text-left">
                                                                         <p className="text-[11px] text-text-muted">Pay</p>
                                                                         <p className="text-[13px] font-mono font-semibold text-text-green leading-tight text-left">
-                                                                            ${(item.jobPay || 0).toFixed(2)}
+                                                                            ${cents(item.jobPay || 0)}
                                                                         </p>
                                                                     </div>
                                                                 </div>
@@ -2175,7 +2179,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                     <Receipt size={11} className="shrink-0 text-text-muted mt-0.5" />
                                                                     {/* Wraps instead of one long line — long descriptions used to push the card off screen on phones. */}
                                                                     <p className="min-w-0 text-[12px] font-medium text-text-primary break-words [overflow-wrap:anywhere]">{r.description}</p>
-                                                                    <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${r.amount.toFixed(2)}</span>
+                                                                    <span className={cn("text-[12px] font-mono font-semibold shrink-0", PAY_KIND_TEXT.reimbursement)}>${cents(r.amount)}</span>
                                                                 </div>
                                                                 {r.status === 'pending' ? (
                                                                     <div className="flex items-center gap-1.5 shrink-0">
@@ -2199,7 +2203,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                             <div className="space-y-2 pt-2">
                                                 <div className="flex items-baseline justify-between gap-2 border-t border-border-sub pt-3">
                                                     <p className="text-[13px] font-semibold text-text-primary">Paid on this log — work from earlier weeks ({paidHeldHere.length})</p>
-                                                    <span className={cn("font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>+${paidHeldHere.reduce((t, a) => t + a.amount, 0).toFixed(2)}</span>
+                                                    <span className={cn("font-mono text-[12px] font-semibold", PAY_KIND_TEXT.adjustment)}>+${cents(paidHeldHere.reduce((t, a) => t + a.amount, 0))}</span>
                                                 </div>
                                                 <p className="text-[12px] text-text-muted">Not done this week. Each was held from an earlier week and is paid out on this week’s log.</p>
                                                 {paidHeldHere.map(a => (
@@ -2292,7 +2296,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 ) : (
                                     <>
                                         {canOverrideDispute && (
-                                            <Button variant="outline" className="h-10 px-6" disabled={reopening} onClick={() => { if (confirm('Unapprove this log? It goes back to Submitted so the pay can be edited. Entered figures are kept.')) handleReopenToSubmitted(); }}>
+                                            <Button variant="outline" className="h-10 px-6" disabled={reopening} onClick={async () => { if (await askConfirm('Unapprove this log? It goes back to Submitted so the pay can be edited. Entered figures are kept.', { confirmLabel: 'Unapprove' })) handleReopenToSubmitted(); }}>
                                                 {reopening ? <Loader2 size={16} className="mr-2 animate-spin" /> : <X size={16} className="mr-2" />} Unapprove
                                             </Button>
                                         )}
@@ -2378,7 +2382,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             </div>
                             <div className="flex justify-between gap-3 border-t border-border-sub pt-1.5">
                                 <span className="text-text-muted">Weekly log payout</span>
-                                <span className="font-mono text-sm font-bold text-text-green">${calculatedTotalPayout.toFixed(2)}</span>
+                                <span className="font-mono text-sm font-bold text-text-green">${cents(calculatedTotalPayout)}</span>
                             </div>
                         </div>
                         <p className="text-[11px] text-text-muted">
@@ -2394,7 +2398,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                             onClick={() => { setConfirmApprove(false); handleStatusChange('Approved'); }}
                         >
                             {statusBusy === 'Approved' ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Check size={14} className="mr-1.5" />}
-                            Yes, approve ${calculatedTotalPayout.toFixed(2)}
+                            Yes, approve ${cents(calculatedTotalPayout)}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

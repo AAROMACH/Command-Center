@@ -18,7 +18,7 @@ import {
 } from '@/lib/billing';
 import { approveRequest, createSubscription, updateSubscription } from '@/lib/billing-actions';
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-10 text-xs bg-bg-secondary border-border-main';
 
 export type SubscriptionDialogMode =

@@ -36,6 +36,8 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { describeSwapLogMove } from '@/lib/weekly-log';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 const AdminMapView = dynamic(() => import('@/app/admin/map/components/admin-map-view'), { ssr: false });
 
@@ -464,11 +466,11 @@ export default function AdminCalendarPage() {
         {/* ── Topbar ── */}
         <div className="min-h-[52px] shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 md:h-[52px] md:flex-nowrap md:py-0 border-b border-border-sub">
           <div className="flex items-center gap-1">
-            <button onClick={() => setMonthDate(d => subMonths(d, 1))}
+            <button aria-label="Previous month" onClick={() => setMonthDate(d => subMonths(d, 1))}
               className="h-7 w-7 flex items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-bg-primary transition-colors">
               <ChevronLeft size={14} />
             </button>
-            <button onClick={() => setMonthDate(d => addMonths(d, 1))}
+            <button aria-label="Next month" onClick={() => setMonthDate(d => addMonths(d, 1))}
               className="h-7 w-7 flex items-center justify-center rounded text-text-muted hover:text-text-primary hover:bg-bg-primary transition-colors">
               <ChevronRight size={14} />
             </button>
@@ -488,7 +490,7 @@ export default function AdminCalendarPage() {
 
           <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
             <Select value={filterTech} onValueChange={setFilterTech}>
-              <SelectTrigger className="h-7 text-[11px] min-w-0 flex-1 md:w-[120px] md:flex-none bg-bg-primary border-border-sub">
+              <SelectTrigger aria-label="Filter by technician" className="h-7 text-[11px] min-w-0 flex-1 md:w-[120px] md:flex-none bg-bg-primary border-border-sub">
                 <Users size={10} className="mr-1 text-text-muted shrink-0" />
                 <SelectValue placeholder="All techs" />
               </SelectTrigger>
@@ -498,7 +500,7 @@ export default function AdminCalendarPage() {
               </SelectContent>
             </Select>
             <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="h-7 text-[11px] min-w-0 flex-1 md:w-[110px] md:flex-none bg-bg-primary border-border-sub">
+              <SelectTrigger aria-label="Filter by status" className="h-7 text-[11px] min-w-0 flex-1 md:w-[110px] md:flex-none bg-bg-primary border-border-sub">
                 <Filter size={10} className="mr-1 text-text-muted shrink-0" />
                 <SelectValue placeholder="All statuses" />
               </SelectTrigger>
@@ -698,7 +700,7 @@ export default function AdminCalendarPage() {
                       <div className="flex flex-wrap gap-2 text-[11px] text-text-muted mb-1">
                         {wo.scheduleTime && (
                           <span className="flex items-center gap-1">
-                            <Clock size={9} />{wo.scheduleTime}
+                            <Clock size={9} />{formatClock(wo.scheduleTime)}
                             {(wo as any).scheduleEndTime && ` – ${(wo as any).scheduleEndTime}`}
                           </span>
                         )}
@@ -715,7 +717,7 @@ export default function AdminCalendarPage() {
                           <span className="text-[10px] text-text-muted bg-bg-tertiary border border-border-sub px-1.5 py-0.5 rounded">{wo.payType}</span>
                         )}
                         {wo.pay != null && (
-                          <span className="text-[11px] font-mono font-bold text-text-green">${Number(wo.pay).toFixed(2)}</span>
+                          <span className="text-[11px] font-mono font-bold text-text-green">${cents(Number(wo.pay))}</span>
                         )}
                         {tech && <span className="text-[10px] text-text-muted truncate">{tech.name}</span>}
                       </div>
@@ -743,7 +745,7 @@ export default function AdminCalendarPage() {
                     {drawerJob.title || drawerJob.description || `#${drawerJob.id.slice(0, 6)}`}
                   </p>
                 </div>
-                <button onClick={closeDrawer} className="text-text-muted hover:text-text-primary p-0.5 shrink-0 transition-colors">
+                <button aria-label="Close" onClick={closeDrawer} className="text-text-muted hover:text-text-primary p-0.5 shrink-0 transition-colors">
                   <X size={15} />
                 </button>
               </div>
@@ -788,7 +790,7 @@ export default function AdminCalendarPage() {
                     <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-2">Schedule</p>
                     <div className="space-y-2">
                       <div>
-                        <Label className="text-[10px] text-text-muted font-bold uppercase tracking-wider">Date</Label>
+                        <Label className="text-[12px] font-medium text-text-secondary">Date</Label>
                         <Input
                           type="date"
                           value={editForm.scheduleDate}
@@ -798,7 +800,7 @@ export default function AdminCalendarPage() {
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <Label className="text-[10px] text-text-muted font-bold uppercase tracking-wider">Start</Label>
+                          <Label className="text-[12px] font-medium text-text-secondary">Start</Label>
                           <Input
                             type="time"
                             value={editForm.scheduleTime}
@@ -807,7 +809,7 @@ export default function AdminCalendarPage() {
                           />
                         </div>
                         <div>
-                          <Label className="text-[10px] text-text-muted font-bold uppercase tracking-wider">End</Label>
+                          <Label className="text-[12px] font-medium text-text-secondary">End</Label>
                           <Input
                             type="time"
                             value={editForm.scheduleEndTime}
@@ -824,7 +826,7 @@ export default function AdminCalendarPage() {
                     <div className="py-4 flex items-center gap-5">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-0.5">Pay</p>
-                        <p className="text-[16px] font-mono font-bold text-text-green">${Number(drawerJob.pay).toFixed(2)}</p>
+                        <p className="text-[16px] font-mono font-bold text-text-green">${cents(Number(drawerJob.pay))}</p>
                       </div>
                       {drawerJob.payType && (
                         <div>
@@ -842,7 +844,7 @@ export default function AdminCalendarPage() {
                       value={editForm.priority || drawerJob.priority || ''}
                       onValueChange={v => setEditForm(f => ({ ...f, priority: v }))}
                     >
-                      <SelectTrigger className="h-8 text-[11px] bg-bg-tertiary border-border-main">
+                      <SelectTrigger aria-label="Priority" className="h-8 text-[11px] bg-bg-tertiary border-border-main">
                         <SelectValue placeholder="Select priority" />
                       </SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main">
@@ -909,7 +911,7 @@ export default function AdminCalendarPage() {
                       size="sm"
                       onClick={handleSaveEdit}
                       disabled={savingEdit}
-                      className="w-full h-8 text-[10px] font-bold uppercase tracking-wider bg-bg-tertiary border border-border-main text-text-secondary hover:bg-bg-primary hover:text-text-primary transition-all"
+                      className="w-full h-8 bg-bg-tertiary border border-border-main text-text-secondary hover:bg-bg-primary hover:text-text-primary transition-all"
                     >
                       {savingEdit
                         ? <><Loader2 size={11} className="animate-spin mr-1.5" />Saving...</>

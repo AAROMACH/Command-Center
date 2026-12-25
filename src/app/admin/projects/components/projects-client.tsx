@@ -178,7 +178,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
                 </div>
                 
                 <div className="flex items-center gap-1">
-                  <Button 
+                  <Button aria-label="Previous page" 
                     variant="outline" 
                     size="icon-sm" 
                     disabled={currentPage === 1}
@@ -190,7 +190,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
                   <div className="flex items-center gap-1 px-2 text-left">
                     <span className="text-[10px] font-bold text-text-primary uppercase tracking-wider">Page {currentPage} of {totalPages}</span>
                   </div>
-                  <Button 
+                  <Button aria-label="Next page" 
                     variant="outline" 
                     size="icon-sm" 
                     disabled={currentPage === totalPages}

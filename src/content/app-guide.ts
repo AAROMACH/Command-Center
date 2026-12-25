@@ -79,7 +79,7 @@ export const APP_GUIDES: Guide[] = [
     keywords: 'service request intake client request call ticket approve reject',
     steps: [
       { say: 'Open Requests.', path: '/admin/requests' },
-      { say: 'To log a new one click New Service Intake; to handle one, open it from the Requested tab.', click: 'Requested' },
+      { say: 'To log a new one click New request; to handle one, open it from the Requested tab.', click: 'Requested' },
       { say: 'Approve it into a job or quote, or reject it.' },
     ],
   },

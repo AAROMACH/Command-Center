@@ -105,6 +105,8 @@ import { JobNumbers } from '@/components/work-order-id';
 import { jobTechId, isArchivedJob, isCompletedJob, jobDateTimeValue, archiveJobRecord, JOB_STATUS_OPTIONS, compareJobStatus, jobMatchesSearch } from '@/lib/jobs';
 import { syncWeeklyLogForAdminStatusEdit, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
 import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 const ADMIN_SORT_OPTIONS: SortOptionDef[] = [
   { value: 'date', label: 'Date' },
@@ -797,7 +799,7 @@ export default function AssignmentsHubPage() {
                                     </div>
                                     <div className="flex items-center gap-1.5 justify-end font-mono">
                                         <CalendarIcon size={12} className="text-text-muted shrink-0" />
-                                        <span>{formatDateDisplay(wo.scheduleDate)}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</span>
+                                        <span>{formatDateDisplay(wo.scheduleDate)}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}</span>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-border-sub">
@@ -810,7 +812,7 @@ export default function AssignmentsHubPage() {
                                             <span className="text-[10px] font-bold text-text-primary truncate">{tech.name}</span>
                                         </div>
                                     ) : (
-                                        <Button variant="outline" size="sm" className="h-7 !text-[10px] border-brand-red text-brand-red hover:bg-brand-red-dim uppercase font-bold tracking-wider" onClick={(e) => { e.stopPropagation(); handleOpenEditDialog(wo); }}>
+                                        <Button variant="outline" size="sm" className="h-7 border-brand-red text-brand-red hover:bg-brand-red-dim" onClick={(e) => { e.stopPropagation(); handleOpenEditDialog(wo); }}>
                                             <UserPlus size={13} className="mr-1.5"/> Assign
                                         </Button>
                                     )}
@@ -818,8 +820,8 @@ export default function AssignmentsHubPage() {
                                         {wo.payType === 'blended'
                                             ? `$${(wo.blendedFixedPay || 0).toFixed(0)}+$${(wo.blendedHourlyRate || 0).toFixed(0)}/hr`
                                             : wo.payType === 'hourly'
-                                                ? `$${(wo.pay || 0).toFixed(2)}/hr`
-                                                : `$${(wo.pay || 0).toFixed(2)}`}
+                                                ? `$${cents(wo.pay || 0)}/hr`
+                                                : `$${cents(wo.pay || 0)}`}
                                     </span>
                                 </div>
                             </div>
@@ -896,7 +898,7 @@ export default function AssignmentsHubPage() {
                                                     <Button 
                                                     variant="outline" 
                                                     size="sm" 
-                                                    className="h-8 !text-[10px] border-brand-red text-brand-red hover:bg-brand-red-dim uppercase font-bold tracking-wider"
+                                                    className="h-8 border-brand-red text-brand-red hover:bg-brand-red-dim"
                                                     onClick={(e) => { e.stopPropagation(); handleOpenEditDialog(wo); }}
                                                     >
                                                     <UserPlus size={14} className="mr-1.5"/> Assign
@@ -912,7 +914,7 @@ export default function AssignmentsHubPage() {
                                         <td className="py-4 pl-0 text-left">
                                             <div className="flex flex-col items-start justify-center gap-1.5 text-left">
                                                 <div className="flex items-center gap-2 text-[10px] text-text-secondary font-mono font-bold text-left"><CalendarIcon size={13} className="text-text-muted shrink-0" /><span>{formatDateDisplay(wo.scheduleDate)}</span></div>
-                                                <div className="flex items-center gap-2 text-[10px] text-text-secondary font-mono text-left"><Clock size={13} className="text-text-muted shrink-0" /><span>{wo.scheduleTime}</span></div>
+                                                <div className="flex items-center gap-2 text-[10px] text-text-secondary font-mono text-left"><Clock size={13} className="text-text-muted shrink-0" /><span>{formatClock(wo.scheduleTime)}</span></div>
                                             </div>
                                         </td>
                                         <td className="text-right pr-6 py-4 text-right">
@@ -920,7 +922,7 @@ export default function AssignmentsHubPage() {
                                                 {wo.payType === 'blended' ? (
                                                     <>
                                                         <span className="text-sm font-mono font-bold text-text-green text-right">
-                                                            ${(wo.blendedFixedPay || 0).toFixed(2)} + ${(wo.blendedHourlyRate || 0).toFixed(2)}/hr
+                                                            ${cents(wo.blendedFixedPay || 0)} + ${cents(wo.blendedHourlyRate || 0)}/hr
                                                         </span>
                                                         <span className="text-[10px] text-text-muted uppercase font-bold tracking-wider mt-0.5 text-right">
                                                             after {wo.blendedIncludedHours || 0} hrs
@@ -928,12 +930,12 @@ export default function AssignmentsHubPage() {
                                                     </>
                                                 ) : wo.payType === 'hourly' ? (
                                                     <>
-                                                        <span className="text-sm font-mono font-bold text-text-green text-right">${(wo.pay || 0).toFixed(2)}/hr</span>
+                                                        <span className="text-sm font-mono font-bold text-text-green text-right">${cents(wo.pay || 0)}/hr</span>
                                                         <span className="text-[10px] text-text-muted uppercase font-bold tracking-wider mt-0.5 text-right">hourly labor rate</span>
                                                     </>
                                                 ) : (
                                                     <>
-                                                        <span className="text-sm font-mono font-bold text-text-green text-right">${(wo.pay || 0).toFixed(2)}</span>
+                                                        <span className="text-sm font-mono font-bold text-text-green text-right">${cents(wo.pay || 0)}</span>
                                                         <span className="text-[10px] text-text-muted uppercase font-bold tracking-wider mt-0.5 text-right">fixed labor rate</span>
                                                     </>
                                                 )}
@@ -1062,7 +1064,7 @@ export default function AssignmentsHubPage() {
                                         {/* Original Date & Time */}
                                         <td className="py-4 text-center">
                                             <div className="flex flex-col items-center justify-center">
-                                                <div className="flex items-center gap-2 text-[10px] text-text-primary font-bold uppercase tracking-tight"><CalendarIcon size={12} className="text-text-muted" />{formatDateDisplay(wo.scheduleDate)}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</div>
+                                                <div className="flex items-center gap-2 text-[10px] text-text-primary font-bold uppercase tracking-tight"><CalendarIcon size={12} className="text-text-muted" />{formatDateDisplay(wo.scheduleDate)}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}</div>
                                                 <div className="flex items-center gap-1.5 mt-1 text-[10px] text-text-muted font-bold"><User size={10}/> {tech?.name || 'No tech'}</div>
                                             </div>
                                         </td>
@@ -1114,13 +1116,13 @@ export default function AssignmentsHubPage() {
                     <div className="px-6 py-4 space-y-6 text-left">
                         <div className="space-y-4 text-left">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2 text-left">
+                                <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2 text-left">
                                   <Type size={12} className="text-brand-red"/> Job Title
                                 </Label>
                                 <Input placeholder="e.g. Fiber Audit" value={editedOrder.title || ''} onChange={(e) => setEditedOrder({...editedOrder, title: e.target.value})} className="bg-bg-primary border-border-sub h-10 text-xs font-bold" />
                             </div>
                             <div className="space-y-2 text-left text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2 text-left">
+                                <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2 text-left">
                                   <FileText size={12} className="text-accent-gold"/> Scope of Work
                                 </Label>
                                 <Textarea placeholder="Detailed requirements..." value={editedOrder.description || ''} onChange={(e) => setEditedOrder({...editedOrder, description: e.target.value})} className="bg-bg-primary border-border-sub h-24 text-xs text-left" />
@@ -1128,13 +1130,13 @@ export default function AssignmentsHubPage() {
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                             <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Client</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Client</Label>
                               <ClientField value={editedOrder.clientName || ''} clientId={(editedOrder as { clientId?: string | null }).clientId} clients={dir.clients}
                       className="bg-bg-primary h-10 text-xs font-bold text-left"
                       onChange={(name, c) => setEditedOrder({ ...editedOrder, clientName: name, ...(c ? { clientId: c.id } : {}) } as typeof editedOrder)} />
                             </div>
                             <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Location</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Location</Label>
                               <SiteAddressField value={editedOrder.location || ''} sites={dir.sites}
                       clientId={(editedOrder as { clientId?: string | null }).clientId || clientByName(dir.clients, editedOrder.clientName)?.id}
                       className="bg-bg-primary h-10 text-xs text-left"
@@ -1144,7 +1146,7 @@ export default function AssignmentsHubPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                           <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Service category</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Service category</Label>
                               <Select value={editedOrder.projectType} onValueChange={(val) => setEditedOrder({...editedOrder, projectType: val})}>
                                   <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold text-left"><SelectValue /></SelectTrigger>
                                   <SelectContent>
@@ -1157,7 +1159,7 @@ export default function AssignmentsHubPage() {
                               </Select>
                           </div>
                           <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Priority</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Priority</Label>
                               <Select value={editedOrder.priority} onValueChange={(val: any) => setEditedOrder({...editedOrder, priority: val})}>
                                   <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold text-left"><SelectValue /></SelectTrigger>
                                   <SelectContent>
@@ -1172,18 +1174,18 @@ export default function AssignmentsHubPage() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                           <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Date</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Date</Label>
                               <Input type="date" value={editedOrder.scheduleDate || ''} onChange={(e) => setEditedOrder({...editedOrder, scheduleDate: e.target.value})} className="bg-bg-primary h-10 text-xs text-left" />
                           </div>
                           <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Start time</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Start time</Label>
                               <Input placeholder="e.g. 10:00 AM EST" value={editedOrder.scheduleTime || ''} onChange={(e) => setEditedOrder({...editedOrder, scheduleTime: e.target.value})} className="bg-bg-primary h-10 text-xs text-left" />
                           </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
                           <div className="space-y-2 text-left text-left">
-                              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Pay type</Label>
+                              <Label className="text-[12px] font-medium text-text-secondary text-left">Pay type</Label>
                               <Select value={editedOrder.payType} onValueChange={(val: any) => setEditedOrder({ ...editedOrder, payType: val })}>
                                   <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold text-left"><SelectValue /></SelectTrigger>
                                   <SelectContent>
@@ -1195,7 +1197,7 @@ export default function AssignmentsHubPage() {
                           </div>
                           {editedOrder.payType !== 'blended' && (
                               <div className="space-y-2 text-left text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Labor rate ($)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary text-left">Labor rate ($)</Label>
                                 <Input type="number" value={editedOrder.pay || 0} onChange={(e) => setEditedOrder({...editedOrder, pay: parseFloat(e.target.value) || 0})} className="bg-bg-primary h-10 text-xs font-mono text-text-green text-left" />
                               </div>
                           )}
@@ -1204,7 +1206,7 @@ export default function AssignmentsHubPage() {
                       {editedOrder.payType === 'blended' && (
                           <div className="grid grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-2 duration-300 p-3 rounded-lg border border-border-sub bg-bg-secondary/50 text-left">
                               <div className="space-y-2 text-left text-left">
-                                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Fixed base ($)</Label>
+                                  <Label className="text-[12px] font-medium text-text-secondary text-left">Fixed base ($)</Label>
                                   <div className="relative text-left">
                                       <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                       <Input 
@@ -1219,7 +1221,7 @@ export default function AssignmentsHubPage() {
                                   </div>
                               </div>
                               <div className="space-y-2 text-left text-left">
-                                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Incl. hours</Label>
+                                  <Label className="text-[12px] font-medium text-text-secondary text-left">Incl. hours</Label>
                                   <Input 
                                       type="number"
                                       value={editedOrder.blendedIncludedHours || ''}
@@ -1228,7 +1230,7 @@ export default function AssignmentsHubPage() {
                                   />
                               </div>
                               <div className="space-y-2 text-left text-left">
-                                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted text-left">Then ($/hr)</Label>
+                                  <Label className="text-[12px] font-medium text-text-secondary text-left">Then ($/hr)</Label>
                                   <div className="relative text-left">
                                       <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                       <Input 
@@ -1248,7 +1250,7 @@ export default function AssignmentsHubPage() {
                             <div className="space-y-2 text-left text-left">
                               <Label className="text-[10px] font-bold text-text-muted ml-1 text-center block text-left">Technician</Label>
                               <Select value={editedOrder.assignedTechnicianId || editedOrder.techId || 'unassigned'} onValueChange={(val) => setEditedOrder({ ...editedOrder, assignedTechnicianId: val === 'unassigned' ? null : val, status: val === 'unassigned' ? 'unassigned' : 'assigned' })}>
-                                <SelectTrigger className="bg-bg-primary h-11 focus:ring-brand-red text-xs text-left">
+                                <SelectTrigger aria-label="Assigned technician" className="bg-bg-primary h-11 focus:ring-brand-red text-xs text-left">
                                   <SelectValue placeholder="Select technician" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -1279,13 +1281,13 @@ export default function AssignmentsHubPage() {
                   </div>
               )}
               <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default mt-4 shrink-0 flex flex-row items-center justify-between text-left">
-                <Button variant="destructive-outline" onClick={() => requestArchive(selectedJob)} className="h-11 px-8 uppercase font-bold text-[10px] tracking-wider border-brand-red text-text-red hover:bg-brand-red-dim">
+                <Button variant="destructive-outline" onClick={() => requestArchive(selectedJob)} className="h-11 px-8 border-brand-red text-text-red hover:bg-brand-red-dim">
                     <Trash2 size={16} className="mr-2" />
                     Archive
                 </Button>
                 <div className="flex gap-3 text-left">
-                    <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="h-11 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-                    <Button onClick={handleSaveChanges} className="h-11 px-12 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider text-white">Save Changes</Button>
+                    <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="h-11 px-8">Cancel</Button>
+                    <Button onClick={handleSaveChanges} className="h-11 px-12 bg-brand-red hover:bg-brand-red-hover text-white">Save Changes</Button>
                 </div>
               </DialogFooter>
           </DialogContent>

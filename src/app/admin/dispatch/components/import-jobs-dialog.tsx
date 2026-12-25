@@ -23,6 +23,8 @@ import { cn } from '@/lib/utils';
 import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { normalizeExternalId } from '@/lib/work-order-identity';
 import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 // A record the importer can match a parsed row against — anything in the app
 // that already carries an external work order number (active/assigned/completed
@@ -303,7 +305,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
                   <Button
                     size="sm"
                     variant="outline"
-                    className="h-7 text-[10px] font-bold uppercase tracking-wider"
+                    className="h-7"
                     onClick={() => setPastedText(t => (t.trim() ? `${t.trimEnd()}\n\n` : '') + JOB_PASTE_TEMPLATE)}
                   >
                     Insert Template
@@ -380,7 +382,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
                                 ) : (
                                   <span className="font-mono text-[10px] font-bold text-brand-red flex items-center gap-2 group-hover:text-text-primary transition-colors cursor-pointer">
                                     WO# {job.externalWorkOrderId || job.id}
-                                    <Pencil size={8} className="opacity-0 group-hover:opacity-100" />
+                                    <Pencil size={8} className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
                                   </span>
                                 )}
                               </div>
@@ -417,7 +419,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
                               ) : (
                                 <p className="text-xs font-bold text-text-primary tracking-wide flex items-center gap-2 group-hover:text-brand-red transition-colors cursor-pointer text-left">
                                   {job.title || <span className="text-accent-gold">Missing title</span>}
-                                  <Pencil size={10} className="opacity-0 group-hover:opacity-100 text-text-muted" />
+                                  <Pencil size={10} className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-text-muted" />
                                 </p>
                               )}
                             </div>
@@ -428,10 +430,10 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
                             </div>
                             <div className="grid grid-cols-3 gap-4">
                               <div className="flex items-center gap-2 text-[10px] text-text-muted font-bold uppercase tracking-wider text-left"><Calendar size={12} /><span>{job.scheduleDate}</span></div>
-                              <div className="flex items-center gap-2 text-[10px] text-text-muted font-bold uppercase tracking-wider text-left"><Clock size={12} /><span>{job.scheduleTime}</span></div>
+                              <div className="flex items-center gap-2 text-[10px] text-text-muted font-bold uppercase tracking-wider text-left"><Clock size={12} /><span>{formatClock(job.scheduleTime)}</span></div>
                               <div className="text-right">
                                 <span className="text-[10px] font-mono font-bold text-text-green bg-green-dim/5 px-2 py-0.5 rounded border border-green-border/20">
-                                  ${job.pay.toFixed(2)} ({PAY_TYPE_LABELS[job.payType as keyof typeof PAY_TYPE_LABELS] || job.payType})
+                                  ${cents(job.pay)} ({PAY_TYPE_LABELS[job.payType as keyof typeof PAY_TYPE_LABELS] || job.payType})
                                 </span>
                               </div>
                             </div>
@@ -476,7 +478,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
         <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default">
           {step === 'input' ? (
             <>
-              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
+              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8">Cancel</Button>
               <Button onClick={handleAnalyze} disabled={isProcessing || !pastedText.trim()} className="h-10 px-10">
                 {isProcessing ? <Loader2 className="animate-spin mr-2 h-4 w-4" /> : <ChevronRight size={16} className="mr-2" />}
                 Analyze Buffer
@@ -484,11 +486,11 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
             </>
           ) : (
             <>
-              <Button variant="outline" onClick={() => setStep('input')} className="h-10 px-8 mr-auto uppercase font-bold text-[10px] tracking-wider">
+              <Button variant="outline" onClick={() => setStep('input')} className="h-10 px-8 mr-auto">
                 <ArrowLeft size={16} className="mr-2" />
                 Modify Buffer
               </Button>
-              <Button onClick={handleFinalizeImport} disabled={committableCount === 0} className="h-10 px-12 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+              <Button onClick={handleFinalizeImport} disabled={committableCount === 0} className="h-10 px-12 bg-brand-red hover:bg-brand-red-hover">
                 <CircleCheck size={16} className="mr-2" />
                 Import Clean Rows ({committableCount})
               </Button>

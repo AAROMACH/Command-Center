@@ -279,7 +279,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Project Name</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Project Name</Label>
                   <Input 
                     placeholder="e.g., Downtown Fiber Overhaul" 
                     value={formData.name}
@@ -288,7 +288,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client Entity</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                   <ClientField value={formData.client || ''} clients={dir.clients}
                       className="bg-bg-primary border-border-sub h-10 text-xs font-bold tracking-wide focus:border-brand-red transition-all"
                       onChange={(name, c) => setFormData(prev => ({ ...prev, client: name, ...(c && c.company !== prev.client ? { location: '' } : {}) }))} />
@@ -296,7 +296,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
               </div>
 
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site address</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Site address</Label>
                 <div className="space-y-1.5">
                     <div className="relative group">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
@@ -320,7 +320,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">On-Site Contact Name</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">On-Site Contact Name</Label>
                   <div className="relative">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                       <Input 
@@ -332,7 +332,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">On-Site Contact Phone</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">On-Site Contact Phone</Label>
                   <div className="relative">
                       <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                       <Input 
@@ -349,7 +349,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Start Date</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Start Date</Label>
                   <Input 
                     type="date"
                     value={formData.startDate}
@@ -358,7 +358,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Estimated Duration</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Estimated Duration</Label>
                   <Input 
                     placeholder="e.g., 6 months" 
                     value={formData.estimatedDuration}
@@ -374,7 +374,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                 <p className="text-xs text-text-muted">Separate from the project start date. Choose crew for each round once the project is created.</p>
               </div>
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of work</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Scope of work</Label>
                 <Textarea 
                     placeholder="Define primary objectives and technical requirements..." 
                     value={formData.scope}
@@ -396,7 +396,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Project Budget ($)</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Project Budget ($)</Label>
                   <Input 
                     type="number"
                     value={formData.projectBudget}
@@ -405,7 +405,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Allocated Hours</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Allocated Hours</Label>
                   <Input 
                     type="number"
                     value={formData.estimatedHours}
@@ -417,8 +417,8 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
             </div>
 
             <DialogFooter className="bg-bg-tertiary/30 -mx-6 -mb-6 p-6 border-t border-border-default mt-4">
-              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8">Cancel</Button>
+              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 bg-brand-red hover:bg-brand-red-hover">
                 <Check size={16} className="mr-2" />
                 {busy ? 'Saving…' : 'Create project'}
               </Button>
@@ -466,7 +466,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                                     )}
                                     <p className="text-[10px] text-text-muted uppercase tracking-wider">ID: {client.id.toUpperCase()}</p>
                                 </div>
-                                <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity" />
+                                <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" />
                             </button>
                         ))}
                         {filteredRegistry.length === 0 && (
@@ -477,7 +477,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -509,7 +509,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                                             <span className="truncate">{site.location}</span>
                                         </p>
                                     </div>
-                                    <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                    <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                 </div>
                             </button>
                         ))}
@@ -521,7 +521,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

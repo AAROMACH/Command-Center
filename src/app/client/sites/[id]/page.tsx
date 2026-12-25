@@ -59,6 +59,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { format, parseISO } from 'date-fns';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
+import { formatClock } from '@/lib/time-on-site';
 
 declare global {
   interface Window {
@@ -180,7 +181,7 @@ export default function SiteDetailPage() {
                                                             <span className="text-[11px] text-text-muted font-mono">{wo.id.toUpperCase()}</span>
                                                             <div className="h-1 w-1 rounded-full bg-text-muted opacity-30" />
                                                             <span className="text-[12px] text-text-muted flex items-center gap-1">
-                                                                <Clock size={12}/> {displayDate(wo.scheduleDate, 'Date to be set')}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}
+                                                                <Clock size={12}/> {displayDate(wo.scheduleDate, 'Date to be set')}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}
                                                             </span>
                                                         </div>
                                                     </div>

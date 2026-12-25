@@ -5,6 +5,7 @@ import { statusTone, TONE_HEX } from '@/lib/status-styles';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '@/lib/types';
 import { displayWorkOrderNumber } from '@/lib/work-order-identity';
+import { formatClock } from '@/lib/time-on-site';
 
 type AdminMapViewProps = {
   jobs: WorkOrder[];
@@ -195,7 +196,7 @@ export default function AdminMapView({ jobs, selectedJob, onSelectJob, onResolve
                 <p style="font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.05em;margin:0 0 2px 0;color:#111;">
                   ${job.title || job.description || displayWorkOrderNumber(job)}
                 </p>
-                <p style="font-size:9px;color:#555;margin:0;">#${displayWorkOrderNumber(job)} · ${(job as any).technicianName || 'Unassigned'} · ${job.scheduleTime || 'Time TBD'}</p>
+                <p style="font-size:9px;color:#555;margin:0;">#${displayWorkOrderNumber(job)} · ${(job as any).technicianName || 'Unassigned'} · ${job.scheduleTime ? formatClock(job.scheduleTime) : 'Time TBD'}</p>
                 <span style="display:inline-block;background:${getColor(job.status)};color:white;font-size:8px;font-weight:900;text-transform:uppercase;padding:1px 5px;border-radius:3px;margin-top:3px;">${job.status}</span>
               </div>`).join('')}
             <p style="font-size:9px;color:#888;margin:6px 0 0 0;">📍 ${groupJobs[0].location || 'TBD'}</p>

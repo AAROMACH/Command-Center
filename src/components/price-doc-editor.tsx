@@ -33,6 +33,9 @@ import {
 import type { Invoice, Material, Project, Quote, QuoteOptionalGroup, QuoteOptionItem, Technician, WorkOrder } from '@/lib/types';
 import { invoiceLineJobId, invoicedJobIds, isBillableJob } from '@/lib/job-invoicing';
 import { invoiceTitle } from '@/lib/invoice-title';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
 
 /**
  * The one editor for quotes and invoices: centered dialog, customer, Labor
@@ -112,7 +115,7 @@ function formatMinutes(minutes: number): string {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-[12px] bg-bg-secondary border-border-main';
 const areaCls = 'w-full text-[12px] bg-bg-secondary border border-border-main rounded-md p-2 text-text-primary placeholder:text-text-muted resize-none focus:outline-none focus:ring-1 focus:ring-brand-red/40';
 
@@ -271,7 +274,7 @@ export function PriceDocEditor({
     const it = bookDiff(l);
     if (!it || !l.itemRef) return;
     const name = it.name.replace(/\s*\(\$[^)]*\)$/, '');
-    if (!confirm(`Change the price book price of "${name}" from ${formatMoney(it.unitPrice)} to ${formatMoney(l.unitPrice)}${it.unit ? `/${it.unit}` : ''}?\n\nNew quotes and invoices use it from now on; ones already made keep their prices.${l.itemRef.startsWith('mat:') ? ' This material gets a fixed price (it stops following its category markup).' : ''}`)) return;
+    if (!(await askConfirm(`Change the price book price of "${name}" from ${formatMoney(it.unitPrice)} to ${formatMoney(l.unitPrice)}${it.unit ? `/${it.unit}` : ''}?\n\nNew quotes and invoices use it from now on; ones already made keep their prices.${l.itemRef.startsWith('mat:') ? ' This material gets a fixed price (it stops following its category markup).' : ''}`))) return;
     setBookSaving(l.id);
     try {
       await savePriceToBook(l.itemRef, l.unitPrice, settings);
@@ -426,7 +429,7 @@ export function PriceDocEditor({
                       onChange={e => setLine(l.id, { quantity: parseFloat(e.target.value) || 0 })} />
                     {isLabor && (
                       <Select value={l.unit === 'fixed' ? 'fixed' : 'hr'} onValueChange={u => setLine(l.id, { unit: u })}>
-                        <SelectTrigger className="h-8 w-[58px] shrink-0 px-1.5 text-[10px] bg-bg-primary border-border-sub" title="Billed by the hour, or at a flat price">
+                        <SelectTrigger aria-label="Unit" className="h-8 w-[58px] shrink-0 px-1.5 text-[10px] bg-bg-primary border-border-sub" title="Billed by the hour, or at a flat price">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-bg-elevated border-border-main">
@@ -440,7 +443,7 @@ export function PriceDocEditor({
                     onChange={e => setLine(l.id, { unitPrice: parseFloat(e.target.value) || 0 })} />
                   {isLabor ? (
                     <Select value={multiplierKey(l)} onValueChange={k => setLine(l.id, multiplierPatch(k))}>
-                      <SelectTrigger className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Rate multiplier"><SelectValue /></SelectTrigger>
+                      <SelectTrigger aria-label="Rate multiplier" className="h-8 text-[11px] bg-bg-primary border-border-sub" title="Rate multiplier"><SelectValue /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main">
                         <SelectItem value="std" className="text-[12px]">Standard ×1</SelectItem>
                         {settings.multipliers.map(m => <SelectItem key={m.id} value={m.id} className="text-[12px]">{m.label} {describeFactor(m.factor)}</SelectItem>)}
@@ -638,7 +641,7 @@ export function PriceDocEditor({
                     </div>
                   ) : (
                     <Select value={v.relatedId || 'none'} onValueChange={id => set('relatedId', id === 'none' ? '' : id)}>
-                      <SelectTrigger className={inputCls}><SelectValue placeholder="Link a project or job…" /></SelectTrigger>
+                      <SelectTrigger aria-label="Linked record" className={inputCls}><SelectValue placeholder="Link a project or job…" /></SelectTrigger>
                       <SelectContent className="bg-bg-elevated border-border-main max-h-[320px]">
                         <SelectItem value="none">None</SelectItem>
                         <SelectGroup>
@@ -655,7 +658,7 @@ export function PriceDocEditor({
                                   {quotedJobIds.has(j.id) && <span className="ml-1.5 text-[10px] font-normal text-accent-gold">has a quote</span>}
                                 </span>
                                 <span className="text-[10px] text-text-muted">
-                                  {[j.location, j.scheduleDate, j.scheduleTime].filter(Boolean).join(' · ')}
+                                  {[j.location, j.scheduleDate && displayDate(j.scheduleDate), j.scheduleTime && formatClock(j.scheduleTime)].filter(Boolean).join(' · ')}
                                 </span>
                               </span>
                             </SelectItem>
@@ -792,7 +795,7 @@ export function PriceDocEditor({
                     {PAYMENT_TERMS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                   <p className="text-[11px] text-text-muted">
-                    Shown on the invoice and its PDF. Due {v.dueDate || 'on the issue date'}.
+                    Shown on the invoice and its PDF. Due {v.dueDate ? displayDate(v.dueDate) : 'on the issue date'}.
                   </p>
                 </div>
               )}
@@ -834,7 +837,7 @@ export function PriceDocEditor({
         <DialogFooter className="gap-2 pt-2 flex-wrap sm:justify-between">
           {kind === 'invoice' ? (
             <Select value={v.status} onValueChange={s => set('status', s as InvoiceStatus)} disabled={draftOnly && v.status === 'draft'}>
-              <SelectTrigger className="h-9 w-[150px] text-[12px] bg-bg-secondary border-border-main" title={draftOnly && v.status === 'draft' ? 'A Super Admin or Payroll Admin has to approve it before it’s sent' : undefined}><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Status" className="h-9 w-[150px] text-[12px] bg-bg-secondary border-border-main" title={draftOnly && v.status === 'draft' ? 'A Super Admin or Payroll Admin has to approve it before it’s sent' : undefined}><SelectValue /></SelectTrigger>
               <SelectContent className="bg-bg-elevated border-border-main">
                 <SelectItem value="draft">Draft</SelectItem>
                 <SelectItem value="sent">Sent</SelectItem>

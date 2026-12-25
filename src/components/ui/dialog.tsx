@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { landedOnAnotherDialog } from "@/components/ui/stacked-dialogs"
 import { useKeepInput } from "@/components/ui/use-keep-input"
 
 const Dialog = DialogPrimitive.Root
@@ -21,6 +22,7 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    data-dialog-backdrop=""
     className={cn(
       "fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
@@ -38,9 +40,10 @@ const DialogContent = React.forwardRef<
   }
 >(({ className, children, keepInput = false, ...props }, ref) => {
   const keep = useKeepInput(keepInput, props)
+  const backdrop = React.useRef<HTMLDivElement>(null)
   return (
   <DialogPortal>
-    <DialogOverlay />
+    <DialogOverlay ref={backdrop} />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
@@ -49,6 +52,10 @@ const DialogContent = React.forwardRef<
       )}
       {...props}
       {...keep}
+      onInteractOutside={e => {
+        if (landedOnAnotherDialog(e, backdrop)) { e.preventDefault(); return }
+        (keep.onInteractOutside ?? props.onInteractOutside)?.(e)
+      }}
     >
       {children}
       <DialogPrimitive.Close className="absolute right-2 top-2 flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md opacity-80 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">

@@ -139,7 +139,7 @@ export default function GetAccessPage() {
               <Label htmlFor="password" className="text-[12px] font-medium text-text-secondary text-left block">Password</Label>
               <div className="relative">
                 <Input id="password" type={showPassword ? "text" : "password"} disabled={isLoading} {...register("password")} placeholder="••••••••" className="bg-bg-primary border-border-main pr-10 h-10" />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary focus:outline-none transition-colors">
+                <button aria-label="Show or hide password" type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary focus:outline-none transition-colors">
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>

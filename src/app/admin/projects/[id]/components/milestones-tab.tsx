@@ -97,8 +97,8 @@ const PhaseBlock = ({
                 </div>
                 <div className="flex items-center gap-1 ml-2">
                     {isEditing && (
-                        <button 
-                            className="p-1 text-text-muted hover:text-text-red opacity-0 group-hover/phase:opacity-100 transition-opacity"
+                        <button aria-label="Delete phase" 
+                            className="p-1 text-text-muted hover:text-text-red [@media(hover:hover)]:opacity-0 group-hover/phase:opacity-100 focus-visible:opacity-100 transition-opacity"
                             onClick={(e) => { e.stopPropagation(); onDeletePhase(phase.id); }}
                         >
                             <Trash2 size={14}/>
@@ -141,7 +141,7 @@ const PhaseBlock = ({
                                 <TaskAnswers task={task} nameOf={nameOf} documents={documents} />
                             </div>
                             {isEditing && !isReadOnly && (
-                                <div className="task-actions opacity-0 group-hover/task:opacity-100 transition-opacity">
+                                <div className="task-actions [@media(hover:hover)]:opacity-0 group-hover/task:opacity-100 focus-visible:opacity-100 transition-opacity">
                                     <button className="task-action-btn" aria-label="Edit task" onClick={() => onEditTask(phase.id, task)}><Pencil size={14}/></button>
                                     <button className="task-action-btn hover:text-text-red" aria-label="Delete task" onClick={() => onDeleteTask(phase.id, task.id)}><Trash2 size={14}/></button>
                                 </div>
@@ -409,7 +409,7 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
                                         value={editingTaskData.task.assignedTechId || 'none'}
                                         onValueChange={(v) => setEditingTaskData({ ...editingTaskData, task: { ...editingTaskData.task, assignedTechId: v === 'none' ? null : v }})}
                                     >
-                                        <SelectTrigger className="bg-bg-primary h-9 text-xs"><SelectValue /></SelectTrigger>
+                                        <SelectTrigger aria-label="Assigned technician" className="bg-bg-primary h-9 text-xs"><SelectValue /></SelectTrigger>
                                         <SelectContent className="bg-bg-elevated border-border-main">
                                             <SelectItem value="none" className="text-xs">Unassigned (whole crew)</SelectItem>
                                             {crew.map(c => <SelectItem key={c.id} value={c.id} className="text-xs">{c.name} · {c.role}</SelectItem>)}
@@ -553,8 +553,8 @@ export function MilestonesTab({ project, technicians = [], documents = [] }: Mil
                         </ScrollArea>
                     )}
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex gap-3">
-                        <Button variant="outline" onClick={() => setTaskDialogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-10">Discard</Button>
-                        <Button onClick={handleSaveTaskDetails} className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-10">Save task</Button>
+                        <Button variant="outline" onClick={() => setTaskDialogOpen(false)} className="flex-1 h-10">Discard</Button>
+                        <Button onClick={handleSaveTaskDetails} className="flex-1 bg-brand-red hover:bg-brand-red-hover h-10">Save task</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

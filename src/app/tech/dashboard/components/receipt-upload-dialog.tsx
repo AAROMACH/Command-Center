@@ -36,6 +36,7 @@ import { db } from '@/lib/firebase';
 import { collection, addDoc } from 'firebase/firestore';
 import { uploadFile } from '@/lib/upload';
 import { NotificationService } from '@/lib/notification-service';
+import { cents } from '@/lib/display-money';
 
 type ReceiptUploadDialogProps = {
     isOpen: boolean;
@@ -153,11 +154,11 @@ export function ReceiptUploadDialog({ isOpen, setIsOpen, workOrders, projects, t
 
             await addDoc(collection(db, 'reimbursements'), reimbursementDoc);
             NotificationService.notifyPayrollAdmins(isCompany ? 'Company purchase submitted' : 'Reimbursement requested',
-                `${techName || 'A technician'} submitted a $${amount.toFixed(2)} ${isCompany ? 'company purchase' : 'receipt'} from ${extractedData.merchant}${description.trim() ? `: ${description.trim().slice(0, 120)}` : ''}.`).catch(() => {});
+                `${techName || 'A technician'} submitted a $${cents(amount)} ${isCompany ? 'company purchase' : 'receipt'} from ${extractedData.merchant}${description.trim() ? `: ${description.trim().slice(0, 120)}` : ''}.`).catch(() => {});
 
             toast({
                 title: 'Receipt submitted',
-                description: `$${amount.toFixed(2)} sent for review.`,
+                description: `$${cents(amount)} sent for review.`,
             });
             resetAndClose();
         } catch (err) {

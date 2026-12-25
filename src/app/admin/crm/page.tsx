@@ -81,6 +81,8 @@ function LeadCard({ lead, onMoveNext, onOpen, onConvert }: {
       style={style}
       {...listeners}
       {...attributes}
+      role="group"
+      aria-label={lead.companyName}
       className={cn(
         'rounded-lg border bg-bg-primary hover:border-border-main transition-colors cursor-grab active:cursor-grabbing group touch-none',
         stale ? 'border-accent-gold/40' : 'border-border-sub',
@@ -131,8 +133,8 @@ function LeadCard({ lead, onMoveNext, onOpen, onConvert }: {
           {lead.assignedToName || ''}{lead.expectedCloseDate ? ` · closes ${lead.expectedCloseDate.slice(5)}` : ''}
         </p>
         {hasNext && (
-          <Button size="sm" variant="ghost"
-            className="h-6 px-2 text-[12px] font-bold opacity-0 group-hover:opacity-100 transition-opacity text-text-muted hover:text-text-primary"
+          <Button aria-label="Move to the next stage" size="sm" variant="ghost"
+            className="h-6 px-2 text-[12px] font-bold transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 text-text-muted hover:text-text-primary"
             onPointerDown={e => e.stopPropagation()}
             onClick={(e) => { e.stopPropagation(); onMoveNext(lead); }}>
             <ChevronRight size={11} />
@@ -598,7 +600,7 @@ function CRMPageContent() {
               onChange={setSearchQuery}
             />
             <Select value={ownerFilter} onValueChange={(v: any) => setOwnerFilter(v)}>
-              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filter by owner" className={filterTrigger}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All owners</SelectItem>
                 <SelectItem value="mine">My leads</SelectItem>
@@ -606,14 +608,14 @@ function CRMPageContent() {
               </SelectContent>
             </Select>
             <Select value={sourceFilter} onValueChange={setSourceFilter}>
-              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filter by source" className={filterTrigger}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All sources</SelectItem>
                 {SOURCES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select value={serviceFilter} onValueChange={setServiceFilter}>
-              <SelectTrigger className={filterTrigger}><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Filter by service" className={filterTrigger}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All services</SelectItem>
                 {SERVICE_LINES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
@@ -623,7 +625,7 @@ function CRMPageContent() {
               <Checkbox checked={staleOnly} onCheckedChange={v => setStaleOnly(!!v)} /> Idle {STALE_DAYS}+ days
             </label>
             <Select value={listSort.col} onValueChange={(v: any) => setListSort({ col: v, dir: defaultSortDir(v) })}>
-              <SelectTrigger className={filterTrigger}>
+              <SelectTrigger aria-label="Sort by" className={filterTrigger}>
                 <div className="flex items-center gap-2"><ArrowUpDown size={12} className="text-text-muted" /><SelectValue /></div>
               </SelectTrigger>
               <SelectContent>
@@ -685,7 +687,7 @@ function CRMPageContent() {
                     </TableCell>
                     <TableCell onClick={e => e.stopPropagation()}>
                       <Select value={lead.stage} onValueChange={v => handleSetStage(lead, v as Stage)}>
-                        <SelectTrigger className={cn('h-8 font-semibold border-0 bg-transparent w-[150px]', TONE_TEXT[STAGE_TONE[lead.stage] || 'neutral'])}><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Stage" className={cn('h-8 font-semibold border-0 bg-transparent w-[150px]', TONE_TEXT[STAGE_TONE[lead.stage] || 'neutral'])}><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-bg-elevated border-border-main">
                           {STAGES.map(s => <SelectItem key={s.key} value={s.key} className={TONE_TEXT[STAGE_TONE[s.key]]}>{s.label}</SelectItem>)}
                         </SelectContent>

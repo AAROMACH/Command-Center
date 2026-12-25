@@ -31,6 +31,7 @@ import {
 import { cancelSubscription, declineRequest, markPeriodBilled, setPlanStatus } from '@/lib/billing-actions';
 import { PlanEditorDialog } from './components/plan-editor-dialog';
 import { SubscriptionDialog, type SubscriptionDialogMode } from './components/subscription-dialog';
+import { displayDate } from '@/lib/display-date';
 
 /**
  * Service plans, client subscriptions and requests. Prices (labor rates,
@@ -230,7 +231,7 @@ export default function ServicePlansPage() {
                     </div>
                     <p className="text-[11px] text-text-muted mt-0.5">
                       {p?.name || <span className="text-text-red">Unknown plan ({s.planId})</span>} · {INTERVAL_LABELS[s.interval]}
-                      {s.startDate && <> · since {s.startDate}</>}
+                      {s.startDate && <> · since {displayDate(s.startDate)}</>}
                     </p>
                   </div>
                   <div className="flex items-center gap-6">

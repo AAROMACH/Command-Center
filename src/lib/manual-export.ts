@@ -1,6 +1,7 @@
 'use client';
 
 import { marked } from 'marked';
+import { toast } from '@/hooks/use-toast';
 
 /**
  * Save or print one manual section: a Word document (.doc — Word, Google
@@ -36,7 +37,7 @@ export function downloadSectionAsWord(title: string, body: string): void {
 
 export function printSection(title: string, body: string): void {
   const w = window.open('', '_blank');
-  if (!w) { alert('Allow pop-ups for this site to print.'); return; }
+  if (!w) { toast({ variant: 'destructive', title: 'Pop-up blocked', description: 'Allow pop-ups for this site, then print again.' }); return; }
   w.document.open();
   w.document.write(sectionHtml(title, body, true));
   w.document.close();

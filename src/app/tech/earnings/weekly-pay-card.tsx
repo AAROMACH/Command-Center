@@ -11,6 +11,9 @@ import type { WeeklyLog, WorkOrder } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { logDisplayStatus } from '@/lib/weekly-log-core';
 import { displayWorkOrderNumber } from '@/lib/work-order-identity';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 export function WeeklyPayCard({ log, jobsById, hasOpenDispute, expanded, onToggle, onDownload }: {
   log: WeeklyLog;
@@ -23,10 +26,10 @@ export function WeeklyPayCard({ log, jobsById, hasOpenDispute, expanded, onToggl
   const detailsId = useId();
   const pay = computeWeeklyLogPay(log, jobsById);
   const approved = log.status === 'Approved';
-  const total = `${approved ? '' : '≈ '}$${pay.total.toFixed(2)}`;
+  const total = `${approved ? '' : '≈ '}$${cents(pay.total)}`;
 
   return (
-    <article aria-label={`Week of ${log.weekOf}`} className={cn('rounded-xl border bg-bg-primary', expanded ? 'border-brand-blue/60' : 'border-border-sub')}>
+    <article aria-label={`Week of ${displayDate(log.weekOf)}`} className={cn('rounded-xl border bg-bg-primary', expanded ? 'border-brand-blue/60' : 'border-border-sub')}>
       <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-t-xl px-3 py-3 sm:px-4', expanded && 'bg-brand-blue/5')}>
         <button
           type="button"
@@ -37,7 +40,7 @@ export function WeeklyPayCard({ log, jobsById, hasOpenDispute, expanded, onToggl
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <ChevronRight size={16} aria-hidden="true" className={cn('shrink-0 text-brand-blue transition-transform', expanded && 'rotate-90')} />
-            <span className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</span>
+            <span className="text-[13px] font-semibold text-text-primary">Week of {displayDate(log.weekOf)}</span>
             <StatusBadge as="span" kind="log" value={logDisplayStatus(log)} className="shrink-0" />
           </span>
           <WeeklyPayBreakdown pay={pay} className="order-last basis-full gap-y-1 pl-[22px] md:order-none md:flex-1 md:basis-32 md:pl-0" />
@@ -92,28 +95,28 @@ function WeeklyPayDetails({ log, jobsById, approved, total }: {
             <PayLine key={item.id} label={job?.title || job?.description || 'Untitled job'}
               note={[
                 item.workOrderId && `ASMT ${item.workOrderId.toUpperCase()}`,
-                job && `WO# ${displayWorkOrderNumber(job)}`, job?.scheduleDate, job?.scheduleTime,
+                job && `WO# ${displayWorkOrderNumber(job)}`, job?.scheduleDate && displayDate(job.scheduleDate), job?.scheduleTime && formatClock(job.scheduleTime),
               ].filter(Boolean).join(' · ')}
-              amount={`${approved ? '' : '≈ '}$${effectiveJobPay(item, job).toFixed(2)}`}
+              amount={`${approved ? '' : '≈ '}$${cents(effectiveJobPay(item, job))}`}
             />
           );
         })}
         {reportedJobs.map(({ report, pay }) => (
           <PayLine key={report.id} label={report.summary || report.clientName || 'Reported job'}
             note={['Job you reported', report.date, report.externalWorkOrderId && `WO# ${report.externalWorkOrderId}`].filter(Boolean).join(' · ')}
-            amount={`$${pay.toFixed(2)}`}
+            amount={`$${cents(pay)}`}
           />
         ))}
       </PayGroup>
       {(reimbursements.length > 0 || pendingReimbursements.length > 0) && (
         <PayGroup kind="reimbursement" title="Reimbursements">
           {reimbursements.map(reimbursement => (
-            <PayLine key={reimbursement.id} label={reimbursement.description} amount={`$${reimbursement.net.toFixed(2)}`} />
+            <PayLine key={reimbursement.id} label={reimbursement.description} amount={`$${cents(reimbursement.net)}`} />
           ))}
           {pendingReimbursements.map(reimbursement => (
             <PayLine key={reimbursement.id} label={reimbursement.description || 'Reimbursement'}
               note="Pending review · excluded from this week’s total"
-              amount={`$${Number(reimbursement.amount || 0).toFixed(2)}`}
+              amount={`$${cents(Number(reimbursement.amount || 0))}`}
             />
           ))}
         </PayGroup>
@@ -125,8 +128,8 @@ function WeeklyPayDetails({ log, jobsById, approved, total }: {
             return (
               <PayLine key={adjustment.id}
                 label={adjustment.kind === 'held_job' ? `Held job paid · ${adjustment.jobLabel || adjustment.workOrderId?.toUpperCase() || 'Job'}` : 'Pay adjustment'}
-                note={adjustment.kind === 'held_job' ? `From the week of ${adjustment.sourceWeekOf}` : [adjustmentForText(adjustment), adjustment.reason].filter(Boolean).join(' · ')}
-                amount={`${amount < 0 ? '−' : '+'}$${Math.abs(amount).toFixed(2)}`}
+                note={adjustment.kind === 'held_job' ? `From the week of ${displayDate(adjustment.sourceWeekOf)}` : [adjustmentForText(adjustment), adjustment.reason].filter(Boolean).join(' · ')}
+                amount={`${amount < 0 ? '−' : '+'}$${cents(Math.abs(amount))}`}
               />
             );
           })}
@@ -139,7 +142,7 @@ function WeeklyPayDetails({ log, jobsById, approved, total }: {
             return (
               <PayLine key={item.id} label={job?.title || job?.description || 'Held job'}
                 note={[job && `WO# ${displayWorkOrderNumber(job)}`, hold.status === 'released' ? 'Released to a later week' : hold.reason].filter(Boolean).join(' · ')}
-                amount={`$${hold.amount.toFixed(2)}`}
+                amount={`$${cents(hold.amount)}`}
               />
             );
           })}

@@ -91,7 +91,7 @@ export function CloseDealDialog({ lead, outcome, currentUserId, quotes = [], sur
         <div className="space-y-3 py-2">
           {won ? (
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Final Contract Value ($)</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Final Contract Value ($)</Label>
               <Input type="number" min="0" value={value} onChange={e => setValue(e.target.value)} className="h-9 text-xs bg-bg-tertiary border-border-main" />
               {!lead.projectId && (
                 <label className="flex items-center gap-2 pt-2 text-[10px] font-bold uppercase tracking-wider text-text-muted cursor-pointer">
@@ -102,7 +102,7 @@ export function CloseDealDialog({ lead, outcome, currentUserId, quotes = [], sur
           ) : (
             <>
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Reason *</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Reason *</Label>
                 <Select value={category || undefined} onValueChange={setCategory}>
                   <SelectTrigger className="h-9 text-xs bg-bg-tertiary border-border-main"><SelectValue placeholder="Why did we lose it?" /></SelectTrigger>
                   <SelectContent className="bg-bg-elevated border-border-main">
@@ -111,7 +111,7 @@ export function CloseDealDialog({ lead, outcome, currentUserId, quotes = [], sur
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Details</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Details</Label>
                 <Input placeholder="Competitor name, price gap, etc." value={detail} onChange={e => setDetail(e.target.value)} className="h-9 text-xs bg-bg-tertiary border-border-main" />
               </div>
             </>

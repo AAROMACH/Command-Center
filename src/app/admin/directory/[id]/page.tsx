@@ -46,6 +46,9 @@ import { clientBillingEmail } from '@/lib/recipients';
 import { resolveRecipient, DOC_KIND_LABEL, type DocKind } from '@/lib/client-contacts';
 import { paymentTermsLabel, normalizeTerms } from '@/lib/quote-deposit';
 import { displayDate } from '@/lib/display-date';
+import { askConfirm } from '@/lib/ask';
+import { cents } from '@/lib/display-money';
+import Link from 'next/link';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -127,7 +130,7 @@ function ReadinessPanel({ title, readiness, link }: { title: string; readiness: 
         <span className="text-text-muted font-medium">QuickBooks link</span>
         {link?.id ? (
           <span className={cn('font-mono', link.error ? 'text-text-red' : 'text-text-green')}>
-            #{link.id}{link.error ? ` · ${link.error}` : link.syncedAt ? ` · synced ${format(parseISO(link.syncedAt), 'MM/dd/yy')}` : ''}
+            #{link.id}{link.error ? ` · ${link.error}` : link.syncedAt ? ` · synced ${format(parseISO(link.syncedAt), 'MMM d, yyyy')}` : ''}
           </span>
         ) : (
           <span className="text-text-muted">Not linked yet</span>
@@ -331,7 +334,7 @@ export default function DirectoryPersonPage() {
   };
 
   const handleDeleteDoc = async (d: DirectoryDocument) => {
-    if (!id || !window.confirm(`Delete "${d.name}"? This can't be undone.`)) return;
+    if (!id || !(await askConfirm(`Delete "${d.name}"? This can't be undone.`))) return;
     try {
       await deleteDoc(d._legacy ? doc(db, 'personnelDocuments', d.id) : doc(db, 'users', id, 'documents', d.id));
       await auditEvent('users', id, adminId(), adminName(), 'document_deleted', `${DOC_TYPE_LABELS[d.type] || d.type} "${d.name}" deleted by ${adminName()}`);
@@ -627,7 +630,7 @@ export default function DirectoryPersonPage() {
                 ) : (
                   <p className="text-[11px] text-text-muted">Not on a service plan.</p>
                 )}
-                <a href="/admin/plans" className="text-[10px] font-bold text-brand-red hover:underline">Manage on Service Plans →</a>
+                <Link href="/admin/plans" className="text-[10px] font-bold text-brand-red hover:underline">Manage on Service Plans →</Link>
               </div>
               {(person as any).managedSites && (person as any).managedSites.length > 0 && (
                 <div className="lg:col-span-2 p-5 rounded-xl border border-border-sub bg-bg-secondary space-y-3">
@@ -999,7 +1002,7 @@ export default function DirectoryPersonPage() {
                   { label: 'Worker Classification', value: person.accounting?.workerType ? WORKER_TYPE_LABELS[person.accounting.workerType] : 'Not set' },
                   { label: 'Payout Method', value: person.payoutPreferences?.method
                     ? `${person.payoutPreferences.method}${person.payoutPreferences.notes ? ` — ${person.payoutPreferences.notes}` : ''}` : 'Not on file' },
-                  { label: 'Project Hourly Rate', value: person.hourlyRate ? `$${person.hourlyRate.toFixed(2)} / hr` : 'Not set' },
+                  { label: 'Project Hourly Rate', value: person.hourlyRate ? `$${cents(person.hourlyRate)} / hr` : 'Not set' },
                   { label: 'Legal Name (W-9)', value: person.accounting?.payeeLegalName || '—' },
                   { label: 'Business Name', value: person.accounting?.payeeBusinessName || '—' },
                   { label: 'Tax ID', value: person.accounting?.taxIdLast4
@@ -1066,10 +1069,10 @@ export default function DirectoryPersonPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-[12px] text-text-muted">
-                        {d.uploadedAt ? format(new Date(d.uploadedAt), 'MM/dd/yyyy') : '—'}
+                        {d.uploadedAt ? format(new Date(d.uploadedAt), 'MMM d, yyyy') : '—'}
                       </TableCell>
                       <TableCell className={cn('text-[12px]', expiringSoon ? 'text-accent-gold font-bold' : expired ? 'text-text-red font-bold' : 'text-text-muted')}>
-                        {d.expiryDate ? format(new Date(d.expiryDate), 'MM/dd/yyyy') : '—'}
+                        {d.expiryDate ? format(new Date(d.expiryDate), 'MMM d, yyyy') : '—'}
                         {expiringSoon && <span className="ml-1 text-[10px]">({daysToExpiry}d)</span>}
                         {expired && <span className="ml-1 text-[10px]">Expired</span>}
                       </TableCell>
@@ -1271,7 +1274,7 @@ export default function DirectoryPersonPage() {
                   value={(person.messagingAllowedRoles as string) || 'all'}
                   onValueChange={handleMessagingRoleChange}
                 >
-                  <SelectTrigger className="h-8 text-[10px] bg-bg-primary border-border-main">
+                  <SelectTrigger aria-label="Who they can message" className="h-8 text-[10px] bg-bg-primary border-border-main">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-bg-elevated border-border-main">
@@ -1418,7 +1421,7 @@ export default function DirectoryPersonPage() {
                               {ev.scoreChange > 0 ? '+' : ''}{ev.scoreChange}
                             </TableCell>
                             <TableCell className="text-[12px] text-text-muted">
-                              {ev.createdAt ? format(new Date(ev.createdAt), 'MM/dd/yy') : '—'}
+                              {ev.createdAt ? format(new Date(ev.createdAt), 'MMM d, yyyy') : '—'}
                             </TableCell>
                           </TableRow>
                         ))}
@@ -1451,11 +1454,11 @@ export default function DirectoryPersonPage() {
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Document Name</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Document Name</Label>
               <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Driver's License" value={uploadForm.name} onChange={e => setUploadForm(p => ({ ...p, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Document Type</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Document Type</Label>
               <Select value={uploadForm.type} onValueChange={v => setUploadForm(p => ({ ...p, type: v }))}>
                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -1466,12 +1469,12 @@ export default function DirectoryPersonPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Expiry Date (optional)</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Expiry Date (optional)</Label>
               <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={uploadForm.expiryDate} onChange={e => setUploadForm(p => ({ ...p, expiryDate: e.target.value }))} />
             </div>
             <div className="space-y-1">
               <div className="flex items-center justify-between mb-1">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Source</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Source</Label>
                 <div className="flex rounded-md border border-border-main overflow-hidden">
                   <button
                     onClick={() => setUploadMode('file')}

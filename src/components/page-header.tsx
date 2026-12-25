@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { type LucideIcon } from 'lucide-react';
 import { BackLink } from '@/components/nav-history';
+import { DocumentTitle } from '@/components/document-title';
 import { cn } from '@/lib/utils';
 
 /**
@@ -19,6 +20,7 @@ export function PageHeader({ eyebrow, icon: Icon, title, subtitle, actions, back
 }) {
     return (
         <header className={cn('page-header', className)}>
+            {typeof title === 'string' && title && <DocumentTitle title={title} />}
             <div className="min-w-0 text-left">
                 {/* Goes to the page you came from, not a fixed parent — see
                     lib/nav-history. `back` is the fallback for a deep link. */}

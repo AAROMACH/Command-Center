@@ -238,11 +238,11 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Select value={client} onValueChange={setClient}>
-              <SelectTrigger className="h-9"><SelectValue placeholder={byClient.length ? 'Choose a client…' : 'No unbilled jobs'} /></SelectTrigger>
+              <SelectTrigger aria-label="Client" className="h-9"><SelectValue placeholder={byClient.length ? 'Choose a client…' : 'No unbilled jobs'} /></SelectTrigger>
               <SelectContent className="max-h-[320px]">{byClient.map(([c, n]) => <SelectItem key={c} value={c}>{c} ({n})</SelectItem>)}</SelectContent>
             </Select>
             <Select value={period} onValueChange={v => setPeriod(v as Period)}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Period" className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>{PERIODS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>

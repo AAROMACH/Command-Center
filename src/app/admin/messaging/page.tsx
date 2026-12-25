@@ -31,6 +31,7 @@ import { MessageSquare, Send, Lock, Activity, Radio, Users, Briefcase, Paperclip
 import { format, parseISO, addHours } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { askConfirm } from '@/lib/ask';
 
 const TABS = ['Direct Messages', 'Project Comms', 'Broadcast'] as const;
 const TAB_LABELS: Record<string, string> = { 'Broadcast': 'Announcements', 'Direct Messages': 'Direct messages', 'Project Comms': 'Project chat' };
@@ -106,9 +107,14 @@ export default function AdminMessagingPage() {
       }
     });
 
-    // Load broadcast messages from localStorage + Firestore
-    const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('aaromach_broadcast_ledger') : null;
-    setMessages(stored ? JSON.parse(stored) : []);
+    // Announcements come from the database, so every admin sees (and can remove)
+    // the same list. It used to be a copy kept in the browser that sent them.
+    const unsubAnnouncements = onSnapshot(collection(db, 'broadcasts'), snap => {
+      setMessages(snap.docs
+        .map(d => ({ ...d.data(), id: d.id } as AdminMessage & { revoked?: boolean }))
+        .filter(m => !m.revoked && m.timestamp)
+        .sort((x, y) => y.timestamp.localeCompare(x.timestamp)));
+    }, () => toast({ variant: 'destructive', title: 'Announcements didn’t load', description: 'Refresh the page to try again.' }));
 
     // This admin's own DMs plus project threads — not every message between
     // everyone (it streamed the whole, ever-growing collection). Three
@@ -140,7 +146,7 @@ export default function AdminMessagingPage() {
       setAllProjects(snap.docs.map(d => ({ ...d.data(), id: d.id } as Project)));
     });
 
-    return () => { unsubTechs(); unsubDMs(); unsubProjects(); };
+    return () => { unsubTechs(); unsubDMs(); unsubProjects(); unsubAnnouncements(); };
   }, []);
 
   const myId = currentUser?.id || '';
@@ -223,45 +229,26 @@ export default function AdminMessagingPage() {
         expiresAt: addHours(new Date(), parseInt(durationHours)).toISOString(),
       };
 
-      const updated = [msg, ...messages];
-      setMessages(updated);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aaromach_broadcast_ledger', JSON.stringify(updated));
-      }
       await setDoc(doc(db, 'broadcasts', msg.id), { ...msg, revokedBy: [] });
-      if (typeof window !== 'undefined') window.dispatchEvent(new Event('storage'));
-
       toast({ title: 'Announcement sent', description: 'Everyone in the chosen group will see it.' });
       setIsBroadcasting(false);
       setNewMessage({ type: 'info', targetPortal: 'all', subject: '', body: '', isLocked: false, repeat: 'once' });
     } catch (e: any) {
-      toast({ variant: 'destructive', title: 'Failed to broadcast', description: e.message });
+      toast({ variant: 'destructive', title: 'Announcement not sent', description: e.message });
     } finally {
       setSending(false);
     }
-  }, [newMessage, currentUser, messages, durationHours, toast]);
+  }, [newMessage, currentUser, durationHours, toast]);
 
-  const handleRevokeMessage = useCallback((id: string) => {
-    let revokedIds: string[] = [];
+  const handleRevokeMessage = useCallback(async (msg: AdminMessage) => {
+    if (!(await askConfirm(`Remove “${msg.subject}”? It disappears for everyone it was sent to.`))) return;
     try {
-      const json = typeof localStorage !== 'undefined' ? localStorage.getItem('aaromach_revoked_messages') : null;
-      if (json) revokedIds = JSON.parse(json);
-    } catch {}
-    if (!revokedIds.includes(id)) {
-      revokedIds.push(id);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('aaromach_revoked_messages', JSON.stringify(revokedIds));
-      }
+      await updateDoc(doc(db, 'broadcasts', msg.id), { revoked: true });
+      toast({ title: 'Announcement removed' });
+    } catch (e: any) {
+      toast({ variant: 'destructive', title: 'Not removed', description: `People can still see it. ${e.message}` });
     }
-    const updated = messages.filter(m => m.id !== id);
-    setMessages(updated);
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('aaromach_broadcast_ledger', JSON.stringify(updated));
-    }
-    updateDoc(doc(db, 'broadcasts', id), { revoked: true }).catch(() => {});
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('storage'));
-    toast({ title: 'Announcement removed' });
-  }, [messages, toast]);
+  }, [toast]);
 
   const handleSendDM = async () => {
     if ((!dmBody.trim() && !dmImageUrl) || !selectedUserId || !currentUser) return;
@@ -422,7 +409,7 @@ export default function AdminMessagingPage() {
                         {msg.isLocked && <Lock size={11} className="text-brand-red" />}
                       </div>
                       <p className="text-[11px] text-text-muted">
-                        {format(parseISO(msg.timestamp), 'MMM d, yyyy h:mm a')} · To: {msg.targetPortal}{msg.repeat && msg.repeat !== 'once' ? ` · Shows ${({ open: 'every app open', hourly: 'hourly', daily: 'daily' } as Record<string, string>)[msg.repeat]}` : ''}
+                        {format(parseISO(msg.timestamp), 'MMM d, yyyy h:mm a')} · To: {({ all: 'everyone', tech: 'technicians', client: 'clients', admin: 'office staff', sales: 'sales' } as Record<string, string>)[msg.targetPortal] || msg.targetPortal}{msg.repeat && msg.repeat !== 'once' ? ` · Shows ${({ open: 'every app open', hourly: 'hourly', daily: 'daily' } as Record<string, string>)[msg.repeat]}` : ''}
                         {msg.expiresAt && ` · Expires: ${format(parseISO(msg.expiresAt), 'MMM d, h:mm a')}`}
                       </p>
                     </div>
@@ -437,8 +424,8 @@ export default function AdminMessagingPage() {
                     </div>
                     <span className="text-[11px] text-text-muted">Sent by {msg.senderName}</span>
                   </div>
-                  <Button variant="ghost" size="sm" className="h-7 text-[11px] font-bold text-text-muted hover:text-text-red" onClick={() => handleRevokeMessage(msg.id)}>
-                    Revoke
+                  <Button variant="ghost" size="sm" className="h-7 text-[11px] font-bold text-text-muted hover:text-text-red" onClick={() => handleRevokeMessage(msg)}>
+                    Remove
                   </Button>
                 </div>
               </div>
@@ -505,7 +492,7 @@ export default function AdminMessagingPage() {
             ) : (
               <>
                 <div className="px-4 py-3 border-b border-border-sub shrink-0 flex items-center gap-2">
-                  <button onClick={() => setSelectedUserId(null)} className="md:hidden text-text-muted hover:text-text-primary shrink-0">
+                  <button aria-label="Back to the list" onClick={() => setSelectedUserId(null)} className="md:hidden text-text-muted hover:text-text-primary shrink-0">
                     <ArrowLeft size={16} />
                   </button>
                   <MessageContactIcon contact={selectedContact} />
@@ -548,14 +535,14 @@ export default function AdminMessagingPage() {
                   {dmImageUrl && (
                     <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-border-sub">
                       <img src={dmImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                      <button onClick={() => setDmImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
+                      <button aria-label="Remove photo" onClick={() => setDmImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
                         <X size={8} className="text-white" />
                       </button>
                     </div>
                   )}
                   <div className="flex gap-2">
                     <input type="file" ref={dmFileRef} accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setDmImageUrl, dmFileRef); }} />
-                    <button onClick={() => dmFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
+                    <button aria-label="Attach a photo" onClick={() => dmFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
                       <Paperclip size={14} className="text-text-muted" />
                     </button>
                     <Input
@@ -565,7 +552,7 @@ export default function AdminMessagingPage() {
                       onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSendDM()}
                       className="h-9 text-[11px] bg-bg-secondary border-border-main flex-1"
                     />
-                    <Button size="sm" onClick={handleSendDM} disabled={(!dmBody.trim() && !dmImageUrl) || sending || imageUploading} className="h-9 bg-brand-red hover:bg-brand-red/90 text-white">
+                    <Button aria-label="Send message" size="sm" onClick={handleSendDM} disabled={(!dmBody.trim() && !dmImageUrl) || sending || imageUploading} className="h-9 bg-brand-red hover:bg-brand-red/90 text-white">
                       <Send size={13} />
                     </Button>
                   </div>
@@ -606,7 +593,7 @@ export default function AdminMessagingPage() {
                                 {unread > 0 && <span className="h-4 w-4 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center shrink-0">{unread}</span>}
                               </div>
                               <p className="text-[10px] text-text-muted truncate mt-0.5">{p.client}{p.location ? ` · ${p.location}` : ''}</p>
-                              {lastMsg && <p className="text-[10px] text-text-muted/70 truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
+                              {lastMsg && <p className="text-[10px] text-text-muted truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
                             </button>
                           );
                         })}
@@ -625,7 +612,7 @@ export default function AdminMessagingPage() {
                                 {unread > 0 && <span className="h-4 w-4 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center shrink-0">{unread}</span>}
                               </div>
                               <p className="text-[10px] text-text-muted truncate mt-0.5">{p.client}{p.location ? ` · ${p.location}` : ''}</p>
-                              {lastMsg && <p className="text-[10px] text-text-muted/70 truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
+                              {lastMsg && <p className="text-[10px] text-text-muted truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
                             </button>
                           );
                         })}
@@ -644,7 +631,7 @@ export default function AdminMessagingPage() {
                                 {unread > 0 && <span className="h-4 w-4 rounded-full bg-brand-red text-white text-[10px] font-bold flex items-center justify-center shrink-0">{unread}</span>}
                               </div>
                               <p className="text-[10px] text-text-muted truncate mt-0.5">{p.client}{p.location ? ` · ${p.location}` : ''}</p>
-                              {lastMsg && <p className="text-[10px] text-text-muted/70 truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
+                              {lastMsg && <p className="text-[10px] text-text-muted truncate mt-0.5">{lastMsg.body?.slice(0, 40) || (lastMsg.imageUrls?.length ? '📷 Image' : '')}</p>}
                             </button>
                           );
                         })}
@@ -668,7 +655,7 @@ export default function AdminMessagingPage() {
             ) : (
               <>
                 <div className="px-4 py-3 border-b border-border-sub shrink-0 flex items-start gap-2">
-                  <button onClick={() => setSelectedProjectId(null)} className="md:hidden text-text-muted hover:text-text-primary shrink-0 mt-0.5">
+                  <button aria-label="Back to the list" onClick={() => setSelectedProjectId(null)} className="md:hidden text-text-muted hover:text-text-primary shrink-0 mt-0.5">
                     <ArrowLeft size={16} />
                   </button>
                   <div className="min-w-0">
@@ -720,14 +707,14 @@ export default function AdminMessagingPage() {
                   {projectImageUrl && (
                     <div className="relative w-16 h-16 rounded-lg overflow-hidden border border-border-sub">
                       <img src={projectImageUrl} alt="Preview" className="w-full h-full object-cover" />
-                      <button onClick={() => setProjectImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
+                      <button aria-label="Remove photo" onClick={() => setProjectImageUrl(null)} className="absolute top-0.5 right-0.5 h-4 w-4 rounded-full bg-black/60 flex items-center justify-center">
                         <X size={8} className="text-white" />
                       </button>
                     </div>
                   )}
                   <div className="flex gap-2">
                     <input type="file" ref={projFileRef} accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setProjectImageUrl, projFileRef); }} />
-                    <button onClick={() => projFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
+                    <button aria-label="Attach a photo" onClick={() => projFileRef.current?.click()} disabled={imageUploading} className="h-9 w-9 shrink-0 flex items-center justify-center rounded-lg border border-border-main bg-bg-secondary hover:border-brand-red/60 transition-colors">
                       <Paperclip size={14} className="text-text-muted" />
                     </button>
                     <input
@@ -737,7 +724,7 @@ export default function AdminMessagingPage() {
                       onChange={e => setProjectMessageBody(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSendProjectMessage()}
                     />
-                    <Button size="sm" onClick={handleSendProjectMessage} disabled={(!projectMessageBody.trim() && !projectImageUrl) || sending || imageUploading} className="h-9 bg-brand-red hover:bg-brand-red/90 text-white">
+                    <Button aria-label="Send message" size="sm" onClick={handleSendProjectMessage} disabled={(!projectMessageBody.trim() && !projectImageUrl) || sending || imageUploading} className="h-9 bg-brand-red hover:bg-brand-red/90 text-white">
                       <Send size={13} />
                     </Button>
                   </div>
@@ -761,7 +748,7 @@ export default function AdminMessagingPage() {
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Target</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Target</Label>
                 <Select value={newMessage.targetPortal} onValueChange={(v: any) => setNewMessage(m => ({ ...m, targetPortal: v }))}>
                   <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-bg-elevated border-border-main">
@@ -773,7 +760,7 @@ export default function AdminMessagingPage() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Priority</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Priority</Label>
                 <Select value={newMessage.type} onValueChange={(v: any) => setNewMessage(m => ({ ...m, type: v }))}>
                   <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                   <SelectContent className="bg-bg-elevated border-border-main">
@@ -787,7 +774,7 @@ export default function AdminMessagingPage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Show again</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Show again</Label>
               <Select value={newMessage.repeat || 'once'} onValueChange={(v: any) => setNewMessage(m => ({ ...m, repeat: v }))}>
                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -799,7 +786,7 @@ export default function AdminMessagingPage() {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Expires after</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Expires after</Label>
               <Select value={durationHours} onValueChange={setDurationHours}>
                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -813,11 +800,11 @@ export default function AdminMessagingPage() {
             </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Subject *</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Subject *</Label>
               <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Subject…" value={newMessage.subject} onChange={e => setNewMessage(m => ({ ...m, subject: e.target.value }))} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Message *</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Message *</Label>
               <Textarea className="min-h-[100px] text-[11px] bg-bg-secondary border-border-main resize-none" placeholder="Message body..." value={newMessage.body} onChange={e => setNewMessage(m => ({ ...m, body: e.target.value }))} />
             </div>
           </div>

@@ -66,7 +66,7 @@ function DraggableJob({ job, routeId, onRemove }: { job: WorkOrder; routeId: str
       </span>
       <span className="flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wide">{jobLabel(job)}</span>
       <span className="text-[11px] font-mono text-text-muted shrink-0">${jobPay(job).toFixed(0)}</span>
-      <button onClick={onRemove} className="text-text-muted hover:text-brand-red transition-colors shrink-0 opacity-0 group-hover:opacity-100">
+      <button aria-label="Remove from route" onClick={onRemove} className="text-text-muted hover:text-brand-red transition-colors shrink-0 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
         <X size={12} />
       </button>
     </div>
@@ -315,7 +315,7 @@ export function RoutesView({ routes, allJobPool, assignments, technicians, onWor
                           <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: color }} />
                           <p className="text-xs font-bold truncate">{route.name}</p>
                         </div>
-                        <button onClick={() => handleDeleteRoute(route.id)} className="text-text-muted hover:text-brand-red transition-colors shrink-0">
+                        <button aria-label="Delete route" onClick={() => handleDeleteRoute(route.id)} className="text-text-muted hover:text-brand-red transition-colors shrink-0">
                           <X size={14} />
                         </button>
                       </div>
@@ -326,7 +326,7 @@ export function RoutesView({ routes, allJobPool, assignments, technicians, onWor
                       </div>
 
                       <Select value={route.technicianId || 'unassigned'} onValueChange={(val) => handleAssignTech(route.id, val)}>
-                        <SelectTrigger className="bg-bg-primary h-9 text-[10px] font-bold">
+                        <SelectTrigger aria-label="Technician for this route" className="bg-bg-primary h-9 text-[10px] font-bold">
                           <SelectValue placeholder="Assign technician" />
                         </SelectTrigger>
                         <SelectContent>

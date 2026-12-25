@@ -309,7 +309,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
             <div className="px-6 py-4 space-y-6 text-left">
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Job title</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Job title</Label>
                   <Input 
                     placeholder="e.g. Network closet cabling" 
                     value={formData.title}
@@ -318,7 +318,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of work</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Scope of work</Label>
                   <Textarea 
                     placeholder="What needs to be done…" 
                     value={formData.description}
@@ -354,7 +354,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client</Label>
+                    <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                     <ClientField value={formData.clientName || ''} clientId={(formData as { clientId?: string | null }).clientId} clients={dir.clients}
                         className="bg-bg-primary h-10 text-xs font-bold tracking-wide focus:border-brand-red transition-all"
                         onChange={(name, c) => setFormData(prev => {
@@ -371,7 +371,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                 </div>
 
                 <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Location</Label>
+                    <Label className="text-[12px] font-medium text-text-secondary">Location</Label>
                     <div className="space-y-1.5">
                         <div className="relative group">
                             <SiteAddressField ref={addressInputRef} value={formData.location || ''} sites={dir.sites}
@@ -396,7 +396,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
               {/* Who the tech asks for at the building. Optional, and picked
                   from the client's stored CRM contacts where they exist. */}
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site contact</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Site contact</Label>
                 <SiteContactField
                   clientId={(formData as { clientId?: string | null }).clientId || clientByName(dir.clients, formData.clientName)?.id}
                   siteId={dir.sites.find(s => s.location === formData.location)?.id}
@@ -410,7 +410,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                  <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Pay type</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Pay type</Label>
                   <Select value={formData.payType} onValueChange={(val: any) => setFormData({...formData, payType: val})}>
                     <SelectTrigger className="bg-bg-primary h-10 text-xs font-bold tracking-wider focus:ring-brand-red"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -422,7 +422,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                 </div>
                 {formData.payType !== 'blended' && (
                   <div className="space-y-2">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Tech pay rate ($)</Label>
+                    <Label className="text-[12px] font-medium text-text-secondary">Tech pay rate ($)</Label>
                     <Input 
                       type="number"
                       placeholder="0.00"
@@ -452,7 +452,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
               {formData.payType === 'blended' && (
                 <div className="grid grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-2 duration-300 p-3 rounded-lg border border-border-sub bg-bg-secondary/50">
                     <div className="space-y-2">
-                        <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Fixed base ($)</Label>
+                        <Label className="text-[12px] font-medium text-text-secondary">Fixed base ($)</Label>
                         <div className="relative">
                             <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                             <Input 
@@ -468,7 +468,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Incl. hours</Label>
+                        <Label className="text-[12px] font-medium text-text-secondary">Incl. hours</Label>
                         <Input 
                             type="number"
                             placeholder="0"
@@ -478,7 +478,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Then ($/hr)</Label>
+                        <Label className="text-[12px] font-medium text-text-secondary">Then ($/hr)</Label>
                         <div className="relative">
                             <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                             <Input 
@@ -496,7 +496,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                  <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Date</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Date</Label>
                   <Input 
                     type="date"
                     value={formData.scheduleDate}
@@ -505,7 +505,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Start time</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Start time</Label>
                   <Input 
                     placeholder="e.g. 09:00 AM"
                     value={formData.scheduleTime}
@@ -517,7 +517,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                  <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Priority</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Priority</Label>
                   <Select value={formData.priority} onValueChange={(val: any) => {
                     const defaults = SLA_DEFAULTS[val] || SLA_DEFAULTS.medium;
                     setFormData({...formData, priority: val, slaResponseTarget: defaults.responseMinutes, slaResolutionTarget: defaults.resolutionHours});
@@ -532,7 +532,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                   </Select>
                 </div>
                  <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Service category</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Service category</Label>
                   <Select value={formData.projectType} onValueChange={(val: any) => setFormData({...formData, projectType: val})}>
                     <SelectTrigger className="bg-bg-primary border-border-sub h-10 text-xs font-bold tracking-wider focus:ring-brand-red"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -549,7 +549,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">SLA response target (min)</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">SLA response target (min)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -559,7 +559,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">SLA resolution target (hr)</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">SLA resolution target (hr)</Label>
                   <Input
                     type="number"
                     min={0}
@@ -572,8 +572,8 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
             </div>
 
             <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default mt-4">
-              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8">Cancel</Button>
+              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 bg-brand-red hover:bg-brand-red-hover">
                 {busy ? 'Saving…' : 'Create Dispatch Entry'}
               </Button>
             </DialogFooter>
@@ -620,7 +620,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                                     )}
                                     <p className="text-[10px] text-text-muted uppercase tracking-wider">ID: {client.id.toUpperCase()}</p>
                                 </div>
-                                <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity" />
+                                <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" />
                             </button>
                         ))}
                         {filteredRegistry.length === 0 && (
@@ -631,7 +631,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -663,7 +663,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                                             <span className="truncate">{site.location}</span>
                                         </p>
                                     </div>
-                                    <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                    <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                 </div>
                             </button>
                         ))}
@@ -675,7 +675,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -17,6 +17,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 type LogSelectionDialogProps = {
     isOpen: boolean;
@@ -52,11 +54,11 @@ export function LogSelectionDialog({ isOpen, setIsOpen, logs, jobsById, onSelect
                                             <Clock size={16} />
                                         </div>
                                         <div className="text-left">
-                                            <p className="text-[13px] font-semibold text-text-primary">Week of {log.weekOf}</p>
+                                            <p className="text-[13px] font-semibold text-text-primary">Week of {displayDate(log.weekOf)}</p>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <p className="text-[12px] text-text-muted">{(log.items || []).length} {(log.items || []).length === 1 ? 'job' : 'jobs'}</p>
                                                 <div className="h-1 w-1 rounded-full bg-text-muted opacity-30" />
-                                                <p className="text-[12px] text-text-green font-mono font-semibold">${computeWeeklyLogSettlement(log, jobsById).toFixed(2)}</p>
+                                                <p className="text-[12px] text-text-green font-mono font-semibold">${cents(computeWeeklyLogSettlement(log, jobsById))}</p>
                                             </div>
                                         </div>
                                     </div>

@@ -10,6 +10,8 @@ import { useToast } from '@/hooks/use-toast';
 import { heldJobs, releaseHeldJob, undoJobHold, type HeldJob } from '@/lib/pay-holds';
 import { jobLabelFor, movableLogs } from '@/lib/pay-adjustments';
 import type { Technician, WeeklyLog, WorkOrder } from '@/lib/types';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
 
 const NOT_SET = '__not_set';
 const money = (n: number) => `$${(Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
@@ -40,13 +42,13 @@ export function HeldJobsPanel({ logs, technicians, jobsById, by, canEdit }: {
     setBusy(true);
     try {
       const adj = await releaseHeldJob(releasing.log.id, releasing.item.id, week === NOT_SET ? null : week, by, jobsById);
-      toast({ title: 'Released', description: adj.status === 'applied' ? `Paid on ${nameOf(adj.techId)}'s week of ${adj.appliedWeekOf}.` : 'Goes on the tech’s next log.' });
+      toast({ title: 'Released', description: adj.status === 'applied' ? `Paid on ${nameOf(adj.techId)}'s week of ${displayDate(adj.appliedWeekOf)}.` : 'Goes on the tech’s next log.' });
       setReleasing(null);
     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not release', description: e.message }); }
     finally { setBusy(false); }
   };
   const undo = async (h: HeldJob) => {
-    if (!confirm(`Pay ${jobLabelFor(jobsById.get(h.item.workOrderId), h.item.workOrderId)} on its own week (${h.log.weekOf}) again?`)) return;
+    if (!(await askConfirm(`Pay ${jobLabelFor(jobsById.get(h.item.workOrderId), h.item.workOrderId)} on its own week (${h.log.weekOf}) again?`))) return;
     try { await undoJobHold(h.log.id, h.item.id, jobsById); toast({ title: 'Hold removed' }); }
     catch (e: any) { toast({ variant: 'destructive', title: 'Could not undo', description: e.message }); }
   };
@@ -67,7 +69,7 @@ export function HeldJobsPanel({ logs, technicians, jobsById, by, canEdit }: {
               <div className="min-w-0 flex-1 basis-full sm:basis-0">
                 <p className="text-[13px] font-semibold text-text-primary break-words">{jobLabelFor(job, h.item.workOrderId)}</p>
                 <p className="text-[12px] text-text-muted">
-                  {nameOf(h.log.techId)} · week of {h.log.weekOf}{job?.clientName ? ` · ${job.clientName}` : ''} · {h.hold.reason} · held {days} day{days === 1 ? '' : 's'}
+                  {nameOf(h.log.techId)} · week of {displayDate(h.log.weekOf)}{job?.clientName ? ` · ${job.clientName}` : ''} · {h.hold.reason} · held {days} day{days === 1 ? '' : 's'}
                 </p>
               </div>
               <span className="font-mono text-[13px] font-bold text-brand-blue">{money(h.hold.amount)}</span>
@@ -94,9 +96,9 @@ export function HeldJobsPanel({ logs, technicians, jobsById, by, canEdit }: {
                 </DialogDescription>
               </DialogHeader>
               <Select value={week} onValueChange={setWeek}>
-                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Week to pay on" className="h-10"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {options.map(l => <SelectItem key={l.id} value={l.id}>Pay on the week of {l.weekOf} · {l.status}</SelectItem>)}
+                  {options.map(l => <SelectItem key={l.id} value={l.id}>Pay on the week of {displayDate(l.weekOf)} · {l.status}</SelectItem>)}
                   <SelectItem value={NOT_SET}>Not set — next log the tech opens</SelectItem>
                 </SelectContent>
               </Select>

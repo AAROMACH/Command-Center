@@ -108,7 +108,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
         <AppSidebar />
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
           {/* Top strip: trigger on desktop, minimal on mobile */}
-          <div className="flex items-center shrink-0 bg-sidebar border-b border-border-main z-40 pt-[env(safe-area-inset-top)]">
+          <div className="dark flex items-center shrink-0 bg-sidebar border-b border-border-main z-40 pt-[env(safe-area-inset-top)]">
             <div className="flex items-center gap-2 px-2 py-1.5 border-r border-border-sub">
               <SidebarTrigger className="text-text-muted hover:text-text-primary h-7 w-7" />
             </div>
@@ -193,7 +193,7 @@ function BottomNav({ items }: { items: NavItem[] }) {
   const shown = items.filter(({ href, gate }) => !user || canAccessPath(user, gate || href)).slice(0, 5);
 
   return (
-    <nav className="md:hidden shrink-0 bg-sidebar border-t border-border-main z-50 pb-[env(safe-area-inset-bottom)]">
+    <nav className="dark md:hidden shrink-0 bg-sidebar border-t border-border-main z-50 pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center">
         {shown.map(({ href, label, Icon }) => (
           <Link

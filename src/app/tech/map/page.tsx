@@ -27,6 +27,7 @@ import {
 import Link from 'next/link';
 import { format, isToday, isTomorrow } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { formatClock } from '@/lib/time-on-site';
 
 // Leaflet must be loaded client-side only — no SSR
 const MapView = dynamic(() => import('./components/map-view'), {
@@ -234,7 +235,7 @@ export default function TechMapPage() {
                         {job.scheduleTime && (
                           <>
                             <Clock size={12} className="flex-shrink-0" />
-                            <span>{job.scheduleTime}</span>
+                            <span>{formatClock(job.scheduleTime)}</span>
                           </>
                         )}
                       </div>
@@ -250,7 +251,7 @@ export default function TechMapPage() {
                         Directions
                       </Button>
                       <Link href={`/tech/assignments/${job.id}`} onClick={(e) => e.stopPropagation()} aria-label="Open job">
-                        <Button
+                        <Button aria-label="Open details"
                           variant="ghost"
                           className="h-10 w-10 p-0"
                         >

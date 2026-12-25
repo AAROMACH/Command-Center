@@ -474,7 +474,7 @@ function ClientTicketsContent() {
                                                 type="button" 
                                                 onClick={() => removeAttachment(i)} 
                                                 aria-label={`Remove ${asset.name}`}
-                                                className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-black/60 rounded-full text-white transition-opacity sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
+                                                className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-black/60 rounded-full text-white transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                             >
                                                 <X size={10} />
                                             </button>
@@ -526,7 +526,7 @@ function ClientTicketsContent() {
                                                 <span className="truncate">{site.location}</span>
                                             </p>
                                         </div>
-                                        <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                        <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                      </div>
                                 </button>
                             ))}

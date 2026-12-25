@@ -185,7 +185,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                 </p>
                             </div>
                             <div className="hidden md:flex items-center gap-2 w-32 shrink-0">
-                                <Progress value={progress} className="h-1.5 flex-1" />
+                                <Progress value={progress} aria-label="Project progress" className="h-1.5 flex-1" />
                                 <span className="text-[11px] font-mono text-text-muted w-8 text-right">{progress}%</span>
                             </div>
                             <StatusBadge kind="job" value={project.status === 'active' ? 'in-progress' : project.status} label={statusLabel(project.status)} />
@@ -222,7 +222,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                         <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider mb-1">Complete</p>
                                         <p className="text-3xl font-bold tabular-nums text-text-primary">{progress}%</p>
                                     </div>
-                                    <Progress value={progress} className="relative overflow-hidden rounded-full w-full h-2 bg-bg-tertiary" />
+                                    <Progress value={progress} aria-label="Project progress" className="relative overflow-hidden rounded-full w-full h-2 bg-bg-tertiary" />
                                 </div>
                             </div>
                         </CardHeader>

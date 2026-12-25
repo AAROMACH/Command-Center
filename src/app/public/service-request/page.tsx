@@ -531,7 +531,7 @@ export default function PublicServiceRequestPage() {
                       <div key={i} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-bg-primary border border-border-sub">
                         <span className="text-[11px] text-text-primary flex-1 truncate">{f.name}</span>
                         <span className="text-[10px] text-text-muted">{(f.size / 1024).toFixed(0)} KB</span>
-                        <button type="button" onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))}
+                        <button aria-label="Remove file" type="button" onClick={() => setFiles(prev => prev.filter((_, j) => j !== i))}
                           className="text-text-muted hover:text-brand-red transition-colors">
                           <X size={13} />
                         </button>
@@ -566,7 +566,7 @@ export default function PublicServiceRequestPage() {
               <FieldLabel label="How easy was this form to fill out? (optional)" />
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map(n => (
-                  <button
+                  <button aria-label={`${n} star${n === 1 ? '' : 's'}`}
                     key={n}
                     type="button"
                     onClick={() => set('formEaseRating', form.formEaseRating === n ? 0 : n)}

@@ -103,7 +103,7 @@ export function AnnouncementBanner({ userId }: { userId: string }) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center bg-black/40 px-4 pt-[calc(4rem+env(safe-area-inset-top))]">
-      <div role="alertdialog" aria-labelledby="announcement-title" className={cn("w-full max-w-md rounded-lg border bg-bg-elevated shadow-2xl", cls)}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="announcement-title" className={cn("w-full max-w-md rounded-lg border bg-bg-elevated shadow-2xl", cls)}>
         <div className="flex items-start gap-2 p-4">
           <Icon className={cn("h-5 w-5 mt-0.5 shrink-0", ICON_CLS[b.type])} />
           <div className="flex-1 min-w-0">
@@ -121,7 +121,7 @@ export function AnnouncementBanner({ userId }: { userId: string }) {
               <button aria-label="Next announcement" onClick={() => setIndex((index + 1) % live.length)}><ChevronRight className="h-4 w-4" /></button>
             </div>
           ) : <span />}
-          <button onClick={dismiss} className="rounded-md bg-brand-red px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-red-hover">Got it</button>
+          <button autoFocus onClick={dismiss} className="rounded-md bg-brand-red px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-red-hover">Got it</button>
         </div>
       </div>
     </div>

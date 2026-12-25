@@ -21,6 +21,8 @@ import { Check, Coins, ScrollText, Info } from 'lucide-react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { OUTCOME_CODE_LABELS } from '@/lib/constants';
 import { cn } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 type WeeklyLogDialogProps = {
     isOpen: boolean;
@@ -47,7 +49,7 @@ export function WeeklyLogDialog({ isOpen, setIsOpen, log, onSubmitted, jobs }: W
         setSubmitting(true);
         try {
             await weeklyLogAction('submit', { logId: log.id });
-            toast({ title: 'Log submitted', description: `Week of ${log.weekOf} sent to payroll.` });
+            toast({ title: 'Log submitted', description: `Week of ${displayDate(log.weekOf)} sent to payroll.` });
             onSubmitted();
             setIsOpen(false);
         } catch (e: any) {
@@ -66,7 +68,7 @@ export function WeeklyLogDialog({ isOpen, setIsOpen, log, onSubmitted, jobs }: W
                         <DialogTitle className="text-lg font-semibold">Submit weekly log</DialogTitle>
                     </div>
                     <DialogDescription>
-                        Week of <span className="text-text-primary font-semibold">{log.weekOf}</span>. Check your jobs and reimbursements before you submit.
+                        Week of <span className="text-text-primary font-semibold">{displayDate(log.weekOf)}</span>. Check your jobs and reimbursements before you submit.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -136,7 +138,7 @@ export function WeeklyLogDialog({ isOpen, setIsOpen, log, onSubmitted, jobs }: W
                                     <span className="text-[13px] truncate text-left">{item.description || 'Reimbursement'}</span>
                                     <span className="flex items-center gap-2 shrink-0">
                                         <StatusBadge kind="request" value={item.status || 'approved'} />
-                                        <span className="text-xs font-mono">${(Number(item.amount) || 0).toFixed(2)}</span>
+                                        <span className="text-xs font-mono">${cents(Number(item.amount) || 0)}</span>
                                     </span>
                                 </div>
                             ))}

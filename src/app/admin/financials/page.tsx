@@ -41,6 +41,7 @@ import { collection, onSnapshot, query, doc, updateDoc, setDoc, getDoc } from 'f
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { startOfMonth, endOfMonth, subMonths, format, isWithinInterval, parseISO, startOfDay } from 'date-fns';
+import { cents } from '@/lib/display-money';
 
 /**
  * @fileOverview Master Financial Registry.
@@ -310,7 +311,7 @@ export default function FinancialsPage() {
                                                         ? `${r.fromLocation || ''} → ${r.toLocation || ''}`
                                                         : (r.description || r.vendorName || ''),
                                                     sub: r.type === 'mileage'
-                                                        ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${(r.mileageRate || mileageRate).toFixed(2)}`
+                                                        ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${cents(r.mileageRate || mileageRate)}`
                                                         : (r.vendorName || ''),
                                                     distanceMiles: r.distanceMiles,
                                                     mileageRate: r.mileageRate,
@@ -467,7 +468,7 @@ export default function FinancialsPage() {
                                 ))}
                             </div>
                             <p className="text-[12px] font-medium text-text-muted ml-auto">
-                                Mileage rate: <span className="text-text-primary">${mileageRate.toFixed(2)}/mi</span>
+                                Mileage rate: <span className="text-text-primary">${cents(mileageRate)}/mi</span>
                             </p>
                         </div>
 
@@ -531,7 +532,7 @@ export default function FinancialsPage() {
                                                             ><Package size={10} /> In inventory{row.stockName ? `: ${row.stockName}` : ''}</button>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${row.amount.toFixed(2)}</TableCell>
+                                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${cents(row.amount)}</TableCell>
                                                     <TableCell>
                                                         <StatusBadge kind={row.status === 'paid' ? 'log' : 'request'} value={row.status} />
                                                     </TableCell>
@@ -555,7 +556,7 @@ export default function FinancialsPage() {
                                                                             } else {
                                                                                 await updateDoc(doc(db, 'reimbursements', row.id), { status: 'rejected', reviewedAt: new Date().toISOString() });
                                                                                 if (row.techId) NotificationService.notify(row.techId, 'Reimbursement rejected',
-                                                                                    `Your $${row.amount.toFixed(2)} ${row.type} reimbursement (${row.details || row.date}) was not approved. Ask payroll if you have questions.`, undefined, { portal: 'tech' }).catch(() => {});
+                                                                                    `Your $${cents(row.amount)} ${row.type} reimbursement (${row.details || row.date}) was not approved. Ask payroll if you have questions.`, undefined, { portal: 'tech' }).catch(() => {});
                                                                             }
                                                                             toast({ title: 'Reimbursement rejected' });
                                                                         } catch { toast({ variant: 'destructive', title: 'Error' }); }
@@ -569,7 +570,7 @@ export default function FinancialsPage() {
                                                                             } else {
                                                                                 await updateDoc(doc(db, 'reimbursements', row.id), { status: 'approved', reviewedAt: new Date().toISOString() });
                                                                                 if (row.techId) NotificationService.notify(row.techId, 'Reimbursement approved',
-                                                                                    `Your $${row.amount.toFixed(2)} ${row.type} reimbursement (${row.details || row.date}) was approved.`, undefined, { portal: 'tech', inAppOnly: true }).catch(() => {});
+                                                                                    `Your $${cents(row.amount)} ${row.type} reimbursement (${row.details || row.date}) was approved.`, undefined, { portal: 'tech', inAppOnly: true }).catch(() => {});
                                                                             }
                                                                             toast({ title: 'Reimbursement approved' });
                                                                         } catch { toast({ variant: 'destructive', title: 'Error' }); }

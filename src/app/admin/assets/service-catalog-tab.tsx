@@ -18,6 +18,7 @@ import {
   type CatalogService, type EstimatingAssumptions,
 } from '@/lib/estimating';
 import { saveEstimatingSettings, useEstimatingSettings } from '@/lib/site-walk-actions';
+import { askConfirm } from '@/lib/ask';
 
 const fmt = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0);
 const n = (v: string) => { const x = parseFloat(v); return Number.isFinite(x) ? x : 0; };
@@ -135,7 +136,7 @@ export function ServiceCatalogTab({ canEditPricing = false }: { canEditPricing?:
   };
 
   const seedRates = async () => {
-    if (!confirm(`Create ${seedRows.length} hourly labor rate${seedRows.length === 1 ? '' : 's'} (${seedRows.map(s => `${s.name} ${fmt(s.priceTarget)}`).join(', ')}) in Labor rates & markups, and link these items to them?`)) return;
+    if (!(await askConfirm(`Create ${seedRows.length} hourly labor rate${seedRows.length === 1 ? '' : 's'} (${seedRows.map(s => `${s.name} ${fmt(s.priceTarget)}`).join(', ')}) in Labor rates & markups, and link these items to them?`))) return;
     const made = seedRows.map((s, i) => ({ code: s.code, rate: { id: `rate-${Date.now().toString(36)}${i}`, label: s.name, rate: s.priceTarget, unit: 'hour' as const, minimum: '' } }));
     try {
       await savePricing({ ...pricing, laborRates: [...pricing.laborRates, ...made.map(m => m.rate)] });
@@ -304,7 +305,7 @@ export function ServiceCatalogTab({ canEditPricing = false }: { canEditPricing?:
                           </div>
                           <div className="flex items-end">
                             <Button variant="ghost" size="sm" className="text-text-muted hover:text-text-red"
-                              onClick={() => { if (confirm(`Remove ${s.code} ${s.name}? Walks already using it will show it as unknown. Turning it off keeps it on old walks.`)) { setServices(ss => ss.filter(x => x.code !== s.code)); setOpen(null); setDirty(true); } }}>
+                              onClick={async () => { if (await askConfirm(`Remove ${s.code} ${s.name}? Walks already using it will show it as unknown. Turning it off keeps it on old walks.`)) { setServices(ss => ss.filter(x => x.code !== s.code)); setOpen(null); setDirty(true); } }}>
                               <Trash2 size={13} className="mr-1" /> Remove
                             </Button>
                           </div>

@@ -43,6 +43,8 @@ import { EmptyState, PageLoading } from '@/components/empty-state';
 import { AssignmentPhotos } from '@/components/assignment-photos';
 import { assignmentPhotoAccess } from '@/lib/assignment-photos';
 import { StatusBadge } from '@/components/status-badge';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 const AssignmentMap = dynamic(
   () => import('@/app/admin/assignments/[id]/assignment-map'),
@@ -193,7 +195,7 @@ function AssignmentAdjustments({ assignmentId, techId }: { assignmentId: string;
               </div>
               <p className="text-[12px] text-text-secondary">
                 {row.paidOutAt ? `Marked paid ${formatPayHistoryDate(row.paidOutAt)}`
-                  : row.appliedWeekOf ? `Scheduled for week of ${row.appliedWeekOf}`
+                  : row.appliedWeekOf ? `Scheduled for week of ${displayDate(row.appliedWeekOf)}`
                   : row.status === 'applied' ? 'Assigned to a weekly log' : 'Waiting for a weekly log'}
                 {row.at && ` · Recorded ${formatPayHistoryDate(row.at)}`}
               </p>
@@ -360,7 +362,7 @@ export default function TechAssignmentDetailPage() {
     ? `$${assignment.pay}/hr`
     : assignment.payType === 'blended'
       ? `$${assignment.blendedFixedPay} + $${assignment.blendedHourlyRate}/hr`
-      : `$${(assignment.pay || 0).toFixed(2)}`;
+      : `$${cents(assignment.pay || 0)}`;
 
   const endTime = (assignment as any).scheduleEndTime;
 
@@ -662,22 +664,6 @@ export default function TechAssignmentDetailPage() {
           <div className="flex-1" style={{ minHeight: 170 }}>
             <AssignmentMap location={assignment.location} lat={assignment.lat} lng={assignment.lng} />
           </div>
-
-          <div className="grid grid-cols-3 divide-x divide-border-sub border-t border-border-sub shrink-0">
-            {[
-              { icon: Clock,      label: 'ETA',      value: '—' },
-              { icon: Navigation, label: 'Distance', value: '—' },
-              { icon: Activity,   label: 'Traffic',  value: '—' },
-            ].map(({ icon: Icon, label, value }) => (
-              <div key={label} className="py-2 px-1 text-center">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted flex items-center justify-center gap-1 mb-0.5">
-                  <Icon size={10} /> {label}
-                </p>
-                <p className="text-[12px] font-semibold text-text-primary" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</p>
-              </div>
-            ))}
-          </div>
-
         </div>
       </div>
 
@@ -784,7 +770,7 @@ export default function TechAssignmentDetailPage() {
                   const dotColor = HISTORY_COLORS[i % HISTORY_COLORS.length];
                   let evDate: Date | null = null;
                   evDate = parseLocalDate(ev.date) ?? undefined as any;
-                  const dateStr = evDate ? format(evDate, 'MM-dd-yyyy') : ev.date?.slice(0, 10) || '';
+                  const dateStr = evDate ? format(evDate, 'MMM d, yyyy') : ev.date?.slice(0, 10) || '';
                   const timeStr = evDate ? format(evDate, 'h:mm a') : '';
                   const typeLabel = statusLabel(ev.type || 'event');
                   return (

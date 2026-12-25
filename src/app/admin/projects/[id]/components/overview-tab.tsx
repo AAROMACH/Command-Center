@@ -337,7 +337,7 @@ export function OverviewTab({ project, allTechnicians, dailyLogs, showMoney = tr
                                 size="sm" 
                                 onClick={() => !isReadOnly && setIsTeamDialogOpen(true)}
                                 disabled={isReadOnly}
-                                className="h-8 !text-[10px] uppercase font-bold tracking-wider"
+                                className="h-8"
                             >
                                 Manage Team
                             </Button>

@@ -112,7 +112,7 @@ export function SiteWalkList({ walks, loading, onOpen, techs, search = '', canDe
                     const t = techs.find(x => x.id === v);
                     await updateDoc(doc(db, 'siteWalks', w.id), { assignedTechId: t?.id ?? null, assignedTechName: t?.name ?? null, updatedAt: new Date().toISOString() });
                   }}>
-                    <SelectTrigger className="h-9 text-[12px]"><SelectValue placeholder="Assign to a tech…" /></SelectTrigger>
+                    <SelectTrigger aria-label="Assigned technician" className="h-9 text-[12px]"><SelectValue placeholder="Assign to a tech…" /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Not assigned</SelectItem>
                       {techs.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}

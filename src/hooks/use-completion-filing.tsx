@@ -13,6 +13,7 @@ import {
 } from '@/lib/weekly-log';
 import { CompletionWeekDialog } from '@/components/completion-week-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { displayDate } from '@/lib/display-date';
 
 type WeekPrompt = CompletionPlacement & { jobId: string };
 
@@ -83,7 +84,7 @@ export function useCompletionFiling(techId: string | null) {
     setBusy(true);
     try {
       await fileCompletedJob({ techId, job: { id: weekPrompt.jobId }, filedVia: 'completion', placement: choice });
-      toast({ title: 'Filed to Weekly Log', description: choice === 'scheduled' ? `Added to the week of ${weekPrompt.scheduledWeek}.` : `Added to the current week (${weekPrompt.reportingWeek}).` });
+      toast({ title: 'Filed to Weekly Log', description: choice === 'scheduled' ? `Added to the week of ${displayDate(weekPrompt.scheduledWeek)}.` : `Added to the current week (${weekPrompt.reportingWeek}).` });
       endCompletionFiling(weekPrompt.jobId);
       setWeekPrompt(null);
     } catch (e: any) {

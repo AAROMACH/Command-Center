@@ -17,7 +17,7 @@ import {
 } from '@/lib/billing';
 import { savePlan } from '@/lib/billing-actions';
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-10 text-xs bg-bg-secondary border-border-main';
 const INTERVALS: BillingInterval[] = ['month', 'quarter', 'year'];
 
@@ -193,7 +193,7 @@ export function PlanEditorDialog({
                   <Input type="number" min="0" className={`${inputCls} font-mono w-20`} value={draft.benefits.includedVisits || ''}
                     onChange={e => setBenefit('includedVisits', parseInt(e.target.value, 10) || 0)} placeholder="0" />
                   <Select value={draft.benefits.includedVisitsPer} onValueChange={v => setBenefit('includedVisitsPer', v as BillingInterval)}>
-                    <SelectTrigger className={inputCls}><SelectValue /></SelectTrigger>
+                    <SelectTrigger aria-label="Visits period" className={inputCls}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="month">per month</SelectItem>
                       <SelectItem value="quarter">per quarter</SelectItem>
@@ -220,7 +220,7 @@ export function PlanEditorDialog({
             <div className="flex gap-2">
               <Input className={inputCls} value={featureInput} onChange={e => setFeatureInput(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addFeature(); } }} placeholder="e.g. Quarterly site inspection" />
-              <Button type="button" size="sm" onClick={addFeature} className="h-10 px-3"><Plus size={14} /></Button>
+              <Button aria-label="Add feature" type="button" size="sm" onClick={addFeature} className="h-10 px-3"><Plus size={14} /></Button>
             </div>
             <ul className="space-y-1">
               {draft.features.map(f => (

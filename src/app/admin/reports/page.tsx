@@ -109,6 +109,8 @@ import { isAdmin, isSuperAdmin, isClient } from '@/lib/permissions';
 import { usePenaltyEvents, penaltyPoints } from '@/hooks/use-penalty-events';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
 import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
+import { useClientDirectory } from '@/components/client-fields';
 
 const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
@@ -502,17 +504,10 @@ export default function ActivityAuditPage() {
         };
     }, [selectedTechId, assignments, weeklyLogs, allPenalties, jobsById]);
 
-    const siteList = useMemo(() => {
-        const uniqueSites = new Map();
-        technicians.forEach(t => {
-            t.managedSites?.forEach(s => uniqueSites.set(s.id, {
-                ...s,
-                client: t.clientCompany || 'Strategic Partner',
-                clientId: t.id
-            }));
-        });
-        return Array.from(uniqueSites.values());
-    }, [technicians]);
+    const directory = useClientDirectory();
+    const siteList = useMemo(() => directory.sites.map(s => ({
+        ...s, client: directory.clients.find(c => c.id === s.clientId)?.company || 'No client',
+    })), [directory]);
 
     const getFilteredVisits = useCallback((visits: WorkOrder[]) => {
         let results = [...visits];
@@ -748,7 +743,7 @@ export default function ActivityAuditPage() {
                         <p className="text-[10px] text-text-muted uppercase tracking-wider text-left">Send a message to a portal</p>
                     </div>
                 </div>
-                <Button onClick={() => setIsBroadcasting(true)} className="bg-brand-red hover:bg-brand-red-hover h-9 px-6 text-[10px] font-bold uppercase tracking-wider text-white">
+                <Button onClick={() => setIsBroadcasting(true)} className="bg-brand-red hover:bg-brand-red-hover h-9 px-6 text-white">
                     <Send size={14} className="mr-2" />
                     Broadcast Message
                 </Button>
@@ -810,21 +805,21 @@ export default function ActivityAuditPage() {
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <MessageSquare className="text-brand-red h-5 w-5" />
-                            <DialogTitle className="text-lg font-bold">Compose Broadcast</DialogTitle>
+                            <DialogTitle className="text-lg font-bold">New announcement</DialogTitle>
                         </div>
-                        <DialogDescription className="text-xs text-left">Send a message to everyone in the selected portal.</DialogDescription>
+                        <DialogDescription className="text-xs text-left">Everyone you pick sees it at the top of their portal.</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-6 py-4 px-6 text-left">
                         <div className="grid grid-cols-2 gap-4 text-left">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold text-text-muted text-left">Target Portal</Label>
+                                <Label className="text-[10px] font-bold text-text-muted text-left">Send to</Label>
                                 <Select value={newMessage.targetPortal} onValueChange={(val: any) => setNewMessage({...newMessage, targetPortal: val})}>
                                     <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">All Channels</SelectItem>
-                                        <SelectItem value="tech">Technicians Only</SelectItem>
-                                        <SelectItem value="client">Clients Only</SelectItem>
-                                        <SelectItem value="admin">Admin Staff</SelectItem>
+                                        <SelectItem value="all">Everyone</SelectItem>
+                                        <SelectItem value="tech">Technicians only</SelectItem>
+                                        <SelectItem value="client">Clients only</SelectItem>
+                                        <SelectItem value="admin">Office staff</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -885,7 +880,7 @@ export default function ActivityAuditPage() {
             </div>
 
             <div className="flex items-center gap-3 w-full md:w-auto">
-                <Button variant="outline" size="sm" className="h-9 px-4 uppercase text-[10px] font-bold tracking-wider" onClick={handleExportCurrentAudit}>
+                <Button variant="outline" size="sm" className="h-9 px-4" onClick={handleExportCurrentAudit}>
                     <Download size={12} className="mr-2" /> Export CSV
                 </Button>
                 
@@ -931,7 +926,7 @@ export default function ActivityAuditPage() {
                 </Popover>
 
                 <Select value={visitSortDir} onValueChange={(v: any) => setVisitSortDir(v)}>
-                    <SelectTrigger className="w-[120px] h-9 bg-bg-primary text-[10px] font-bold border-border-main">
+                    <SelectTrigger aria-label="Sort order" className="w-[120px] h-9 bg-bg-primary text-[10px] font-bold border-border-main">
                         <div className="flex items-center gap-2">
                             <ArrowUpDown size={14} className="text-text-muted" />
                             <SelectValue />
@@ -1016,10 +1011,10 @@ export default function ActivityAuditPage() {
                                                             </div>
 
                                                             <div className="flex justify-center gap-3 text-left">
-                                                                <Button variant="outline" size="sm" className="flex-1 h-8 !text-[10px] font-bold uppercase tracking-wider" asChild>
+                                                                <Button variant="outline" size="sm" className="flex-1 h-8" asChild>
                                                                     <a href={`mailto:${activeTech.email}`}><Mail size={14} className="mr-2"/> Email</a>
                                                                 </Button>
-                                                                <Button variant="outline" size="sm" className="flex-1 h-8 !text-[10px] font-bold uppercase tracking-wider" asChild>
+                                                                <Button variant="outline" size="sm" className="flex-1 h-8" asChild>
                                                                     <a href={`tel:${activeTech.phone}`}><Phone size={14} className="mr-2"/> Call</a>
                                                                 </Button>
                                                             </div>
@@ -1049,9 +1044,9 @@ export default function ActivityAuditPage() {
                                             <div className="flex-1 overflow-hidden text-left">
                                                 <Tabs defaultValue="assignments" className="w-full text-left">
                                                     <TabsList className="tabs bg-bg-secondary/50 border border-border-sub mb-6 h-10 w-full justify-start gap-8 px-6 text-left">
-                                                        <TabsTrigger value="assignments" className="tab h-full data-[state=active]:bg-brand-red">ASSIGNMENT HISTORY ({techStats.myJobs.length})</TabsTrigger>
-                                                        <TabsTrigger value="weeklogs" className="tab h-full data-[state=active]:bg-brand-red">WEEKLOG HISTORY ({techStats.myLogs.length})</TabsTrigger>
-                                                        <TabsTrigger value="penalties" className="tab h-full data-[state=active]:bg-brand-red">PENALTY AUDIT</TabsTrigger>
+                                                        <TabsTrigger value="assignments" className="tab h-full data-[state=active]:bg-brand-red">Job history ({techStats.myJobs.length})</TabsTrigger>
+                                                        <TabsTrigger value="weeklogs" className="tab h-full data-[state=active]:bg-brand-red">Weekly logs ({techStats.myLogs.length})</TabsTrigger>
+                                                        <TabsTrigger value="penalties" className="tab h-full data-[state=active]:bg-brand-red">Penalties</TabsTrigger>
                                                     </TabsList>
 
                                                     <TabsContent value="assignments" className="m-0 space-y-3 text-left">
@@ -1110,7 +1105,7 @@ export default function ActivityAuditPage() {
                                                                                                 <Check size={12} className="mr-1"/> Verify
                                                                                             </Button>
                                                                                         )}
-                                                                                        <Button 
+                                                                                        <Button aria-label="Delete job" 
                                                                                             variant="ghost" 
                                                                                             size="icon" 
                                                                                             className="h-7 w-7 text-text-muted hover:text-text-red"
@@ -1143,11 +1138,11 @@ export default function ActivityAuditPage() {
                                                                 <TableBody>
                                                                     {techStats.myLogs.map(log => (
                                                                         <TableRow key={log.id} className="border-border-sub hover:bg-bg-tertiary transition-colors text-left">
-                                                                            <TableCell className="font-bold text-xs text-left pl-6 text-left">Week of {log.weekOf}</TableCell>
+                                                                            <TableCell className="font-bold text-xs text-left pl-6 text-left">Week of {displayDate(log.weekOf)}</TableCell>
                                                                             <TableCell className="text-left text-left">
                                                                                 <StatusBadge kind="log" value={logDisplayStatus(log)} />
                                                                             </TableCell>
-                                                                            <TableCell className="text-right pr-6 font-mono font-bold text-text-primary">${log.amount.toFixed(2)}</TableCell>
+                                                                            <TableCell className="text-right pr-6 font-mono font-bold text-text-primary">${cents(log.amount)}</TableCell>
                                                                         </TableRow>
                                                                     ))}
                                                                 </TableBody>

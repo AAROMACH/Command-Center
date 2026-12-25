@@ -34,6 +34,7 @@ import { ThemeToggleSetting } from '@/components/theme-toggle-setting';
 import { IntegrationsPanel } from '@/components/integrations-panel';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { CommunicationsSettingsCard } from '@/components/communications-settings-card';
+import { cents } from '@/lib/display-money';
 
 
 export default function AdminSettingsPage() {
@@ -120,7 +121,7 @@ export default function AdminSettingsPage() {
         setSavingMileageRate(true);
         try {
             await setDoc(doc(db, 'adminConfig', 'finance'), { mileageRate: rate }, { merge: true });
-            toast({ title: 'Mileage rate saved', description: `$${rate.toFixed(2)} per mile.` });
+            toast({ title: 'Mileage rate saved', description: `$${cents(rate)} per mile.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Failed to save', description: e.message });
         } finally {

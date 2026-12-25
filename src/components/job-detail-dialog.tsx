@@ -59,6 +59,9 @@ import { statusLabel as statusLabelText, statusTone, TONE_TEXT } from '@/lib/sta
 import { PayHistorySection, useAssignmentPayHistory } from '@/app/admin/assignments/[id]/pay-history';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 import { DetailCard, DetailFields, DetailMetaRow, DetailTabBar, SectionLabel } from '@/components/detail-card';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -100,16 +103,16 @@ const displayStamp = (t?: string) => {
 
 function calcPayout(wo: WorkOrder, hoursWorked?: number) {
   const type = wo.payType || 'fixed';
-  if (type === 'fixed') return { label: 'Fixed Rate', amount: wo.pay || 0, lines: [{ label: 'Fixed Amount', value: `$${(wo.pay || 0).toFixed(2)}` }] };
+  if (type === 'fixed') return { label: 'Fixed Rate', amount: wo.pay || 0, lines: [{ label: 'Fixed Amount', value: `$${cents(wo.pay || 0)}` }] };
   if (type === 'hourly') {
     const hrs = hoursWorked ?? 0; const rate = wo.pay || 0;
-    return { label: 'Hourly Labor Rate', amount: hrs * rate, lines: [{ label: 'Rate', value: `$${rate.toFixed(2)}/hr` }, { label: 'Hours', value: hrs.toFixed(2) }, { label: 'Total', value: `$${(hrs * rate).toFixed(2)}` }] };
+    return { label: 'Hourly Labor Rate', amount: hrs * rate, lines: [{ label: 'Rate', value: `$${cents(rate)}/hr` }, { label: 'Hours', value: hrs.toFixed(2) }, { label: 'Total', value: `$${cents(hrs * rate)}` }] };
   }
   if (type === 'blended') {
     const base = wo.blendedFixedPay || 0; const baseHrs = wo.blendedIncludedHours || 0;
     const ovRate = wo.blendedHourlyRate || 0; const hrs = hoursWorked ?? 0;
     const ovHrs = Math.max(0, hrs - baseHrs); const total = base + ovHrs * ovRate;
-    return { label: 'Blended Rate', amount: total, lines: [{ label: 'Base Pay', value: `$${base.toFixed(2)} (${baseHrs}h)` }, { label: 'OT Rate', value: `$${ovRate.toFixed(2)}/hr` }, { label: 'OT Hours', value: ovHrs.toFixed(2) }, { label: 'Total', value: `$${total.toFixed(2)}` }] };
+    return { label: 'Blended Rate', amount: total, lines: [{ label: 'Base Pay', value: `$${cents(base)} (${baseHrs}h)` }, { label: 'OT Rate', value: `$${cents(ovRate)}/hr` }, { label: 'OT Hours', value: ovHrs.toFixed(2) }, { label: 'Total', value: `$${cents(total)}` }] };
   }
   return { label: 'Unknown', amount: 0, lines: [] };
 }
@@ -405,7 +408,7 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   const handleRemoveHelper = async (helperId: string) => {
     if (!mission) return;
     const ht = technicians.find(t => t.id === helperId);
-    if (!confirm(`Remove ${ht?.name || 'this helper'} from the job? Their weekly log entry moves to a "Removed as helper" section and won't be paid unless they show they worked it.`)) return;
+    if (!(await askConfirm(`Remove ${ht?.name || 'this helper'} from the job? Their weekly log entry moves to a "Removed as helper" section and won't be paid unless they show they worked it.`))) return;
     await updateDoc(doc(db, 'assignments', mission.id), {
       additionalTechnicianIds: arrayRemove(helperId),
       // Re-adding them later starts their own workflow fresh.
@@ -498,11 +501,11 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
   })();
 
   const originalPayDisplay = hidePay ? 'Restricted' : mission.payType === 'blended'
-    ? `$${(mission.blendedFixedPay ?? mission.pay ?? 0).toFixed(2)} + $${(mission.blendedHourlyRate ?? 0).toFixed(2)}/hr`
+    ? `$${cents(mission.blendedFixedPay ?? mission.pay ?? 0)} + $${cents(mission.blendedHourlyRate ?? 0)}/hr`
     : mission.payType === 'hourly'
-      ? `$${(mission.pay ?? 0).toFixed(2)}/hr`
-      : `$${(mission.pay ?? 0).toFixed(2)}`;
-  const finalPayDisplay = hidePay ? 'Restricted' : mission.finalPay != null ? `$${mission.finalPay.toFixed(2)}` : 'Not set';
+      ? `$${cents(mission.pay ?? 0)}/hr`
+      : `$${cents(mission.pay ?? 0)}`;
+  const finalPayDisplay = hidePay ? 'Restricted' : mission.finalPay != null ? `$${cents(mission.finalPay)}` : 'Not set';
 
   const riskLabel = mission.slaStatus === 'breached' ? 'Breached' : mission.slaStatus === 'at-risk' ? 'At risk' : mission.slaStatus === 'met' ? 'Met' : mission.slaStatus === 'on-track' ? 'On track' : 'Normal';
   const riskColor = mission.slaStatus === 'breached' ? 'text-priority-critical' : mission.slaStatus === 'at-risk' ? 'text-accent-gold' : (mission.slaStatus === 'met' || mission.slaStatus === 'on-track') ? 'text-text-green' : 'text-text-muted';
@@ -874,12 +877,12 @@ export function JobDetailDialog({ isOpen, setIsOpen, mission, onEdit, hidePay = 
                         <div className="p-4 flex items-center justify-between gap-3 border-b border-border-sub">
                           <div>
                             <p className="text-[12px] text-text-muted mb-1">Pay for this job</p>
-                            <p className="text-2xl font-mono font-bold text-text-green">{hidePay ? 'Restricted' : adminData.jobItem ? `$${effectiveJobPay(adminData.jobItem, mission).toFixed(2)}` : '—'}</p>
+                            <p className="text-2xl font-mono font-bold text-text-green">{hidePay ? 'Restricted' : adminData.jobItem ? `$${cents(effectiveJobPay(adminData.jobItem, mission))}` : '—'}</p>
                           </div>
                           <StatusBadge kind="log" value={logDisplayStatus(adminData.weeklyLog)} label={`Log ${statusLabelText(logDisplayStatus(adminData.weeklyLog)).toLowerCase()}`} />
                         </div>
                         <div className="p-4">
-                          <p className="text-[12px] text-text-muted">Weekly log: <span className="font-medium text-text-primary">week of {adminData.weeklyLog.weekOf}</span></p>
+                          <p className="text-[12px] text-text-muted">Weekly log: <span className="font-medium text-text-primary">week of {displayDate(adminData.weeklyLog.weekOf)}</span></p>
                         </div>
                       </Card>
                     ) : (

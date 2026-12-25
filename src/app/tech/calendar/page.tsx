@@ -34,6 +34,8 @@ import { PageHeader } from '@/components/page-header';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { statusTone, TONE_DOT, TONE_HEX, type Tone } from '@/lib/status-styles';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 const MapView = dynamic(() => import('../map/components/map-view'), {
   ssr: false,
@@ -627,7 +629,7 @@ export default function TechCalendarPage() {
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-text-muted">
                         {wo.scheduleTime && (
                           <span className="flex items-center gap-1">
-                            <Clock size={12} />{wo.scheduleTime}
+                            <Clock size={12} />{formatClock(wo.scheduleTime)}
                           </span>
                         )}
                         {wo.location && (
@@ -694,7 +696,7 @@ export default function TechCalendarPage() {
                       <p className="text-[12px] text-text-primary flex items-center gap-1.5">
                         <Clock size={11} className="text-text-muted shrink-0" />
                         {parseLocalDate(drawerJob.scheduleDate) && format(parseLocalDate(drawerJob.scheduleDate)!, 'EEE, MMM d')}
-                        {drawerJob.scheduleTime && ` at ${drawerJob.scheduleTime}`}
+                        {drawerJob.scheduleTime && ` at ${formatClock(drawerJob.scheduleTime)}`}
                       </p>
                     </div>
                   )}
@@ -702,7 +704,7 @@ export default function TechCalendarPage() {
                     <div className="py-3 flex items-center gap-5">
                       <div>
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted mb-0.5">Pay</p>
-                        <p className="text-[16px] font-mono font-bold text-text-green">${Number(drawerJob.pay).toFixed(2)}</p>
+                        <p className="text-[16px] font-mono font-bold text-text-green">${cents(Number(drawerJob.pay))}</p>
                       </div>
                       {drawerJob.payType && (
                         <div>

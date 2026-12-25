@@ -60,7 +60,7 @@ export function JobInvoicePanel({ job }: { job: WorkOrder }) {
     return () => { u1(); u2(); u3(); };
   }, [job.id]);
   const invoice = [...single, ...rolled].filter(i => i.status !== 'void').sort((a, b) => (b.issueDate || '').localeCompare(a.issueDate || ''))[0] || null;
-  const minutes = useMemo(() => minutesOnSiteByJob(trips), [trips]);
+  const minutes = useMemo(() => minutesOnSiteByJob(trips, [job]), [trips, job]);
   const [draft, setDraft] = useState<Partial<PriceDocValues> | null>(null);
   const [saving, setSaving] = useState(false);
 

@@ -7,6 +7,10 @@ import { flagRemovedHelperEntries } from '@/lib/helper-progress';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { helperProgressOf } from '@/lib/helper-progress';
+import { SiteTimeEditor } from '@/components/site-time-editor';
+import { canCorrectSiteTime, canCorrectTechTime, type SiteTimeCorrection } from '@/lib/site-time-corrections';
+import { useAuth } from '@/contexts/auth-context';
+import type { AssignmentHistoryEntry } from '@/lib/types';
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -120,6 +124,7 @@ export default function AssignmentDetailPage() {
   const router = useRouter();
   const { toast } = useToast();
   const assignmentId = params?.id as string;
+  const { user: signedInUser } = useAuth();
 
   const [assignment, setAssignment] = useState<WorkOrder | null>(null);
   const [sourceCollection, setSourceCollection] = useState<'assignments' | 'workOrders'>('assignments');
@@ -142,6 +147,7 @@ export default function AssignmentDetailPage() {
 
   useEffect(() => {
     setCurrentUserId(typeof window !== 'undefined' ? sessionStorage.getItem('currentUserId') : null);
+    if (new URLSearchParams(window.location.search).get('tab') === 'timeline') setDetailView('timeline');
   }, []);
 
   const currentUser = allTechs.find(t => t.id === currentUserId) || null;
@@ -395,7 +401,7 @@ export default function AssignmentDetailPage() {
   );
 
   // ── Derived values ────────────────────────────────────────────────────────
-  const primTechId = assignment.assignedTechnicianId || assignment.techId;
+  const primTechId = jobTechId(assignment);
   const helperIds = assignment.additionalTechnicianIds || [];
 
   const payLabel = assignment.payType === 'hourly'
@@ -429,6 +435,14 @@ export default function AssignmentDetailPage() {
   const techNames = Object.fromEntries(allTechs.map(t => [t.id, t.name || '']));
   const siteTimes = buildSiteTimes(assignment, primTechId, helperIds, timeline, techNames);
   const presentCategories = Array.from(new Set(timeline.map(e => e.category)));
+  const mayCorrectTime = canCorrectSiteTime(signedInUser);
+  const missingTimeIds = [...new Set([primTechId, ...helperIds].filter((id): id is string => !!id))]
+    .filter(id => mayCorrectTime && canCorrectTechTime(assignment, id) && !siteTimes.some(st => st.techId === id));
+  const onTimeSaved = (receipt: { techId: string; correction: SiteTimeCorrection; history: AssignmentHistoryEntry }) => {
+    setAssignment(prev => prev ? { ...prev, siteTimeCorrections: { ...(prev.siteTimeCorrections || {}), [receipt.techId]: receipt.correction },
+      history: [...(prev.history || []), receipt.history] } : prev);
+    toast({ title: 'Site time corrected', description: 'Original GPS records and locked pay/invoices were preserved.' });
+  };
 
   const jobDetailRows: { label: string; value?: string; icon: React.ElementType; mono?: boolean }[] = [
     { label: 'Client',      value: assignment.clientName,                                          icon: Users },
@@ -773,7 +787,7 @@ export default function AssignmentDetailPage() {
               Read from the structured checkInAt / checkOutAt fields rather
               than parsed out of the history prose. */}
           <DetailCard icon={Timer} title="Site time" bodyClassName="p-4">
-            {siteTimes.length > 0 ? (
+            {siteTimes.length > 0 || missingTimeIds.length > 0 ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {siteTimes.map(st => {
                   const t = allTechs.find(x => x.id === st.techId);
@@ -786,11 +800,15 @@ export default function AssignmentDetailPage() {
                         <p className="truncate text-[13px] font-semibold text-text-primary">
                           {t?.name || 'Unknown tech'}
                         </p>
-                        <span className="shrink-0 text-[10px] uppercase tracking-wide text-text-muted">
-                          {st.role}
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] uppercase tracking-wide text-text-muted">{st.role}</span>
+                          {mayCorrectTime && canCorrectTechTime(assignment, st.techId) && (
+                            <SiteTimeEditor assignmentId={assignment.id} techId={st.techId} name={t?.name || 'Technician'} site={st} onSaved={onTimeSaved} />
+                          )}
+                        </div>
                       </div>
 
+                      {st.correctedAt && <p className="text-[11px] text-accent-gold mt-1">Admin corrected · original GPS history retained</p>}
                       <dl className="mt-2 space-y-1">
                         <div className="flex items-center gap-2">
                           <LogIn size={12} className="shrink-0 text-accent-gold" />
@@ -845,13 +863,19 @@ export default function AssignmentDetailPage() {
                             st.presence?.onSite === false && 'font-semibold text-text-red',
                             st.presence?.onSite == null && 'text-text-secondary',
                           )}>
-                            {st.location || <span className="text-text-muted">Not recorded</span>}
+                            {st.location || <span className="text-text-muted">Not recorded</span>}{st.correctedAt && st.location && ' (original)'}
                           </dd>
                         </div>
                       </dl>
                     </div>
                   );
                 })}
+                {missingTimeIds.map(id => (
+                  <div key={id} className="rounded-lg border border-border-sub bg-bg-primary p-3 flex items-center justify-between gap-2">
+                    <div><p className="text-[13px] font-semibold">{allTechs.find(t => t.id === id)?.name || 'Technician'}</p><p className="text-[11px] text-text-muted">No site time recorded</p></div>
+                    <SiteTimeEditor assignmentId={assignment.id} techId={id} name={allTechs.find(t => t.id === id)?.name || 'Technician'} onSaved={onTimeSaved} />
+                  </div>
+                ))}
               </div>
             ) : (
               <EmptyState

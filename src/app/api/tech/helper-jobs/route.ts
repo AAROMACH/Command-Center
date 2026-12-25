@@ -28,8 +28,8 @@ export async function GET(req: NextRequest) {
     const data = d.data();
     const helpers = Array.isArray(data?.additionalTechnicianIds) ? data!.additionalTechnicianIds as string[] : [];
     if (!d.exists || !helpers.includes(uid)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    return NextResponse.json({ job: sharedJob(d.id, data!) });
+    return NextResponse.json({ job: sharedJob(d.id, data!, uid) });
   }
   const snap = await col.where('additionalTechnicianIds', 'array-contains', uid).get();
-  return NextResponse.json({ jobs: snap.docs.map(d => sharedJob(d.id, d.data())) });
+  return NextResponse.json({ jobs: snap.docs.map(d => sharedJob(d.id, d.data(), uid)) });
 }

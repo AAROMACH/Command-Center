@@ -258,7 +258,7 @@ export default function TechDashboardPage() {
                         <EmptyState compact icon={CheckCircle2} title="No job in progress" description="Your next job shows up here when it's assigned to you." />
                     )}
 
-                    <ScheduleBox workOrders={allWorkOrders} projectEntries={projectSchedule.entries} projectLoading={projectSchedule.loading} projectError={projectSchedule.error} onStatusTransition={handleStatusTransition} onJobAction={handleJobAction} />
+                    <ScheduleBox workOrders={allWorkOrders} projectEntries={projectSchedule.entries} projectLoading={projectSchedule.loading} projectError={projectSchedule.error} onJobAction={handleJobAction} />
 
                     <MyTasksCard techId={currentTechId} />
                 </div>

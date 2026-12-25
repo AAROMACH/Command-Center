@@ -7,8 +7,10 @@ import { NotificationService } from '@/lib/notification-service';
 import { collection, onSnapshot, query, where, doc, setDoc } from 'firebase/firestore';
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
-import { useClientJobs } from '@/hooks/use-client-data';
-import type { Technician, WorkOrder, SiteRequest, Site } from '@/lib/types';
+import { useClientSites } from '@/hooks/use-client-sites';
+import { sameAddress } from '@/lib/client-sites';
+import { isActiveJob } from '@/lib/jobs';
+import type { Technician, WorkOrder, SiteRequest } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,15 +40,13 @@ import { cn } from '@/lib/utils';
 import { ViewToggle, useViewMode } from '@/components/view-toggle';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
 
 export default function ClientSitesPage() {
     const [currentUserId, setCurrentUserId] = useState<string | null>(null);
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
-    // Pool + dispatched jobs (was the pool only, via a leaking nested listener).
-    const workOrders = useClientJobs(currentUser);
+    const { sites, jobs: workOrders, ready } = useClientSites(currentUser);
     const [siteRequests, setSiteRequests] = useState<SiteRequest[]>([]);
-    const [firestoreSites, setFirestoreSites] = useState<Site[]>([]);
     const [mounted, setMounted] = useState(false);
     const [viewMode, setViewMode] = useViewMode('client-sites');
     const [searchQuery, setSearchQuery] = useSessionState('client/sites:searchQuery', "");
@@ -62,11 +62,6 @@ export default function ClientSitesPage() {
         setCurrentUserId(userId);
 
         if (userId) {
-            // Listen to approved sites by clientId
-            const unsubSites = onSnapshot(query(collection(db, 'sites'), where('clientId', '==', userId)), (snap) => {
-                setFirestoreSites(snap.docs.map(rd => ({ ...rd.data(), id: rd.id } as Site)));
-            });
-
             const unsubUser = onSnapshot(doc(db, 'users', userId), (d) => {
                 if (d.exists()) {
                     const techData = { ...d.data(), id: d.id } as Technician;
@@ -77,38 +72,19 @@ export default function ClientSitesPage() {
             const unsubReq = onSnapshot(query(collection(db, 'siteRequests'), where('clientId', '==', userId)), (snap) => {
                 setSiteRequests(snap.docs.map(rd => ({ ...rd.data(), id: rd.id } as SiteRequest)));
             }, () => {});
-            return () => { unsubUser(); unsubSites(); unsubReq(); };
+            return () => { unsubUser(); unsubReq(); };
         }
     }, []);
 
     const sitesData = useMemo(() => {
-        if (!currentUser?.clientCompany) return [];
-
-        // Merge Firestore sites with managedSites, dedup by id
-        const managedSites = currentUser.managedSites || [];
-        const fsIds = new Set(firestoreSites.map(s => s.id));
-        const managedNotInFS = managedSites
-            .filter(s => !fsIds.has(s.id))
-            .map(s => ({ id: s.id, name: s.name, location: s.location }));
-        const allSiteSources = [...firestoreSites, ...managedNotInFS];
-
-        // Also infer sites from work order locations
-        const knownLocations = new Set(allSiteSources.map(s => s.location));
-        const woSources = workOrders
-            .filter(wo => !knownLocations.has(wo.location))
-            .map(wo => ({ id: `wo-${wo.id}`, name: wo.location.split(',')[0], location: wo.location }));
-
-        const authorized = [...allSiteSources, ...woSources].map(site => {
-            const activeAssignments = workOrders.filter(wo => wo.location === site.location && wo.status !== 'completed');
-            return {
-                id: site.id,
-                name: site.name,
-                location: site.location,
-                activeAssignments,
-                contact: 'Site Manager',
-                status: 'authorized' as const
-            };
-        });
+        const authorized = sites.map(site => ({
+            id: site.id,
+            name: site.name,
+            location: site.location,
+            activeAssignments: workOrders.filter(wo => isActiveJob(wo) && wo.status !== 'cancelled' && sameAddress(wo.location, site.location)),
+            contact: site.managerName || 'Not provided',
+            status: 'authorized' as const,
+        }));
 
         const pending = siteRequests
             .filter(req => req.status === 'pending')
@@ -127,17 +103,18 @@ export default function ClientSitesPage() {
             (s.name || '').toLowerCase().includes(q) ||
             (s.location || '').toLowerCase().includes(q)
         );
-    }, [currentUser, searchQuery, workOrders, siteRequests, firestoreSites]);
+    }, [sites, searchQuery, workOrders, siteRequests]);
 
     const handleAddSite = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
-        const newLocation = ((formData.get('location') as string) || '').trim().toLowerCase();
+        const newLocation = formData.get('location') as string;
 
-        // Duplicate guard
+        // Already saved, or already waiting. An address we only know from a past
+        // job isn't a saved site yet, and one we declined can be sent again.
         const isDuplicate =
-            sitesData.some(s => s.location.toLowerCase() === newLocation) ||
-            siteRequests.some(r => r.location.toLowerCase() === newLocation);
+            sites.some(s => !s.id.startsWith('at-') && sameAddress(s.location, newLocation)) ||
+            siteRequests.some(r => r.status === 'pending' && sameAddress(r.location, newLocation));
 
         if (isDuplicate) {
             setDuplicateError('A site at this address is already on file or waiting for approval.');
@@ -175,6 +152,12 @@ export default function ClientSitesPage() {
         }
     };
 
+    const openSite = (site: { id: string; status: string }) => {
+        if (site.status !== 'authorized') return {};
+        const open = () => router.push(`/client/sites/${encodeURIComponent(site.id)}`);
+        return { role: 'link', tabIndex: 0, onClick: open, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter') open(); } };
+    };
+
     if (!mounted || !currentUserId) return null;
 
     return (
@@ -192,7 +175,8 @@ export default function ClientSitesPage() {
                 <ViewToggle value={viewMode} onChange={setViewMode} />
             </div>
 
-            {sitesData.length === 0 ? (
+            {!ready && sitesData.length === 0 ? <LoadingState label="Loading your sites…" rows={3} />
+            : sitesData.length === 0 ? (
                 searchQuery
                     ? <EmptyState icon={MapPin} title="No sites match your search" action={<Button variant="outline" size="sm" onClick={() => setSearchQuery('')}>Clear search</Button>} />
                     : <EmptyState icon={MapPin} title="No sites yet" description="Add a site so we know where to send technicians." />
@@ -200,7 +184,7 @@ export default function ClientSitesPage() {
             <div className="space-y-1">
                 {sitesData.map(site => (
                     <div key={site.id}
-                        onClick={() => site.status === 'authorized' && router.push(`/client/sites/${site.id}`)}
+                        {...openSite(site)}
                         className={cn("flex items-center gap-3 px-4 py-2.5 rounded-lg border bg-bg-secondary transition-all group",
                             site.status === 'authorized' ? "border-border-sub hover:border-text-muted cursor-pointer" : "border-dashed border-border-sub opacity-80 cursor-default")}>
                         <MapPin size={14} className="text-text-muted shrink-0" />
@@ -220,8 +204,8 @@ export default function ClientSitesPage() {
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {sitesData.map(site => (
-                    <Card key={site.id} 
-                        onClick={() => site.status === 'authorized' && router.push(`/client/sites/${site.id}`)}
+                    <Card key={site.id}
+                        {...openSite(site)}
                         className={cn("rounded-xl bg-bg-secondary border-border-main shadow-sm hover:border-text-muted transition-all cursor-pointer group", site.status === 'pending' && "opacity-80 border-dashed cursor-default")}>
                         <CardHeader className="border-b border-border-sub pb-4 text-left">
                             <div className="flex justify-between items-start">
@@ -241,7 +225,7 @@ export default function ClientSitesPage() {
                                     <div className="space-y-1">
                                         {site.activeAssignments.slice(0, 2).map(wo => (
                                             <div key={wo.id} className="text-[13px] text-text-primary flex items-center gap-2">
-                                                <div className="h-1.5 w-1.5 rounded-full bg-accent-gold" /> {wo.description}
+                                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-gold" /> <span className="truncate">{wo.title || wo.description}</span>
                                             </div>
                                         ))}
                                         {site.activeAssignments.length > 2 && <p className="text-[12px] text-text-muted">+{site.activeAssignments.length - 2} more</p>}
@@ -255,7 +239,7 @@ export default function ClientSitesPage() {
             )}
 
             <Dialog open={isAddSiteOpen} onOpenChange={setIsAddSiteOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default">
                     <DialogHeader className="text-left">
                         <DialogTitle className="text-lg font-semibold">Add a site</DialogTitle>
                         <DialogDescription>Tell us about the new location. We&apos;ll confirm it and add it to your account.</DialogDescription>

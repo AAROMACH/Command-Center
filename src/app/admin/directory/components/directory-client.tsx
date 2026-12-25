@@ -460,7 +460,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-col md:flex-row justify-between items-center gap-2">
-                        <TabsList className="tabs !mb-0 !p-0 !bg-bg-tertiary w-full md:w-auto h-9">
+                        <TabsList className="tabs !mb-0 !p-0 !bg-bg-tertiary w-full md:w-auto !h-auto sm:!h-9">
                             <TabsTrigger value="technicians" className="tab !px-4 !py-1.5 h-full">Technicians</TabsTrigger>
                             <TabsTrigger value="staff" className="tab !px-4 !py-1.5 h-full">Staff</TabsTrigger>
                             <TabsTrigger value="clients" className="tab !px-4 !py-1.5 h-full">Clients</TabsTrigger>
@@ -508,6 +508,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                         size="icon-sm" 
                                         className={cn("h-7 w-7", viewMode === 'rows' && "bg-bg-secondary text-brand-red")}
                                         onClick={() => setViewMode('rows')}
+                                        aria-label="List view" aria-pressed={viewMode === 'rows'}
                                     >
                                         <Rows3 size={11} />
                                     </Button>
@@ -516,6 +517,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                         size="icon-sm" 
                                         className={cn("h-7 w-7", viewMode === 'grid' && "bg-bg-secondary text-brand-red")}
                                         onClick={() => setViewMode('grid')}
+                                        aria-label="Card view" aria-pressed={viewMode === 'grid'}
                                     >
                                         <LayoutGrid size={11} />
                                     </Button>
@@ -1262,7 +1264,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
 
             {/* Deny User Dialog */}
             <Dialog open={denyOpen} onOpenChange={setDenyOpen}>
-                <DialogContent className="bg-bg-secondary border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <UserX size={16} className="text-brand-red" />

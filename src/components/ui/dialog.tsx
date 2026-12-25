@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { useKeepInput } from "@/components/ui/use-keep-input"
 
 const Dialog = DialogPrimitive.Root
 
@@ -31,8 +32,13 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** Forms: once something is typed, an outside click or Escape won't discard it. */
+    keepInput?: boolean
+  }
+>(({ className, children, keepInput = false, ...props }, ref) => {
+  const keep = useKeepInput(keepInput, props)
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -42,6 +48,7 @@ const DialogContent = React.forwardRef<
         className
       )}
       {...props}
+      {...keep}
     >
       {children}
       <DialogPrimitive.Close className="absolute right-2 top-2 flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-md opacity-80 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
@@ -50,7 +57,8 @@ const DialogContent = React.forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 const DialogHeader = ({

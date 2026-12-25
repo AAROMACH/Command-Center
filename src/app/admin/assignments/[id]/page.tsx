@@ -14,7 +14,7 @@ import dynamic from 'next/dynamic';
 import { db, auth } from '@/lib/firebase';
 import { NotificationService } from '@/lib/notification-service';
 import {
-  doc, getDoc, collection, onSnapshot,
+  doc, getDoc, getDocs, collection, onSnapshot, query, where, limit,
   updateDoc, arrayUnion, arrayRemove, deleteField,
 } from 'firebase/firestore';
 import type { Invoice, WorkOrder, Technician } from '@/lib/types';
@@ -158,10 +158,15 @@ export default function AssignmentDetailPage() {
       if (wSnap.exists()) {
         setAssignment({ ...wSnap.data(), id: wSnap.id } as WorkOrder);
         setSourceCollection('workOrders');
+      } else {
+        // Assigning a job gives it a new id and keeps the old one in
+        // workOrderId, so links made before that (a request, an alert) land here.
+        const moved = await getDocs(query(collection(db, 'assignments'), where('workOrderId', '==', assignmentId), limit(1)));
+        if (!moved.empty) { router.replace(`/admin/assignments/${moved.docs[0].id}`); return; }
       }
       setLoading(false);
-    })();
-  }, [assignmentId]);
+    })().catch(() => setLoading(false));
+  }, [assignmentId, router]);
 
   // Live-subscribe to primary tech
   useEffect(() => {
@@ -958,7 +963,7 @@ export default function AssignmentDetailPage() {
 
       {/* Dialogs ────────────────────────────────────────────────────────── */}
       <Dialog open={isEditOpen} onOpenChange={(open) => { if (!open) setEditedOrder(null); setIsEditOpen(open); }}>
-        <DialogContent className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
+        <DialogContent keepInput className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
           <DialogHeader className="p-6 pb-2 text-left border-b border-border-sub bg-bg-tertiary/30">
             <div className="space-y-1 text-left">
               <DialogTitle className="text-lg font-bold text-text-primary">Edit job</DialogTitle>

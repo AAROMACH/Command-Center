@@ -71,7 +71,7 @@ export function ChangePasswordDialog({ isOpen, setIsOpen }: { isOpen: boolean, s
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogContent className="sm:max-w-[400px] bg-bg-elevated border-border-default shadow-xl">
+      <DialogContent keepInput className="sm:max-w-[400px] bg-bg-elevated border-border-default shadow-xl">
         <DialogHeader>
           <div className="flex items-center gap-2 mb-1">
             <Key className="text-brand-red h-5 w-5" />

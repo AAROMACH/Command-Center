@@ -374,7 +374,7 @@ export default function AdminClientsPage() {
 
             {/* Add Client Dialog */}
             <Dialog open={isNewOpen} onOpenChange={setIsNewOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-md">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Building2 size={14} className="text-brand-red" /> New Client

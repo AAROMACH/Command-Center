@@ -43,7 +43,8 @@ const rolesOf = (u: Record<string, any>): string[] => [
 export function portalForRecipient(data: Record<string, any>, entity?: NotifyEntity): NotifyPortal {
   const roles = rolesOf(data);
   if (roles.includes('client')) return 'client';
-  if (entity?.type === 'lead') return roles.includes('sales') ? 'sales' : 'admin';
+  // Invoices live in the Sales and Admin portals only.
+  if (entity?.type === 'lead' || entity?.type === 'invoice') return roles.includes('sales') ? 'sales' : 'admin';
   if (roles.some(r => ['field_technician', 'project_lead', 'project_manager'].includes(r))) return 'tech';
   if (roles.includes('sales')) return 'sales';
   return 'admin';

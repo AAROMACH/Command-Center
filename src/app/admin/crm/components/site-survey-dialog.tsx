@@ -176,7 +176,7 @@ export function SiteSurveyDialog({ open, lead, survey, currentUserId, currentUse
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="bg-bg-secondary border-border-main sm:max-w-3xl max-h-[92vh] flex flex-col p-0">
+      <DialogContent keepInput className="bg-bg-secondary border-border-main sm:max-w-3xl max-h-[92vh] flex flex-col p-0">
         <DialogHeader className="p-5 pb-3 border-b border-border-sub">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <ClipboardList size={15} className="text-brand-red" /> Site survey

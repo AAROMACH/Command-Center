@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { isAccountEnabled } from '@/lib/account-access';
+import { loginHref } from '@/lib/login-return';
 import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -95,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           sessionStorage.removeItem('currentUserId');
           clearAuthCookies();
           if (PROTECTED_PREFIXES.some(p => pathnameRef.current?.startsWith(p))) {
-            router.replace('/login');
+            router.replace(loginHref(window.location.pathname + window.location.search));
           }
         }
         return;

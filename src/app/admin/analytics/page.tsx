@@ -40,6 +40,7 @@ import { findUnloggedCompletions, findMismatchedLogEntries, findDesyncedAssignme
 import { UnloggedCompletions } from './components/unlogged-completions';
 import { WrongTechEntries } from './components/wrong-tech-entries';
 import { usePenaltyEvents, penaltyPoints } from '@/hooks/use-penalty-events';
+import { displayDate } from '@/lib/display-date';
 
 export default function FieldIntelligencePage() {
     // Real penalty events (was the empty demo list → always 0 points).
@@ -229,15 +230,7 @@ export default function FieldIntelligencePage() {
     ], [workOrders, activeWeeklyLogs]);
     const anomalyPager = usePaged(anomalyRows, PAGE_SIZES_SMALL, 'intel-anomalies');
 
-    const formatDateDisplay = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-            const parts = dateStr.split(/[-/]/);
-            if (parts[0].length === 4) return format(parseISO(dateStr), 'MM-dd-yyyy');
-            const [m, day, y] = parts;
-            return y && m && day ? format(new Date(`${y}-${m}-${day}T12:00:00`), 'MM-dd-yyyy') : dateStr;
-        } catch { return dateStr; }
-    };
+    const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
     return (
         <div className="space-y-5">

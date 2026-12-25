@@ -323,7 +323,7 @@ function AddPlanDialog({ open, onClose, people, by, editing }: { open: boolean; 
   };
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent keepInput className="sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>{editing ? `Edit pay plan — ${editing.personName}` : 'Add pay plan'}</DialogTitle>
           <DialogDescription>{editing ? 'Changes apply to weeks not recorded yet; recorded weeks keep what was paid.' : 'A weekly amount for someone, tracked week by week.'}</DialogDescription>
@@ -527,7 +527,7 @@ function BankPayDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; max: n
   };
   return (
     <Dialog open={!!rec} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent keepInput className="sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>{rec?.plan.kind === 'balance' ? (rec.plan.direction === 'they_owe' ? 'Record payment received' : 'Record payment') : 'Pay from bank'}</DialogTitle>
           <DialogDescription>{rec ? `${rec.plan.personName} · ${rec.plan.label} — ${money(rec.max)} ${rec.plan.kind === 'recurring' ? 'banked' : rec.plan.direction === 'they_owe' ? 'they still owe' : 'still owed'}.` : ''}</DialogDescription>
@@ -571,7 +571,7 @@ function EditEntryDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; entr
   };
   return (
     <Dialog open={!!rec} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent keepInput className="sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>Edit payment</DialogTitle>
           <DialogDescription>

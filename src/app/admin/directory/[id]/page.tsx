@@ -45,6 +45,7 @@ import { AccountStatusBadge, accountStatusLabel } from '@/app/admin/clients/acco
 import { clientBillingEmail } from '@/lib/recipients';
 import { resolveRecipient, DOC_KIND_LABEL, type DocKind } from '@/lib/client-contacts';
 import { paymentTermsLabel, normalizeTerms } from '@/lib/quote-deposit';
+import { displayDate } from '@/lib/display-date';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -283,10 +284,7 @@ export default function DirectoryPersonPage() {
   const adminName = () => auth.currentUser?.displayName || 'Admin';
   const adminId = () => auth.currentUser?.uid || '';
 
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return '—';
-    try { return format(parseISO(dateStr), 'MM/dd/yyyy'); } catch { return dateStr; }
-  };
+  const formatDate = (dateStr?: string) => displayDate(dateStr);
 
   const handleUploadDoc = async () => {
     if (!uploadForm.name || !id) return;
@@ -1445,7 +1443,7 @@ export default function DirectoryPersonPage() {
 
       {/* Upload Document Dialog */}
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
-        <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+        <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
           <DialogHeader>
             <DialogTitle className="text-base font-semibold flex items-center gap-2">
               <Upload size={14} className="text-brand-red" /> Upload Document

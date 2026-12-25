@@ -107,7 +107,7 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
 
   return (
     <Dialog open={!!adj} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="bg-bg-elevated border-border-main sm:max-w-lg max-h-[92vh] overflow-y-auto">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2"><SlidersHorizontal size={15} className="text-brand-red" /> Adjustment · {techName}</DialogTitle>
           <DialogDescription>{adj.status ? adjustmentForText(adj) : 'Record only'}{adj.techNote ? ` — “${adj.techNote}”` : ''}</DialogDescription>

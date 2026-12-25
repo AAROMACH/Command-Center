@@ -633,7 +633,7 @@ export function DispatchPageClient() {
         </div>
 
         <TabsContent value="requests" className="mt-0">
-           <RequestsTabs serviceRequests={filteredRequests} workOrders={allWorkOrders} />
+           <RequestsTabs serviceRequests={filteredRequests} allRequests={allRequests} workOrders={[...allWorkOrders, ...allAssignments]} />
         </TabsContent>
 
         <TabsContent value="dispatch" className="mt-0">

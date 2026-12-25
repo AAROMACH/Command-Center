@@ -21,6 +21,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn, formatCityState } from '@/lib/utils';
 import { useMemo, useState, useEffect } from 'react';
 import { ProjectCard, ProjectTable } from '@/components/project-views';
+import { displayDate } from '@/lib/display-date';
 
 type SortOption = 'name' | 'date' | 'progress' | 'client';
 
@@ -103,21 +104,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
         return projects.slice(start, start + itemsPerPage);
     }, [projects, currentPage, itemsPerPage]);
 
-    const formatDateDisplay = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-          const parts = dateStr.split(/[-/]/);
-          let d;
-          if (parts[0].length === 4) { d = new Date(dateStr); } 
-          else { 
-            const [m, day, y] = parts;
-            d = new Date(`${y}-${m}-${day}T12:00:00`);
-          }
-          return format(d, 'MM-dd-yyyy');
-        } catch (e) {
-          return dateStr;
-        }
-    };
+    const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
     
     if (projects.length === 0) {
         return (

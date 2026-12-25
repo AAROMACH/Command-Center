@@ -505,7 +505,7 @@ export function PriceDocEditor({
 
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className={cn('bg-bg-elevated border-2 max-w-3xl max-h-[92vh] overflow-y-auto pt-7', DOC_BRAND[kind].frame)}>
+      <DialogContent keepInput className={cn('bg-bg-elevated border-2 max-w-3xl max-h-[92vh] overflow-y-auto pt-7', DOC_BRAND[kind].frame)}>
         <DialogHeader className="text-left space-y-2">
           <DocKindHeader kind={kind}>{headerExtra}</DocKindHeader>
           <DialogTitle className="text-base font-semibold">{title}</DialogTitle>

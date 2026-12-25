@@ -30,7 +30,7 @@ export function ProjectWindowAction({ entry, today = projectDateKey() }: { entry
 export function ScheduledProjectCard({ entry, today = projectDateKey() }: { entry: ProjectScheduleEntry; today?: string }) {
   return <article className="rounded-xl border border-border-main bg-bg-secondary p-4 shadow-sm space-y-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-full sm:basis-0">
         <span className="cell-id">{entry.projectId.toUpperCase()}</span>
         <Link href={`/tech/projects/${encodeURIComponent(entry.projectId)}`} className="block mt-1 text-[14px] font-semibold leading-snug text-text-primary hover:underline break-words">{entry.name}</Link>
         <p className="text-[12px] text-text-muted break-words">{entry.client}</p>

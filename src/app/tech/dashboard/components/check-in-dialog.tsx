@@ -172,7 +172,7 @@ export function CheckInDialog({ isOpen, setIsOpen, workOrders, projects }: Check
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-[600px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl text-left">
+            <DialogContent keepInput className="sm:max-w-[600px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl text-left">
                 <DialogHeader className="p-6 pb-2 text-left">
                     <div className="flex items-center gap-2 mb-1 text-left">
                         <Navigation className="text-brand-red h-5 w-5" />

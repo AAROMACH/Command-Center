@@ -107,8 +107,8 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <aside className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className="min-w-0 space-y-2 lg:sticky lg:top-4 lg:self-start">
         <SearchField value={q} onChange={setQ} placeholder="Search the manual" />
         <nav className="rounded-xl border border-border-sub bg-bg-secondary p-1.5 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
           {shown.map(s => (
@@ -179,7 +179,7 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
       )}
 
       <Dialog open={!!draft} onOpenChange={v => !v && !busy && setDraft(null)}>
-        <DialogContent className="sm:max-w-3xl max-h-[92svh] overflow-y-auto">
+        <DialogContent keepInput className="sm:max-w-3xl max-h-[92svh] overflow-y-auto">
           <DialogHeader className="text-left"><DialogTitle>{draft?.isNew ? 'New section' : `Edit ${draft?.title || ''}`}</DialogTitle></DialogHeader>
           {draft && (
             <div className="space-y-3">

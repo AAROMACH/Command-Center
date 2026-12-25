@@ -308,7 +308,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
 
             {/* Add part dialog */}
             <Dialog open={partOpen} onOpenChange={setPartOpen}>
-                <DialogContent className="sm:max-w-lg">
+                <DialogContent keepInput className="sm:max-w-lg">
                     <DialogHeader className="text-left">
                         <DialogTitle>Add materials & parts</DialogTitle>
                         <DialogDescription>{quote ? `Added to quote ${quote.quoteNumber} at its price-book sell price, so it's billed on the invoice. Its cost counts in project costs.` : 'No quote linked — it counts in project costs only. Link a quote to bill it.'}</DialogDescription>

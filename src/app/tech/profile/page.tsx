@@ -699,7 +699,7 @@ export default function TechProfilePage() {
 
             {/* Document Upload Dialog */}
             <Dialog open={uploadDocOpen} onOpenChange={setUploadDocOpen}>
-                <DialogContent className="sm:max-w-[460px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[460px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <FileText size={16} className="text-brand-red" /> Upload a document
@@ -748,7 +748,7 @@ export default function TechProfilePage() {
 
             {/* Time Off Dialog */}
             <Dialog open={isTimeOffDialogOpen} onOpenChange={setIsTimeOffDialogOpen}>
-                <DialogContent className="sm:max-w-[440px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[440px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <CalendarIcon size={16} className="text-brand-red" /> Request time off

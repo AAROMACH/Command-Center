@@ -750,7 +750,7 @@ export default function AdminMessagingPage() {
 
       {/* Broadcast Dialog */}
       <Dialog open={isBroadcasting} onOpenChange={setIsBroadcasting}>
-        <DialogContent className="bg-bg-elevated border-border-main max-w-lg">
+        <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg">
           <DialogHeader>
             <div className="flex items-center gap-2">
               <Radio className="text-brand-red h-5 w-5" />

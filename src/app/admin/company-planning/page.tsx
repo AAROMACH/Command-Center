@@ -266,7 +266,7 @@ export default function CompanyPlanningPage() {
 
             {/* Add Goal Dialog */}
             <Dialog open={goalDialogOpen} onOpenChange={setGoalDialogOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-[13px] font-bold flex items-center gap-2">
                             <Flag size={14} className="text-brand-red" /> Add Strategic Goal
@@ -306,7 +306,7 @@ export default function CompanyPlanningPage() {
 
             {/* Add Milestone Dialog */}
             <Dialog open={milestoneDialogOpen} onOpenChange={setMilestoneDialogOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-[13px] font-bold flex items-center gap-2">
                             <Milestone size={14} className="text-brand-red" /> Add Milestone
@@ -346,7 +346,7 @@ export default function CompanyPlanningPage() {
 
             {/* Add Recurring Task Dialog */}
             <Dialog open={taskDialogOpen} onOpenChange={setTaskDialogOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-[13px] font-bold flex items-center gap-2">
                             <RefreshCw size={14} className="text-brand-red" /> Add Recurring Task

@@ -67,7 +67,7 @@ function ReviewDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => v
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !sending) onClose(); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent keepInput className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>Request an invoice review</DialogTitle>
           <DialogDescription>Send invoice {invoice.invoiceNumber} to a coworker in Messages for a read-only review.</DialogDescription>

@@ -85,7 +85,7 @@ export function LogTripDialog({ open, onClose, technicianId, technicianName }: P
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="bg-bg-secondary border-border-main max-w-md">
+      <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold text-text-primary">
             <Car size={16} className="text-brand-red" />

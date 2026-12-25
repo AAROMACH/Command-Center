@@ -247,7 +247,7 @@ export function ImportLeadsDialog({ open, onClose, currentUserId, currentUserNam
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="bg-bg-elevated border-border-main sm:max-w-2xl max-h-[85vh] flex flex-col p-0">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main sm:max-w-2xl max-h-[85vh] flex flex-col p-0">
         <DialogHeader className="p-6 pb-4 border-b border-border-sub">
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             <Upload size={14} className="text-brand-red" /> Import leads

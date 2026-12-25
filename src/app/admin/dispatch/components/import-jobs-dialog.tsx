@@ -278,7 +278,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) handleReset(); setIsOpen(open); }}>
-      <DialogContent className="sm:max-w-[860px] bg-bg-elevated border-border-default max-h-[90vh] flex flex-col p-0 shadow-2xl">
+      <DialogContent keepInput className="sm:max-w-[860px] bg-bg-elevated border-border-default max-h-[90vh] flex flex-col p-0 shadow-2xl">
         <DialogHeader className="p-6 pb-2">
           <div className="flex items-center gap-2 mb-1">
             <ImportIcon className="text-brand-red h-5 w-5" />

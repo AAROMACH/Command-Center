@@ -266,7 +266,7 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
 
             {/* ASSET NAMING TERMINAL */}
             <Dialog open={isNamingOpen} onOpenChange={setIsNamingOpen}>
-                <DialogContent className="sm:max-w-[450px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[450px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1">
                             <Type className="text-brand-red h-5 w-5" />

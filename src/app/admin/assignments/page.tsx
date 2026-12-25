@@ -104,6 +104,7 @@ import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { JobNumbers } from '@/components/work-order-id';
 import { jobTechId, isArchivedJob, isCompletedJob, jobDateTimeValue, archiveJobRecord, JOB_STATUS_OPTIONS, compareJobStatus, jobMatchesSearch } from '@/lib/jobs';
 import { syncWeeklyLogForAdminStatusEdit, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
+import { displayDate } from '@/lib/display-date';
 
 const ADMIN_SORT_OPTIONS: SortOptionDef[] = [
   { value: 'date', label: 'Date' },
@@ -374,10 +375,7 @@ export default function AssignmentsHubPage() {
   const clearSelection = () => setSelectedIds(new Set());
   const archivableSelected = selectedRows.filter(wo => !wo.archived);
 
-  const formatDateDisplay = (dateStr: string) => {
-    const woDate = parseTacticalDate(dateStr);
-    return woDate ? format(woDate, 'MM-dd-yyyy') : dateStr;
-  };
+  const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
   // Clicking a date column header sorts by date and toggles latest/earliest.
   const toggleDateSort = () => {
@@ -1096,7 +1094,7 @@ export default function AssignmentsHubPage() {
         />
         
         <Dialog open={isEditDialogOpen} onOpenChange={(open) => { if(!open) { setSelectedJob(null); setEditedOrder(null); } setIsEditDialogOpen(open); }}>
-          <DialogContent className="sm:max-w-[700px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl text-left">
+          <DialogContent keepInput className="sm:max-w-[700px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl text-left">
               <DialogHeader className="p-6 pb-2 text-left border-b border-border-sub bg-bg-tertiary/30">
                 <div className="flex items-center justify-between text-left">
                     <div className="space-y-1 text-left">

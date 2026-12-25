@@ -80,7 +80,7 @@ export function CloseDealDialog({ lead, outcome, currentUserId, quotes = [], sur
 
   return (
     <Dialog open onOpenChange={v => !v && onClose()}>
-      <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             {won ? <CheckCircle2 size={14} className="text-text-green" /> : <XCircle size={14} className="text-text-red" />}

@@ -1040,7 +1040,7 @@ export default function ClientWorkspacePage() {
 
             {/* Add Contact Dialog */}
             <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-md">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <User size={14} className="text-brand-red" /> Add Contact
@@ -1113,7 +1113,7 @@ export default function ClientWorkspacePage() {
 
             {/* Upload Client Document Dialog */}
             <Dialog open={cdocOpen} onOpenChange={setCdocOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Upload size={14} className="text-brand-red" /> Upload Document
@@ -1151,7 +1151,7 @@ export default function ClientWorkspacePage() {
 
             {/* Edit Client Dialog */}
             <Dialog open={editClientOpen} onOpenChange={setEditClientOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <PenLine size={14} className="text-brand-red" /> Edit Client

@@ -3,7 +3,8 @@
 import { salesOwnDocumentsOnly } from '@/lib/sales-document-access';
 import { onSalesDocumentSnapshot } from '@/lib/sales-document-snapshot';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRecordLink } from '@/hooks/use-record-link';
 import { FileText, Pencil, Plus, Receipt } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/auth-context';
@@ -69,6 +70,15 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
       error => { setLoading(false); setError(error.code === 'permission-denied' ? 'Your account can’t read invoices.' : error.message); });
   }, [user?.id, salesOwner]);
 
+  // An alert about one invoice: mark it and bring it into view.
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const openLinked = useCallback((i: Invoice) => {
+    setLinkedId(i.id);
+    setTimeout(() => document.getElementById(`invoice-${i.id}`)?.scrollIntoView({ block: 'center' }), 100);
+  }, []);
+  const linkUnavailable = useCallback(() => toast({ title: 'Invoice unavailable', description: 'This invoice is no longer available to your account.' }), [toast]);
+  useRecordLink('invoice', invoices, !loading, openLinked, linkUnavailable);
+
   const rows = useMemo(() => {
     return invoices
       .filter(i => i.status !== 'void' && i.status !== 'paid')
@@ -110,7 +120,7 @@ export function SalesInvoicesPanel({ search = '', canCreate = false, canSend = f
       {rows.map(i => {
         const mayAct = canSend || (canCreate && mine(i) && i.status === 'draft' && i.approval?.status !== 'approved');
         return (
-        <div key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5">
+        <div key={i.id} id={`invoice-${i.id}`} className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border-sub border-l-4 border-l-text-green bg-bg-secondary px-4 py-2.5', i.id === linkedId && 'ring-2 ring-accent-gold')}>
           <div className="min-w-0 flex-1 basis-[200px]">
             <p className="text-[13px] font-semibold text-text-primary truncate">{invoiceTitle(i) || 'Untitled invoice'}</p>
             {/* Issued as well as due: "due the 15th" means nothing without

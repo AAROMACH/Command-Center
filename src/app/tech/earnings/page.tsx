@@ -662,7 +662,7 @@ export default function TechEarningsPage() {
 
             {/* UNIFIED REIMBURSEMENT DIALOG */}
             <Dialog open={isReimDialogOpen} onOpenChange={setIsReimDialogOpen}>
-                <DialogContent className="sm:max-w-[520px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[520px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Receipt size={16} className="text-brand-red" /> Add reimbursement

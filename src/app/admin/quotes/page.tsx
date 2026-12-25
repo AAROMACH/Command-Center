@@ -687,7 +687,7 @@ function QuoteDetailDialog({
       </DialogContent>
     </Dialog>
       <Dialog open={!!sendTo} onOpenChange={v => !v && setSendTo(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent keepInput className="sm:max-w-md">
           <DialogHeader className="text-left"><DialogTitle>Send quote {quote.quoteNumber}</DialogTitle></DialogHeader>
           <p className="text-[12px] text-text-muted">Everyone below gets the quote email with the link to review and approve it.</p>
           <RecipientsField value={sendTo || ['']} onChange={setSendTo} disabled={acting} options={sendOptions} why={sendWhy} />
@@ -844,11 +844,11 @@ function AdminQuotesPageContent() {
   });
   const invoiceTarget = useSearchParams().get('invoice');
   useEffect(() => {
-    if (invoiceTarget && !inSalesPortal) {
+    if (invoiceTarget && (!inSalesPortal || canSendInvoices || canCreateInvoices)) {
       setSelectedQuoteId(null);
       setTab('invoices');
     }
-  }, [invoiceTarget, inSalesPortal, setTab]);
+  }, [invoiceTarget, inSalesPortal, canSendInvoices, canCreateInvoices, setTab]);
 
   // Search + sort apply to every tab; tab counts follow the search.
   const shown = useMemo(() => {

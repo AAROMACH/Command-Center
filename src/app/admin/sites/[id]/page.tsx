@@ -9,7 +9,7 @@ import { isLiveSubscription, SUBSCRIPTION_STATUS_LABELS } from '@/lib/billing';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, collection, query, where, addDoc, updateDoc, deleteDoc, getDocs } from 'firebase/firestore';
 import type { Site, SiteNote, WorkOrder, Technician } from '@/lib/types';
@@ -33,6 +33,7 @@ type Tab = typeof TABS[number];
 
 export default function SiteDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const siteId = params.id as string;
   const [site, setSite] = useState<Site | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('Site Info');
@@ -53,6 +54,10 @@ export default function SiteDetailPage() {
     const unsubSite = onSnapshot(doc(db, 'sites', siteId), (snap) => {
       if (snap.exists()) {
         const data = { ...snap.data(), id: snap.id } as Site;
+        // The client's own site page is the current one (documents, invoices,
+        // working notes). This one stays only for sites with no client account.
+        const owner = (data as { clientId?: string }).clientId;
+        if (owner) { router.replace(`/admin/clients/${owner}/sites/${siteId}`); return; }
         setSite(data);
         setEditForm(data);
       }
@@ -72,11 +77,12 @@ export default function SiteDetailPage() {
       (snap) => {
         const ns = snap.docs.map(d => ({ ...d.data(), id: d.id } as SiteNote));
         setNotes(ns.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-      }
+      },
+      () => {},
     );
 
     return () => { unsubSite(); unsubWO(); unsubAsg(); unsubNotes(); };
-  }, [siteId]);
+  }, [siteId, router]);
 
   useEffect(() => {
     if (!site) return;

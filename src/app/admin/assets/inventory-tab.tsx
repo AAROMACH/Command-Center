@@ -347,7 +347,7 @@ function InventoryItemDialog({ open, item, categories, actorName, onClose }: {
 
     return (
         <Dialog open={open} onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">{item ? 'Edit inventory item' : 'Add inventory item'}</DialogTitle>
                     <DialogDescription className="text-[11px]">Stock on hand. What we charge clients is set in the price book.</DialogDescription>
@@ -422,7 +422,7 @@ function StockChangeDialog({ item, dir, actorName, onClose }: { item: InventoryI
     };
     return (
         <Dialog open onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">{dir === 'in' ? 'Receive stock' : 'Use stock'}</DialogTitle>
                     <DialogDescription className="text-[11px]">{item.name} · on hand {qty(item.quantityOnHand)} {item.unitType}</DialogDescription>
@@ -493,7 +493,7 @@ export function ReceiptToStockDialog({ draft, items, categories, actorName, onCl
 
     return (
         <Dialog open={!!draft} onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">Add purchase to inventory</DialogTitle>
                     <DialogDescription className="text-[11px]">From receipt: {draft?.label}</DialogDescription>

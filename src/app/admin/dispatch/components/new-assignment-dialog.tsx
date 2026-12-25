@@ -286,7 +286,7 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
   return (
     <>
         <Dialog open={isOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsOpen(open); }}>
-          <DialogContent 
+          <DialogContent keepInput 
             className="sm:max-w-[650px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto p-0 shadow-2xl text-left"
             onPointerDownOutside={(e) => {
               if (e.target instanceof Element && e.target.closest('.pac-container')) {

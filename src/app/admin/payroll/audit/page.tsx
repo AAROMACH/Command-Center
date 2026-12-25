@@ -1208,7 +1208,7 @@ function PayrollAuditPageContent() {
 
             {/* Add Adjustment Dialog */}
             <Dialog open={adjustDialogOpen} onOpenChange={setAdjustDialogOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <SlidersHorizontal size={14} className="text-brand-red" /> Add adjustment

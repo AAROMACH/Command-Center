@@ -1417,7 +1417,7 @@ export default function AssetsAndMaterialsPage() {
 
             {/* ── Assign Dialog ────────────────────────────────────────────── */}
             <Dialog open={assignOpen} onOpenChange={open => { if (!open) { setAssignOpen(false); setAssignForm({ ...EMPTY_ASSIGN_FORM }); } }}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold">Assign asset</DialogTitle>
                         {selectedAsset && <p className="text-[12px] text-text-muted mt-1">{selectedAsset.name}</p>}
@@ -1467,7 +1467,7 @@ export default function AssetsAndMaterialsPage() {
 
             {/* ── Return Dialog ─────────────────────────────────────────────── */}
             <Dialog open={returnOpen} onOpenChange={open => { if (!open) { setReturnOpen(false); setReturnForm({ ...EMPTY_RETURN_FORM }); } }}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold">Return asset</DialogTitle>
                         {selectedAsset && <p className="text-[12px] text-text-muted mt-1">{selectedAsset.name} — currently with {selectedAsset.assignedUserName}</p>}
@@ -1500,7 +1500,7 @@ export default function AssetsAndMaterialsPage() {
 
             {/* ── Add / Edit Asset Dialog ───────────────────────────────────── */}
             <Dialog open={assetFormOpen} onOpenChange={open => { if (!open) { setAssetFormOpen(false); setEditingAsset(false); setEditingAssetId(null); setAssetForm({ ...EMPTY_ASSET_FORM }); setReceiptLink(null); } }}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold">{editingAsset ? 'Edit asset' : receiptLink ? 'Add purchase to inventory' : 'Add asset'}</DialogTitle>
                         {receiptLink && (
@@ -1720,7 +1720,7 @@ export default function AssetsAndMaterialsPage() {
 
             {/* ── Add / Edit Material Dialog ────────────────────────────────── */}
             <Dialog open={matFormOpen} onOpenChange={open => { if (!open) closeMatForm(); }}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold">{editingMat ? 'Edit material' : 'Add material'}</DialogTitle>
                     </DialogHeader>

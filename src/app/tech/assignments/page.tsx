@@ -55,24 +55,9 @@ import { PageHeader } from '@/components/page-header';
 import { EmptyState, PageLoading } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { techDisplayName } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
 
-const formatDateStr = (dateStr: string) => {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        if (parts[0].length === 4) {
-            return format(parseISO(dateStr), "MM-dd-yyyy");
-        } else {
-            const [m, d, y] = parts;
-            if (y && m && d) {
-                return `${m.padStart(2, '0')}-${d.padStart(2, '0')}-${y}`;
-            }
-        }
-        return dateStr;
-    } catch (e) {
-        return dateStr;
-    }
-};
+const formatDateStr = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 const TECH_SORT_OPTIONS: SortOptionDef[] = [
     { value: 'date', label: 'Date' },

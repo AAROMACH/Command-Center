@@ -15,6 +15,9 @@ test('record alerts retain portal-specific destinations and identifiers', () => 
   assert.equal(entityHref('sales', 'quote', 'q1'), '/sales/quotes?quote=q1');
   assert.equal(entityHref('admin', 'quote', 'q1'), '/admin/quotes?quote=q1');
   assert.equal(entityHref('admin', 'invoice', 'i1'), '/admin/quotes?tab=invoices&invoice=i1');
+  assert.equal(entityHref('client', 'quote', 'q1'), '/client/quotes?quote=q1');
+  assert.equal(entityHref('client', 'invoice', 'i1'), '/client/financials?invoice=i1');
+  assert.equal(entityHref('sales', 'invoice', 'i1'), '/sales/quotes?tab=invoices&invoice=i1');
   assert.equal(entityHref('sales', 'lead', 'l1'), '/sales/pipeline?lead=l1');
   assert.equal(entityHref('admin', 'lead', 'l1'), '/admin/crm?lead=l1');
   assert.equal(entityHref('tech', 'assignment', 'a1'), '/tech/assignments/a1');

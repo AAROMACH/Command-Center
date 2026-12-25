@@ -401,7 +401,7 @@ export default function AccountsPage() {
 
       {/* Company form */}
       <Dialog open={!!companyForm} onOpenChange={v => !v && setCompanyForm(null)}>
-        <DialogContent className="bg-bg-secondary border-border-main max-w-lg">
+        <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-lg">
           <DialogHeader><DialogTitle className="text-base font-semibold">{companyForm?.id ? 'Edit account' : 'New account'}</DialogTitle></DialogHeader>
           {companyForm && (
             <div className="space-y-3 py-2">
@@ -432,7 +432,7 @@ export default function AccountsPage() {
 
       {/* Contact form */}
       <Dialog open={!!contactForm} onOpenChange={v => !v && setContactForm(null)}>
-        <DialogContent className="bg-bg-secondary border-border-main max-w-lg">
+        <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-lg">
           <DialogHeader><DialogTitle className="text-base font-semibold">{contactForm?.id ? 'Edit contact' : 'Add contact'}</DialogTitle></DialogHeader>
           {contactForm && (
             <div className="space-y-3 py-2">

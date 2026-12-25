@@ -413,7 +413,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v && !saving) onClose(); }}>
-      <DialogContent className="bg-bg-elevated border-border-main max-w-3xl p-0 gap-0 overflow-hidden max-h-[90vh] flex flex-col">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-3xl p-0 gap-0 overflow-hidden max-h-[90vh] flex flex-col">
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-border-sub shrink-0">
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             <User size={14} className="text-brand-red" />

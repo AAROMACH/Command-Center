@@ -86,27 +86,9 @@ import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { computeSla, slaStatusColor, formatSlaCountdown } from '@/lib/sla';
 import { auditFieldChange } from '@/lib/audit';
 import { moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
+import { displayDate } from '@/lib/display-date';
 
-const formatDateDisplay = (dateStr: string) => {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        let d: Date;
-        if (parts[0].length === 4) {
-            d = new Date(dateStr + 'T12:00:00');
-        } else {
-            const [m, day, y] = parts;
-            if (y && m && day) {
-                d = new Date(`${y}-${m}-${day}T12:00:00`);
-            } else {
-                return dateStr;
-            }
-        }
-        return format(d, 'MM-dd-yyyy');
-    } catch (e) {
-        return dateStr;
-    }
-};
+const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 type WorkOrdersTableProps = {
   workOrders: WorkOrder[];
@@ -769,7 +751,7 @@ export const WorkOrdersTable = React.memo(({
       </Dialog>
 
       <Dialog open={isEditDialogOpen} onOpenChange={(open) => { if(!open) { setSelectedOrder(null); setEditedOrder(null); } setIsEditDialogOpen(open); }}>
-        <DialogContent className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
+        <DialogContent keepInput className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
             <DialogHeader className="p-4 sm:p-6 pb-2 text-left border-b border-border-sub bg-bg-tertiary/30 text-left">
                 <div className="flex items-center justify-between">
                     <div className="space-y-1 text-left">

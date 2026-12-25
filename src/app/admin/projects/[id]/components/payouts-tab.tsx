@@ -475,7 +475,7 @@ export function PayoutsTab({ projectId, technicians, currentUserId }: Props) {
 
       {/* Add Manual Payout Dialog */}
       <Dialog open={isAddOpen} onOpenChange={v => !v && setIsAddOpen(false)}>
-        <DialogContent className="bg-bg-secondary border-border-main max-w-md">
+        <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-sm font-bold">
               <Banknote size={16} className="text-brand-red" />

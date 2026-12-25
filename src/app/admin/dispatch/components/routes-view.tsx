@@ -369,7 +369,7 @@ export function RoutesView({ routes, allJobPool, assignments, technicians, onWor
 
       {/* New Route dialog */}
       <Dialog open={isNewRouteOpen} onOpenChange={setIsNewRouteOpen}>
-        <DialogContent>
+        <DialogContent keepInput>
           <DialogHeader>
             <DialogTitle>New route</DialogTitle>
             <DialogDescription>Name this route to start grouping jobs into it.</DialogDescription>

@@ -2,9 +2,11 @@
 import { useSessionState } from '@/hooks/use-session-state';
 
 import { useAuth } from '@/contexts/auth-context';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ClientPlanCard, useClientPlan } from '@/components/client-plan-card';
-import { useState, useEffect, useMemo } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
+import { clearRecordLink } from '@/hooks/use-record-link';
+import { InvoiceDialog } from './invoice-dialog';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import { db } from "@/lib/firebase";
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
@@ -20,7 +22,6 @@ import {
     Coins,
     ArrowUpRight,
     CheckCircle2,
-    ExternalLink,
     Banknote,
     Activity,
     Briefcase,
@@ -29,12 +30,13 @@ import {
     Mail,
     Clock,
 } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
-import { money } from '@/lib/financial-summary';
-import { invoicePaid, outstandingTotal } from '@/lib/invoice-balance';
+import { formatMoney } from '@/lib/billing';
+import { displayDate } from '@/lib/display-date';
+import { invoiceBalance, invoicePaid, outstandingTotal } from '@/lib/invoice-balance';
+import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
 import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
@@ -50,6 +52,10 @@ import { paymentTermsLabel, normalizeTerms } from '@/lib/quote-deposit';
 const invLabel = (n?: string) => (n || '').toUpperCase().startsWith('INV') ? (n || '') : `INV-${n || ''}`;
 
 export default function ClientFinancialsPage() {
+    return <Suspense fallback={null}><ClientFinancialsContent /></Suspense>;
+}
+
+function ClientFinancialsContent() {
     // Signed-in client from Firebase Auth (sessionStorage is per-tab, so a
     // new tab showed nothing).
     const { user: currentUser } = useAuth();
@@ -62,12 +68,16 @@ export default function ClientFinancialsPage() {
 
     useEffect(() => { setMounted(true); }, []);
     const myInvoices = useClientInvoices(currentUser);
+    // ?invoice= opens one invoice: from a row here, or an alert or email.
+    const openId = useSearchParams().get('invoice');
+    const openInvoice = myInvoices.find(inv => inv.id === openId) || null;
+    const showInvoice = (id: string) => router.push(`/client/financials?invoice=${encodeURIComponent(id)}`, { scroll: false });
 
     const statusOptions = useMemo(() => {
         const counts = new Map<string, number>();
         myInvoices.forEach(inv => { const st = (inv.status || '').toLowerCase(); if (st) counts.set(st, (counts.get(st) || 0) + 1); });
         return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))
-            .map(([value, n]) => ({ value, label: `${statusLabel(value)} (${n})` }));
+            .map(([value, n]) => ({ value, label: `${value === 'partial' ? 'Part paid' : statusLabel(value)} (${n})` }));
     }, [myInvoices]);
 
     const filteredInvoices = useMemo(() => {
@@ -142,8 +152,8 @@ export default function ClientFinancialsPage() {
             />
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <StatCard label="Balance due" icon={ArrowUpRight} value={`$${metrics.outstanding.toLocaleString()}`} sub="Sent and overdue invoices" />
-                <StatCard label="Paid" icon={CheckCircle2} tone="done" value={`$${metrics.paid.toLocaleString()}`} sub="Invoices paid in full" />
+                <StatCard label="Balance due" icon={ArrowUpRight} tone={metrics.outstanding > 0 ? 'progress' : 'done'} value={formatMoney(metrics.outstanding)} sub="Still owed on open invoices" />
+                <StatCard label="Paid" icon={CheckCircle2} tone="done" value={formatMoney(metrics.paid)} sub="Received to date, part payments included" />
                 <StatCard
                     label="Service plan"
                     icon={Coins}
@@ -180,7 +190,7 @@ export default function ClientFinancialsPage() {
                             <TableRow className="hover:bg-transparent border-border-sub">
                                 <TableHead className="pl-6">Invoice #</TableHead>
                                 <TableHead>For</TableHead>
-                                <TableHead>Issued</TableHead>
+                                <TableHead className="hidden sm:table-cell">Issued</TableHead>
                                 <TableHead>Status</TableHead>
                                 <TableHead className="text-right">Total</TableHead>
                                 <TableHead className="text-right pr-6"><span className="sr-only">Open</span></TableHead>
@@ -191,7 +201,7 @@ export default function ClientFinancialsPage() {
                                 const source = getInvoiceSource(invoice);
                                 const SourceIcon = source.icon;
                                 return (
-                                    <TableRow key={invoice.id} className="border-border-sub hover:bg-bg-tertiary transition-colors group">
+                                    <TableRow key={invoice.id} onClick={() => showInvoice(invoice.id)} className="cursor-pointer border-border-sub hover:bg-bg-tertiary transition-colors group">
                                         <TableCell className="pl-6 text-left">
                                             <p className="font-mono text-xs font-semibold text-text-primary">{invLabel(invoice.invoiceNumber)}</p>
                                         </TableCell>
@@ -205,19 +215,22 @@ export default function ClientFinancialsPage() {
                                                 {source.id && <span className="font-mono text-[11px] text-text-muted">{source.id.toUpperCase()}</span>}
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-left">
-                                            <p className="text-[13px] text-text-secondary">{invoice.issueDate || '—'}</p>
+                                        <TableCell className="hidden text-left sm:table-cell">
+                                            <p className="text-[13px] text-text-secondary">{displayDate(invoice.issueDate)}</p>
+                                            {invoiceBalance(invoice) > 0 && invoice.dueDate && <p className="text-[12px] text-text-muted">Due {displayDate(invoice.dueDate)}</p>}
                                         </TableCell>
                                         <TableCell className="text-left">
-                                            <StatusBadge kind="invoice" value={invoice.status} />
+                                            <StatusBadge kind="invoice" value={invoice.status} label={invoice.status === 'partial' ? 'Part paid' : undefined} />
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            <p className="text-[13px] font-mono font-semibold text-text-primary">${(invoice.total ?? 0).toLocaleString()}</p>
+                                            <p className="text-[13px] font-mono font-semibold text-text-primary">{formatMoney(Number(invoice.total) || 0)}</p>
+                                            {invoice.status === 'partial' && <p className="text-[12px] text-text-muted">{formatMoney(invoiceBalance(invoice))} left</p>}
                                         </TableCell>
                                         <TableCell className="text-right pr-6">
                                             <div className="flex justify-end gap-2">
-                                                <Button variant="ghost" size="icon" aria-label="Invoice details" className="h-8 w-8 text-text-muted group-hover:text-text-primary transition-colors" onClick={() => toast({ title: "Coming soon", description: "Detailed invoice view is on the way."})}>
-                                                    <ExternalLink className="h-4 w-4" />
+                                                <InvoicePdfButton invoice={invoice} label={null} variant="ghost" className="h-9 w-9 p-0 text-text-muted" />
+                                                <Button variant="ghost" size="icon" aria-label={`Open ${invLabel(invoice.invoiceNumber)}`} className="h-9 w-9 text-text-muted group-hover:text-text-primary transition-colors" onClick={e => { e.stopPropagation(); showInvoice(invoice.id); }}>
+                                                    <ChevronRight className="h-4 w-4" />
                                                 </Button>
                                             </div>
                                         </TableCell>
@@ -244,6 +257,8 @@ export default function ClientFinancialsPage() {
                     <div className="px-4"><ListPager pager={invoicePager} noun="invoices" /></div>
                 </CardContent>
             </Card>
+
+            <InvoiceDialog open={!!openId} invoice={openInvoice} number={invLabel(openInvoice?.invoiceNumber)} onClose={() => clearRecordLink('invoice')} />
 
             {/* Service plan + billing details (was a separate Billing page). */}
             <div id="plan" className="grid grid-cols-1 gap-6 lg:grid-cols-2 scroll-mt-4">

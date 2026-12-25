@@ -267,7 +267,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsOpen(open); }}>
-        <DialogContent 
+        <DialogContent keepInput 
           className="sm:max-w-[600px] bg-bg-elevated border-border-default max-h-[95vh] overflow-y-auto p-0 shadow-2xl text-left"
           onPointerDownOutside={(e) => {
             if (e.target instanceof Element && e.target.closest('.pac-container')) {

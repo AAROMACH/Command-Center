@@ -9,9 +9,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { usePaged, ListPager, PAGE_SIZES_LARGE, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import Link from 'next/link';
 import { db, auth } from '@/lib/firebase';
-import { collection, onSnapshot, doc, updateDoc, setDoc } from 'firebase/firestore';
-import { createDocId } from '@/lib/generateId';
-import { ID_PREFIXES } from '@/lib/constants';
+import { addDoc, collection, doc, updateDoc, setDoc } from 'firebase/firestore';
+import { clientFromIntake, existingClientForIntake } from '@/lib/intake-client';
+import { staffBrief } from '@/components/staff-picker';
 import { NewRequestDialog } from './components/new-request-dialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -35,7 +35,7 @@ import {
   UserCheck, Wrench, Mail, Phone, MapPin, Globe, Building2,
   ExternalLink, Loader2, ArrowUpRight, Download, X,
 } from 'lucide-react';
-import type { ServiceRequest } from '@/lib/types';
+import type { ServiceRequest, Technician } from '@/lib/types';
 import {
   normalizeRequest, formatRequestDate, dateMillis,
   CATEGORY_LABELS, STATUS_LABELS, SOURCE_LABELS,
@@ -103,12 +103,12 @@ function FilterGroup<T extends string>({ label, options, value, onChange }: {
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+    <div className="flex min-w-0 items-center gap-1.5 flex-wrap">
       <span className="text-[10px] font-semibold text-text-muted uppercase tracking-wider mr-0.5">{label}</span>
       {options.map(o => (
         <button key={o.value} type="button" onClick={() => onChange(o.value)}
           className={cn(
-            'text-[12px] font-medium px-2.5 py-1 rounded-full border transition-colors whitespace-nowrap',
+            'text-[12px] font-medium px-3 py-2 sm:px-2.5 sm:py-1 rounded-full border transition-colors whitespace-nowrap',
             value === o.value
               ? 'bg-brand-red/10 text-brand-red border-brand-red/40'
               : 'text-text-muted border-border-sub hover:border-border-main hover:text-text-secondary'
@@ -128,12 +128,14 @@ export default function RequestsPage() {
 
 function RequestsPageContent() {
   const { toast } = useToast();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
   const canManage = hasPermission('admin.requests.manage');
 
   const [clientRequestDocs, setClientRequestDocs] = useState<GlobalRequest[]>([]);
   const [legacyServiceDocs, setLegacyServiceDocs] = useState<GlobalRequest[]>([]);
   const [requestSourcesReady, setRequestSourcesReady] = useState({ client: false, legacy: false });
+  const [people, setPeople] = useState<Technician[]>([]);
+  const [peopleReady, setPeopleReady] = useState(false);
   const [selected, setSelected] = useState<GlobalRequest | null>(null);
   const [acting, setActing] = useState(false);
   const [isNewDialogOpen, setIsNewDialogOpen] = useState(false);
@@ -160,7 +162,8 @@ function RequestsPageContent() {
       snap => { setLegacyServiceDocs(snap.docs.map(d => normalizeRequest(d.data(), d.id, 'serviceRequests'))); setRequestSourcesReady(r => ({ ...r, legacy: true })); },
       err => { console.error('serviceRequests snapshot error', err); setRequestSourcesReady(r => ({ ...r, legacy: true })); },
     );
-    return () => { u1(); u2(); };
+    const u3 = onSharedSnapshot('users', snap => { setPeople(snap.docs.map(d => ({ ...d.data(), id: d.id } as Technician))); setPeopleReady(true); });
+    return () => { u1(); u2(); u3(); };
   }, []);
 
   const allRequests = useMemo(
@@ -245,45 +248,36 @@ function RequestsPageContent() {
     } finally { setActing(false); }
   };
 
-  // Existing intake→client conversion (creates a `clients` record and marks
-  // the request converted), carried over from the previous intake workflow.
+  // Clients live in `users` (see lib/intake-client.ts). Someone already on the
+  // client list is linked instead of added twice.
   const convertToClient = async (req: GlobalRequest) => {
     setActing(true);
     try {
-      const raw = req.raw;
-      const clientId = await createDocId(ID_PREFIXES.CLIENT);
-      await setDoc(doc(db, 'clients', clientId), {
-        companyName: raw.companyName || null,
-        primaryContactName: raw.primaryContactName || null,
-        email: raw.email || null,
-        phoneNumber: raw.phoneNumber || null,
-        companyWebsiteUrl: raw.companyWebsiteUrl || null,
-        industryType: raw.industryType || null,
-        numberOfLocations: raw.numberOfLocations || null,
-        totalEmployeeCount: raw.totalEmployeeCount || null,
-        primaryOperatingRegion: raw.primaryOperatingRegion || null,
-        serviceInterests: raw.serviceInterests || [],
-        subscriptionTier: raw.subscriptionTier || null,
-        preferredCommunicationMethod: raw.preferredCommunicationMethod || null,
-        sourceClientRequestId: req.rawId,
-        status: 'active',
-        portalAccessStatus: 'pending_user_setup',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+      const now = new Date().toISOString();
+      const existing = existingClientForIntake(req.raw, people);
+      const clientId = existing?.id || (await addDoc(collection(db, 'users'), {
+        ...clientFromIntake(req.raw, req.rawId, now),
+        // Whoever added them is their contact here until changed.
+        ...(user ? { accountManagerId: user.id, accountManager: staffBrief(user) } : {}),
+      })).id;
       await updateDoc(doc(db, req.rawCollection, req.rawId), {
         status: 'converted_to_client',
         convertedClientId: clientId,
         reviewedBy: auth.currentUser?.uid || null,
-        reviewedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        reviewedAt: now,
+        updatedAt: now,
       });
-      toast({ title: 'Converted to client', description: `Client record created: ${clientId}` });
-      setSelected(null);
+      const company = existing?.clientCompany || req.companyName || req.displayName;
+      toast(existing
+        ? { title: 'Already a client', description: `This request is now linked to ${company}.` }
+        : { title: 'Client added', description: `${company} is on your client list.` });
     } catch (e: any) {
-      toast({ variant: 'destructive', title: 'Conversion failed', description: e.message });
+      toast({ variant: 'destructive', title: 'Could not add the client', description: e.message });
     } finally { setActing(false); }
   };
+  // Requests converted before this was fixed point at a client nobody can open.
+  const clientMissing = (r: GlobalRequest) => peopleReady && r.category === 'client_intake' && r.status === 'converted'
+    && !people.some(p => p.id === r.convertedClientId);
 
   // Manual request creation reuses the existing dispatch dialog and writes
   // the normalized intake fields.
@@ -305,6 +299,7 @@ function RequestsPageContent() {
   };
 
   const isOpen = (r: GlobalRequest) => r.status === 'new' || r.status === 'pending_review';
+  const hasActions = (r: GlobalRequest) => r.status !== 'converted' || clientMissing(r);
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -567,7 +562,11 @@ function RequestsPageContent() {
                 <div className="space-y-1.5 p-3 rounded-lg bg-bg-tertiary border border-border-sub">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Linked records</p>
                   {selected.convertedClientId && (
-                    <p className="text-[10px] text-text-secondary">Client record: <span className="font-mono text-brand-red">{selected.convertedClientId.toUpperCase()}</span></p>
+                    clientMissing(selected)
+                      ? <p className="text-[12px] text-accent-gold">This was converted, but the client never reached your client list. Use “Add to clients” below.</p>
+                      : <Link href={`/admin/clients/${selected.convertedClientId}`} className="flex items-center gap-1 text-[12px] text-text-secondary hover:text-text-primary">
+                          Client: <span className="font-medium text-brand-red">{people.find(p => p.id === selected.convertedClientId)?.clientCompany || 'Open client'}</span><ArrowUpRight size={12} />
+                        </Link>
                   )}
                   {selected.convertedId && selected.conversionType === 'project' && (
                     <Link href={`/admin/projects/${selected.convertedId}`} className="text-[10px] text-text-secondary hover:text-text-primary flex items-center gap-1">
@@ -590,7 +589,7 @@ function RequestsPageContent() {
               )}
 
               {/* Actions */}
-              {canManage && (
+              {canManage && hasActions(selected) && (
                 <div className="border-t border-border-sub pt-4 space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Actions</p>
                   <div className="grid grid-cols-2 gap-2">
@@ -606,18 +605,18 @@ function RequestsPageContent() {
                         </Button>
                       </>
                     )}
-                    {selected.category === 'client_intake' && selected.status !== 'converted' && (
+                    {selected.category === 'client_intake' && (selected.status !== 'converted' || clientMissing(selected)) && (
                       <Button size="sm" disabled={acting} className="text-[12px] font-semibold h-8 bg-brand-blue hover:bg-brand-blue/90 text-white col-span-2"
                         onClick={() => convertToClient(selected)}>
                         {acting ? <Loader2 size={12} className="mr-1.5 animate-spin" /> : <UserCheck size={12} className="mr-1.5" />}
-                        Convert to client
+                        {selected.status === 'converted' ? 'Add to clients' : 'Convert to client'}
                       </Button>
                     )}
                     {/* Ticket → work order / project conversion lives in the Dispatch
                         Hub requests tab (existing flow) — link there instead of
                         duplicating the conversion dialog. */}
                     {selected.category === 'service_ticket' && selected.status === 'approved' && selected.rawCollection === 'clientRequests' && (
-                      <Link href="/admin/dispatch" className="col-span-2">
+                      <Link href={`/admin/dispatch?tab=requests&request=${encodeURIComponent(selected.rawId)}`} className="col-span-2">
                         <Button size="sm" variant="outline" className="text-[12px] font-semibold h-8 w-full">
                           <Wrench size={12} className="mr-1.5" />Job or quote — in Dispatch<ExternalLink size={10} className="ml-1.5" />
                         </Button>

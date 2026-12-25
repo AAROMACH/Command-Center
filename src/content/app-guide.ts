@@ -261,7 +261,7 @@ export const APP_GUIDES: Guide[] = [
     keywords: 'request service ticket problem broken need help new request',
     steps: [
       { say: 'Open Requests.', path: '/client/tickets' },
-      { say: 'Click New service request, describe it, then Send request.', click: 'New service request' },
+      { say: 'Click New request, describe it, then Send request.', click: 'New request' },
     ],
   },
   {

@@ -67,7 +67,7 @@ export function LogAssignmentDialog({ isOpen, setIsOpen, technicians, projectId,
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-[550px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden flex flex-col">
+            <DialogContent keepInput className="sm:max-w-[550px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden flex flex-col">
                 <DialogHeader className="text-left border-b border-border-sub bg-bg-tertiary/30 p-6">
                     <DialogTitle className="text-lg font-semibold">Log a work session</DialogTitle>
                     <DialogDescription className="text-xs font-bold text-text-muted">Add a work session for project <span className="text-text-primary">{projectId.toUpperCase()}</span>.</DialogDescription>

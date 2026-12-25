@@ -77,6 +77,7 @@ import { canManageProjects, crewFields, isAssignedManager } from '@/lib/project-
 import { NotificationService } from '@/lib/notification-service';
 import { db } from '@/lib/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
+import { displayDate } from '@/lib/display-date';
 
 type ProjectDetailClientProps = {
     project: Project;
@@ -138,13 +139,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
     const isReadOnly = project.status === 'completed';
     const progressColor = progress === 100 ? 'green' : progress > 0 ? 'gold' : 'red';
 
-    const formatDateDisplay = (dateStr: string) => {
-        try {
-          return format(parseISO(dateStr), "MM-dd-yyyy");
-        } catch (e) {
-          return dateStr;
-        }
-    };
+    const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
     // Completing a project drafts its invoice (from the linked quote plus parts
     // added on site), ready to send from the Overview. Admins only — PMs can't
@@ -265,7 +260,7 @@ export function ProjectDetailClient({ project, technicians, documents, timesheet
             </div>
 
             <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-                <DialogContent className="sm:max-w-[900px] bg-bg-elevated border-border-default p-0 flex flex-col max-h-[95vh]">
+                <DialogContent keepInput className="sm:max-w-[900px] bg-bg-elevated border-border-default p-0 flex flex-col max-h-[95vh]">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30">
                         <div className="flex items-center justify-between">
                             <div className="text-left">

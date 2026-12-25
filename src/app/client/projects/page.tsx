@@ -1,6 +1,6 @@
 'use client';
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { clearRecordLink } from '@/hooks/use-record-link';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { projectLead } from '@/components/project-views';
@@ -11,9 +11,12 @@ import { db } from "@/lib/firebase";
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { useClientProjects } from '@/hooks/use-client-data';
 import { useDirectory } from '@/hooks/use-directory';
+import { displayDate } from '@/lib/display-date';
 import type { Project, ProjectDailyLog, Technician } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
+import { statusLabel } from '@/lib/status-styles';
 import { Button } from '@/components/ui/button';
 import { 
     Briefcase, 
@@ -102,14 +105,7 @@ function ClientProjectsContent() {
         return Math.round((completedTasks / totalTasks) * 100);
     };
 
-    const formatDateStr = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-            return dateStr.replace(/-/g, '/');
-        } catch (e) {
-            return dateStr;
-        }
-    };
+    const formatDateStr = (dateStr: string) => displayDate(dateStr, 'To be set');
 
     if (!mounted) return null;
 
@@ -163,6 +159,7 @@ function ClientProjectsContent() {
 }
 
 function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, expandPhases?: boolean }) {
+    const router = useRouter();
     if (projects.length === 0) {
         return (
             <EmptyState icon={Briefcase} title={searching ? 'No projects match your search' : 'No projects here yet'} />
@@ -170,13 +167,14 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
     }
 
     if (viewMode === 'list') {
+        const open = (id: string) => router.push(`/client/projects?project=${encodeURIComponent(id)}`, { scroll: false });
         return (
             <div className="space-y-1">
                 {projects.map(project => {
                     const progress = getProjectProgress(project);
                     const phaseCount = project.phases?.length || 0;
                     return (
-                        <div key={project.id} className="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary">
+                        <button key={project.id} type="button" onClick={() => open(project.id)} className="flex w-full items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary text-left transition-colors hover:border-text-muted">
                             <div className="flex-1 min-w-0">
                                 <p className="text-[13px] font-semibold text-text-primary truncate">{project.name}</p>
                                 <p className="text-[11px] text-text-muted truncate">
@@ -188,8 +186,8 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                 <Progress value={progress} className="h-1.5 flex-1" />
                                 <span className="text-[11px] font-mono text-text-muted w-8 text-right">{progress}%</span>
                             </div>
-                            <Badge variant={project.status} className="shrink-0 text-[10px] uppercase tracking-wide">{project.status}</Badge>
-                        </div>
+                            <StatusBadge kind="job" value={project.status === 'active' ? 'in-progress' : project.status} label={statusLabel(project.status)} />
+                        </button>
                     );
                 })}
             </div>
@@ -209,9 +207,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                 <div className="space-y-1 text-left">
                                     <div className="flex items-center gap-3 text-left">
                                         <span className="text-[11px] font-semibold text-text-muted font-mono">{(project.id || '').toUpperCase()}</span>
-                                        <Badge variant={project.status} className="text-[10px] uppercase tracking-wide">
-                                            {project.status}
-                                        </Badge>
+                                        <StatusBadge kind="job" value={project.status === 'active' ? 'in-progress' : project.status} label={statusLabel(project.status)} />
                                     </div>
                                     <CardTitle className="text-xl font-semibold text-text-primary text-left">{project.name}</CardTitle>
                                     <div className="flex flex-wrap items-center gap-4 text-[12px] text-text-muted text-left mt-2">

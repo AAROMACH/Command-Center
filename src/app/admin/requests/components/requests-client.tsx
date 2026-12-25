@@ -87,9 +87,11 @@ type RequestsClientProps = {
     requests: ServiceRequest[];
     workOrders?: WorkOrder[];
     isHistory?: boolean;
+    /** Open this one straight away (a link from the Requests page). */
+    openRequest?: ServiceRequest | null;
 };
 
-export function RequestsClient({ requests = [], workOrders = [], isHistory = false }: RequestsClientProps) {
+export function RequestsClient({ requests = [], workOrders = [], isHistory = false, openRequest = null }: RequestsClientProps) {
     const router = useRouter();
     const { toast } = useToast();
     const [selectedRequest, setSelectedRequest] = useState<ServiceRequest | null>(null);
@@ -139,6 +141,10 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
         setSelectedRequest(req);
         setIsReviewOpen(true);
     };
+
+    useEffect(() => {
+        if (openRequest) { setSelectedRequest(openRequest); setIsReviewOpen(true); }
+    }, [openRequest]);
 
     const toggleVerify = (field: string) => {
         setVerifiedFields(prev => {
@@ -247,12 +253,13 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
         if (req.conversionType === 'project') {
             router.push(`/admin/projects/${req.convertedId}`);
         } else {
-            const wo = workOrders.find(w => w.id === req.convertedId);
+            // Assigning the job gives it a new id and keeps the old one in workOrderId.
+            const wo = workOrders.find(w => w.id === req.convertedId || w.workOrderId === req.convertedId || (w as { requestId?: string }).requestId === req.id);
             if (wo) {
                 setLinkedMission(wo);
                 setIsMissionCardOpen(true);
             } else {
-                toast({ variant: 'destructive', title: 'Data mismatch', description: 'The linked job could not be found. It may have been archived.' });
+                toast({ variant: 'destructive', title: 'Job not found', description: 'The job made from this request may have been deleted.' });
             }
         }
     };
@@ -360,7 +367,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
     const formatDateStr = (dateStr: string | undefined) => {
         if (!dateStr) return 'N/A';
         try {
-            return format(parseISO(dateStr), 'MM-dd HH:mm');
+            return format(parseISO(dateStr), 'MMM d, h:mm a');
         } catch (e) {
             return dateStr;
         }
@@ -814,7 +821,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
 
             {/* REJECTION BRIEFING POPUP */}
             <Dialog open={isRejectionDialogOpen} onOpenChange={setIsRejectionDialogOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <ShieldAlert className="text-brand-red h-5 w-5" />
@@ -858,7 +865,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
 
             {/* CONVERSION INITIALIZATION POPUP */}
             <Dialog open={isConversionDialogOpen} onOpenChange={setIsConversionDialogOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1">
                             {conversionType === 'project' ? <Briefcase className="text-accent-gold h-5 w-5" /> : <Wrench className="text-brand-red h-5 w-5" />}

@@ -112,7 +112,7 @@ export function SubscriptionDialog({
 
   return (
     <Dialog open={!!mode} onOpenChange={v => { if (!v && !saving) onClose(); }}>
-      <DialogContent className="sm:max-w-[520px] max-h-[90vh] p-0 flex flex-col bg-bg-elevated border-border-main">
+      <DialogContent keepInput className="sm:max-w-[520px] max-h-[90vh] p-0 flex flex-col bg-bg-elevated border-border-main">
         <DialogHeader className="p-4 sm:p-6 pb-3 border-b border-border-sub text-left">
           <DialogTitle className="text-base font-semibold">{title}</DialogTitle>
           <DialogDescription className="text-xs">

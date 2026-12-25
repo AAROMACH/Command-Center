@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { LEAD_TEAM_ROLES } from '@/lib/project-access';
 import { cn, formatCityState } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
 
 /**
  * The project card and table shared by the admin and tech portals, so both
@@ -30,12 +31,7 @@ export function projectLead(project: Project, people: Technician[]): Technician 
   return (id && people.find(t => t.id === id)) || null;
 }
 
-function formatDate(dateStr?: string) {
-  if (!dateStr) return 'TBD';
-  const p = dateStr.split(/[-/]/);
-  if (p.length !== 3) return dateStr;
-  return p[0].length === 4 ? `${p[1]}-${p[2]}-${p[0]}` : dateStr;
-}
+const formatDate = (dateStr?: string) => displayDate(dateStr, 'TBD');
 
 function LeadChip({ lead, size = 'sm' }: { lead: Technician | null; size?: 'sm' | 'md' }) {
   if (!lead) return <span className="text-[11px] text-text-muted">Lead: unassigned</span>;

@@ -160,7 +160,7 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
         <span className="truncate">{invoice.status === 'draft' ? 'Send' : 'Resend'}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md" onClick={e => e.stopPropagation()}>
+        <DialogContent keepInput className="sm:max-w-md" onClick={e => e.stopPropagation()}>
           <DialogHeader className="text-left">
             <DialogTitle>Send invoice {invoice.invoiceNumber}</DialogTitle>
             <DialogDescription>Check it over — this is what the client sees. Edit to remove items or add a discount, then send.</DialogDescription>

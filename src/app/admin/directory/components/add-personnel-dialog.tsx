@@ -336,7 +336,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsOpen(open); }}>
-      <DialogContent 
+      <DialogContent keepInput 
         className="sm:max-w-[900px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto"
         onPointerDownOutside={(e) => {
           if (e.target instanceof Element && e.target.closest('.pac-container')) {

@@ -1361,7 +1361,7 @@ function TechWeeklyLogPageContent() {
 
             {/* UN-SUBMIT REQUEST DIALOG */}
             <Dialog open={isUnsubmitDialogOpen} onOpenChange={setIsUnsubmitDialogOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <Undo2 className="text-brand-red h-5 w-5" />
@@ -1411,7 +1411,7 @@ function TechWeeklyLogPageContent() {
 
             {/* Post-approval dispute — simple popup for logs that have left Draft. */}
             <Dialog open={isPayrollDisputeOpen} onOpenChange={(open) => { setIsPayrollDisputeOpen(open); if (!open) { setPayrollDisputeReason(''); setPayrollDisputeWorkOrderId(''); setPayrollDisputeNotes(''); } }}>
-                <DialogContent className="sm:max-w-[480px] bg-bg-elevated border-border-default shadow-2xl">
+                <DialogContent keepInput className="sm:max-w-[480px] bg-bg-elevated border-border-default shadow-2xl">
                     <DialogHeader className="text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <AlertTriangle className="text-brand-red h-5 w-5" />
@@ -1934,7 +1934,7 @@ function ReportMissingJobDialog({ isOpen, setIsOpen, onSave }: { isOpen: boolean
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-[600px] bg-bg-elevated border-border-default shadow-2xl">
+            <DialogContent keepInput className="sm:max-w-[600px] bg-bg-elevated border-border-default shadow-2xl">
                 <DialogHeader className="text-left">
                     <div className="flex items-center gap-2 mb-1 text-left">
                         <Search className="text-brand-red h-5 w-5" />

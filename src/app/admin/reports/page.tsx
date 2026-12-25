@@ -108,25 +108,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { isAdmin, isSuperAdmin, isClient } from '@/lib/permissions';
 import { usePenaltyEvents, penaltyPoints } from '@/hooks/use-penalty-events';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
+import { displayDate } from '@/lib/display-date';
 
-const formatDateDisplay = (dateStr: string) => {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        if (parts[0].length === 4) {
-            return format(parseISO(dateStr), "MM-dd-yyyy");
-        } else {
-            const [m, day, y] = parts;
-            if (y && m && day) {
-                return format(new Date(`${y}-${m}-${day}T12:00:00`), 'MM-dd-yyyy');
-            } else {
-                return dateStr;
-            }
-        }
-    } catch (e) {
-        return dateStr;
-    }
-};
+const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 type AuditRange = 'all' | '7d' | '30d' | 'custom';
 
@@ -822,7 +806,7 @@ export default function ActivityAuditPage() {
             </div>
 
             <Dialog open={isBroadcasting} onOpenChange={setIsBroadcasting}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <MessageSquare className="text-brand-red h-5 w-5" />

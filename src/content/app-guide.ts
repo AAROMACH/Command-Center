@@ -148,7 +148,8 @@ export const APP_GUIDES: Guide[] = [
     keywords: 'payroll pay techs weekly logs approve pay out audit',
     steps: [
       { say: 'Open Payroll.', path: '/admin/payroll/audit' },
-      { say: 'Pick the week and tech, check each job, approve, then pay out.' },
+      { say: 'Pick the week and tech and check each job. Hourly and blended Field Nation jobs have their total pay filled in; Verify saves it.' },
+      { say: 'Approve, then pay out.' },
     ],
   },
   {

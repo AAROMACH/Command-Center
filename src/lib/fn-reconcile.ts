@@ -1,6 +1,7 @@
 import type { Technician, WeeklyLog, WorkOrder } from './types';
 import { externalWorkOrderId, normalizeExternalId } from './work-order-identity';
 import { assignedTechOf } from './weekly-log-core';
+import { payFromTerms } from './job-total-pay';
 
 // Field Nation "Work Order Report" CSV vs the app (Payroll → Field Nation check).
 // Read-only: it reports differences, it never changes jobs or logs.
@@ -115,8 +116,6 @@ export type FnReconcile = {
   totals: { rows: number; fnLabor: number; appLabor: number; fnHours: number; logHours: number; issues: number };
 };
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
-
 /**
  * The job's full labor pay for the hours Field Nation logged.
  *
@@ -126,19 +125,9 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
  */
 function appLaborFor(job: WorkOrder, row: FnRow): { amount: number; payMath: string | null } {
   const pay = cents(Number(job.pay) || 0);
-  let worked = pay, payMath = '';
-  if (job.payType === 'hourly') {
-    worked = cents(pay * row.hours);
-    payMath = `${usd(pay)}/hr × ${row.hours.toFixed(2)} h`;
-  } else if (job.payType === 'blended') {
-    const base = Number(job.blendedFixedPay) || pay;
-    const rate = Number(job.blendedHourlyRate) || 0;
-    const extra = Math.max(0, row.hours - (Number(job.blendedIncludedHours) || 0));
-    worked = cents(base + extra * rate);
-    payMath = `${usd(base)} + ${usd(rate)}/hr × ${extra.toFixed(2)} h`;
-  }
-  return Math.abs(row.labor - worked) < Math.abs(row.labor - pay)
-    ? { amount: worked, payMath }
+  const terms = payFromTerms(job, row.hours);
+  return terms && Math.abs(row.labor - terms.amount) < Math.abs(row.labor - pay)
+    ? { amount: terms.amount, payMath: terms.math }
     : { amount: pay, payMath: null };
 }
 

@@ -84,7 +84,7 @@ function LeadCard({ lead, onMoveNext, onOpen, onConvert }: {
       role="group"
       aria-label={lead.companyName}
       className={cn(
-        'rounded-lg border bg-bg-primary hover:border-border-main transition-colors cursor-grab active:cursor-grabbing group touch-none',
+        'rounded-lg border bg-bg-primary hover:border-border-main transition-colors cursor-grab active:cursor-grabbing group md:touch-none',
         stale ? 'border-accent-gold/40' : 'border-border-sub',
         isDragging && 'opacity-60 shadow-xl z-50 relative',
       )}

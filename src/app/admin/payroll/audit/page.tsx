@@ -731,7 +731,7 @@ function PayrollAuditPageContent() {
                     { icon: DollarSign, label: 'Paid', value: `$${cents(totals.paid)}`, tone: 'done' as const },
                     { icon: Clock, label: 'Submitted — awaiting approval', value: `$${cents(totals.pending)}`, tone: 'progress' as const },
                     { icon: DollarSign, label: `Log${totals.count !== 1 ? 's' : ''} shown`, value: String(totals.count), tone: 'neutral' as const },
-                    { icon: AlertTriangle, label: 'Needs a decision', value: String(adjustments.length + heldCount), tone: (adjustments.length + heldCount) ? 'progress' as const : 'neutral' as const },
+                    { icon: AlertTriangle, label: 'Needs a decision', value: String(openDisputes.length + heldCount), tone: (openDisputes.length + heldCount) ? 'progress' as const : 'neutral' as const },
                 ].map(c => (
                     <div key={c.label} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border-sub bg-bg-secondary px-3 py-2 sm:flex-none">
                         <c.icon size={13} className={cn('shrink-0', TONE_TEXT[c.tone])} />

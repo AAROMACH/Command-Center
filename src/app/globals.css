@@ -150,6 +150,7 @@
   }
 
   .dark {
+    color-scheme: dark; /* native date pickers and scrollbars match the theme */
     /* Design System Palette - Dark Mode */
     --bg-primary: #121212;
     --bg-primary-rgb: 18 18 18;

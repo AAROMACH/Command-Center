@@ -36,6 +36,7 @@ import {
   probabilityOf, weightedValue, daysSince, lastTouch, isStale, todayKey, formatMoney,
 } from '@/lib/crm';
 import { changeLeadStage, logLeadActivity, handOffToOps } from '@/lib/crm-actions';
+import { askText } from '@/lib/ask';
 
 const ACTIVITY_ICONS: Record<LeadActivity['type'], React.ElementType> = {
   call: Phone,
@@ -243,10 +244,10 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
               </Badge>
             )}
             <div className="ml-auto flex gap-1.5">
-              <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold uppercase tracking-wider" onClick={() => onEdit(lead)}>
+              <Button size="sm" variant="outline" className="h-7" onClick={() => onEdit(lead)}>
                 <Pencil size={10} className="mr-1.5" /> Edit
               </Button>
-              <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold uppercase tracking-wider" onClick={() => setIsFullDetailOpen(true)}>
+              <Button size="sm" variant="outline" className="h-7" onClick={() => setIsFullDetailOpen(true)}>
                 <Maximize2 size={10} className="mr-1.5" /> Full
                 {(lead.attachments?.length ?? 0) > 0 && (
                   <span className="ml-1.5 inline-flex items-center gap-0.5 text-text-muted"><Paperclip size={9} />{lead.attachments!.length}</span>
@@ -402,14 +403,14 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
               {open ? (
                 <>
                   {nextStage && (
-                    <Button size="sm" variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={() => moveStage(nextStage)} disabled={movingStage}>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => moveStage(nextStage)} disabled={movingStage}>
                       <ArrowRight size={11} className="mr-1.5" /> Move to {STAGE_LABELS[nextStage]}
                     </Button>
                   )}
-                  <Button size="sm" className="h-8 text-[10px] font-bold uppercase tracking-wider bg-text-green/20 hover:bg-text-green/30 text-text-green border border-text-green/30" onClick={() => onCloseDeal(lead, 'won')} disabled={movingStage}>
+                  <Button size="sm" className="h-8 bg-text-green/20 hover:bg-text-green/30 text-text-green border border-text-green/30" onClick={() => onCloseDeal(lead, 'won')} disabled={movingStage}>
                     <CheckCircle2 size={11} className="mr-1.5" /> Mark Won
                   </Button>
-                  <Button size="sm" variant="ghost" className="h-8 text-[10px] font-bold uppercase tracking-wider text-text-muted hover:text-text-red" onClick={() => onCloseDeal(lead, 'lost')} disabled={movingStage}>
+                  <Button size="sm" variant="ghost" className="h-8 text-text-muted hover:text-text-red" onClick={() => onCloseDeal(lead, 'lost')} disabled={movingStage}>
                     <XCircle size={11} className="mr-1.5" /> Mark Lost
                   </Button>
                 </>
@@ -417,7 +418,7 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
                 <>
                   {lead.stage === 'won' && (lead.projectId ? (
                     paths.project(lead.projectId) ? (
-                      <Button size="sm" variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={() => router.push(paths.project(lead.projectId!)!)}>
+                      <Button size="sm" variant="outline" className="h-8" onClick={() => router.push(paths.project(lead.projectId!)!)}>
                         <Briefcase size={11} className="mr-1.5" /> View Project
                       </Button>
                     ) : (
@@ -426,16 +427,16 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
                       </span>
                     )
                   ) : (
-                    <Button size="sm" className="h-8 text-[10px] font-bold uppercase tracking-wider bg-brand-red hover:bg-brand-red/90 text-white" onClick={handOff} disabled={movingStage}>
+                    <Button size="sm" className="h-8 bg-brand-red hover:bg-brand-red/90 text-white" onClick={handOff} disabled={movingStage}>
                       <Briefcase size={11} className="mr-1.5" /> Hand off to Ops
                     </Button>
                   ))}
                   {lead.stage === 'won' && !lead.convertedToClient && (
-                    <Button size="sm" className="h-8 text-[10px] font-bold uppercase tracking-wider bg-text-green/20 hover:bg-text-green/30 text-text-green border border-text-green/30" onClick={() => onConvert(lead)}>
+                    <Button size="sm" className="h-8 bg-text-green/20 hover:bg-text-green/30 text-text-green border border-text-green/30" onClick={() => onConvert(lead)}>
                       <UserCheck size={11} className="mr-1.5" /> Convert to Client
                     </Button>
                   )}
-                  <Button size="sm" variant="outline" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={reopen} disabled={movingStage}>
+                  <Button size="sm" variant="outline" className="h-8" onClick={reopen} disabled={movingStage}>
                     <RotateCcw size={11} className="mr-1.5" /> Reopen
                   </Button>
                 </>
@@ -453,7 +454,7 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <p className={sectionLabel}>Site walks ({leadWalks.length + leadSurveys.length})</p>
-                  <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold uppercase tracking-wider"
+                  <Button size="sm" variant="outline" className="h-7"
                     onClick={() => router.push(`${walkBase}/new?leadId=${lead.id}`)}>
                     <Footprints size={10} className="mr-1.5" /> New site walk
                   </Button>
@@ -488,7 +489,7 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <p className={sectionLabel}>Quotes ({leadQuotes.length})</p>
-              <Button size="sm" variant="outline" className="h-7 text-[10px] font-bold uppercase tracking-wider"
+              <Button size="sm" variant="outline" className="h-7"
                 onClick={() => router.push(`${paths.quotes}?leadId=${encodeURIComponent(lead.id)}`)}>
                 <FileText size={10} className="mr-1.5" /> Create Quote
               </Button>
@@ -549,7 +550,7 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
             <p className={sectionLabel}>Log Activity</p>
             <div className="flex gap-2">
               <Select value={activityType} onValueChange={v => setActivityType(v as LeadActivity['type'])}>
-                <SelectTrigger className="h-9 text-[10px] font-bold bg-bg-tertiary border-border-main w-[120px]">
+                <SelectTrigger aria-label="Activity type" className="h-9 text-[10px] font-bold bg-bg-tertiary border-border-main w-[120px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -558,7 +559,7 @@ export function LeadDetailDrawer({ lead, activities, quotes, contacts = [], surv
               </Select>
               {activityType === 'call' && (
                 <Select value={callOutcome || undefined} onValueChange={setCallOutcome}>
-                  <SelectTrigger className="h-9 text-[10px] font-bold bg-bg-tertiary border-border-main w-[140px]">
+                  <SelectTrigger aria-label="Call outcome" className="h-9 text-[10px] font-bold bg-bg-tertiary border-border-main w-[140px]">
                     <SelectValue placeholder="Outcome" />
                   </SelectTrigger>
                   <SelectContent className="bg-bg-elevated border-border-main">

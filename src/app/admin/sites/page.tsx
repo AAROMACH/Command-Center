@@ -217,7 +217,7 @@ export default function AdminClientsPage() {
                     <div className="flex items-center gap-2 bg-bg-primary px-3 h-9 rounded-md border border-border-sub shrink-0">
                         <p className="text-[12px] text-text-muted whitespace-nowrap">Status:</p>
                         <Select value={statusFilter} onValueChange={setStatusFilter}>
-                            <SelectTrigger className="w-32 h-7 bg-transparent border-none shadow-none focus:ring-0">
+                            <SelectTrigger aria-label="Filter by status" className="w-32 h-7 bg-transparent border-none shadow-none focus:ring-0">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="bg-bg-elevated border-border-main">
@@ -231,7 +231,7 @@ export default function AdminClientsPage() {
                     <div className="flex items-center gap-2 bg-bg-primary px-3 h-9 rounded-md border border-border-sub shrink-0">
                         <p className="text-[12px] text-text-muted whitespace-nowrap">Sort:</p>
                         <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-                            <SelectTrigger className="w-28 h-7 bg-transparent border-none shadow-none focus:ring-0">
+                            <SelectTrigger aria-label="Sort by" className="w-28 h-7 bg-transparent border-none shadow-none focus:ring-0">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent className="bg-bg-elevated border-border-main">
@@ -248,10 +248,10 @@ export default function AdminClientsPage() {
                         <span className="text-[12px] font-medium text-text-muted">{filtered.length} client{filtered.length !== 1 ? 's' : ''}</span>
                     </div>
                     <div className="flex items-center gap-1 bg-bg-primary rounded-md border border-border-sub p-0.5">
-                        <button onClick={() => setViewMode('grid')} className={cn('h-7 w-8 flex items-center justify-center rounded transition-colors', viewMode === 'grid' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
+                        <button aria-label="Grid view" onClick={() => setViewMode('grid')} className={cn('h-7 w-8 flex items-center justify-center rounded transition-colors', viewMode === 'grid' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
                             <LayoutGrid size={12} />
                         </button>
-                        <button onClick={() => setViewMode('list')} className={cn('h-7 w-8 flex items-center justify-center rounded transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
+                        <button aria-label="List view" onClick={() => setViewMode('list')} className={cn('h-7 w-8 flex items-center justify-center rounded transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'text-text-muted hover:text-text-primary')}>
                             <List size={12} />
                         </button>
                     </div>
@@ -374,7 +374,7 @@ export default function AdminClientsPage() {
 
             {/* Add Client Dialog */}
             <Dialog open={isNewOpen} onOpenChange={setIsNewOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-md">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Building2 size={14} className="text-brand-red" /> New Client
@@ -382,26 +382,26 @@ export default function AdminClientsPage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Company Name *</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Company Name *</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Acme Corporation" value={form.clientCompany} onChange={e => setForm(f => ({ ...f, clientCompany: e.target.value }))} />
                         </div>
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Primary Contact Name *</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Primary Contact Name *</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Full name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Email</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Email</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="email@company.com" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Phone</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Phone</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Account Status</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Account Status</Label>
                                 <Select value={form.accountStatus} onValueChange={v => setForm(f => ({ ...f, accountStatus: v }))}>
                                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main">
                                         <SelectValue />
@@ -414,7 +414,7 @@ export default function AdminClientsPage() {
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Terms</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Billing Terms</Label>
                                 <Select value={form.billingTerms} onValueChange={v => setForm(f => ({ ...f, billingTerms: v }))}>
                                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main">
                                         <SelectValue />

@@ -16,13 +16,15 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { PayCorrectionCalculator, type PayCorrection } from '@/components/pay-correction-calculator';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
-const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`;
-const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`;
+const money = (n: number) => `${n < 0 ? '−' : ''}$${cents(Math.abs(n))}`;
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}$${cents(Math.abs(n))}`;
 
 /** "Paid $80.00 → should be $120.00 · +$40.00, paid on week of 10-19-2026". */
 export function adjustmentSummary(a: NonNullable<PayrollDispute['adjustment']>): string {
-  const where = a.status === 'queued' ? 'paid on the next log' : `paid on week of ${a.appliedWeekOf}`;
+  const where = a.status === 'queued' ? 'paid on the next log' : `paid on week of ${displayDate(a.appliedWeekOf)}`;
   const pair = a.paidAmount != null && a.correctAmount != null ? `Paid ${money(a.paidAmount)} → should be ${money(a.correctAmount)} · ` : '';
   return `${pair}${signed(a.amount)}, ${where}`;
 }
@@ -180,7 +182,7 @@ export function PayrollTicketDecision({ dispute, canDecide, fallbackName, source
                     {dispute.notes && <p className="text-[12px] text-text-muted break-words">{dispute.techName}&apos;s note: “{dispute.notes}”</p>}
                     <PayCorrectionCalculator job={dispute.workOrderId ? jobs.get(dispute.workOrderId) : undefined} item={calcItem} onChange={setCalc} autoFocus />
                     {calc && calc.diff !== 0 && (
-                        <p className="text-[12px] text-text-muted">{calc.diff > 0 ? 'Paid' : 'Deducted'} {target === undefined ? '…' : target ? `on the week of ${target}` : 'on their next log (none open yet)'}.</p>
+                        <p className="text-[12px] text-text-muted">{calc.diff > 0 ? 'Paid' : 'Deducted'} {target === undefined ? '…' : target ? `on the week of ${displayDate(target)}` : 'on their next log (none open yet)'}.</p>
                     )}
                 </div>
             )}
@@ -200,7 +202,7 @@ export function PayrollTicketDecision({ dispute, canDecide, fallbackName, source
                     {Number.isFinite(paidN) && Number.isFinite(correctN) && (
                         <p className={cn('text-[13px] font-semibold font-mono', diff > 0 ? 'text-text-green' : diff < 0 ? 'text-text-red' : 'text-text-muted')}>
                             {diff === 0 ? 'No difference — nothing will be paid or deducted.'
-                                : `${diff > 0 ? 'Pay' : 'Deduct'} ${money(Math.abs(diff))} ${target === undefined ? '…' : target ? `on the week of ${target}` : 'on their next log (none open yet)'}`}
+                                : `${diff > 0 ? 'Pay' : 'Deduct'} ${money(Math.abs(diff))} ${target === undefined ? '…' : target ? `on the week of ${displayDate(target)}` : 'on their next log (none open yet)'}`}
                         </p>
                     )}
                 </div>

@@ -5,7 +5,9 @@ import { auth } from '@/lib/firebase';
 import type { Project, WorkOrder } from '@/lib/types';
 
 type ClientUser = { id?: string; clientCompany?: string } | null | undefined;
-type ClientData = { jobs: WorkOrder[]; projects: Project[] };
+/** `ready` turns true once the first load has finished, so a page can tell "nothing yet" from "none". */
+type ClientData = { jobs: WorkOrder[]; projects: Project[]; ready: boolean };
+const EMPTY: ClientData = { jobs: [], projects: [], ready: false };
 
 /**
  * A client's jobs and projects, from /api/client/data — the server removes
@@ -15,7 +17,7 @@ type ClientData = { jobs: WorkOrder[]; projects: Project[] };
  * One shared copy for every client screen: fetched on first use, then every
  * minute and whenever the tab comes back into view.
  */
-let data: ClientData = { jobs: [], projects: [] };
+let data: ClientData = EMPTY;
 let forUid: string | null = null;
 let inflight: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -30,9 +32,13 @@ async function refresh() {
       const res = await fetch('/api/client/data', { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) return;
       const body = await res.json();
-      data = { jobs: body.jobs || [], projects: body.projects || [] };
+      data = { jobs: body.jobs || [], projects: body.projects || [], ready: true };
       listeners.forEach(l => l());
-    } catch { /* offline: keep what we have */ } finally { inflight = null; }
+    } catch { /* offline: keep what we have */ } finally {
+      inflight = null;
+      // The first try failed: stop showing a loading state, keep retrying.
+      if (!data.ready) { data = { ...data, ready: true }; listeners.forEach(l => l()); }
+    }
   })();
   return inflight;
 }
@@ -40,7 +46,7 @@ async function refresh() {
 const onFocus = () => { if (document.visibilityState === 'visible') refresh(); };
 
 function subscribe(uid: string, fn: () => void): () => void {
-  if (forUid !== uid) { forUid = uid; data = { jobs: [], projects: [] }; }
+  if (forUid !== uid) { forUid = uid; data = EMPTY; }
   listeners.add(fn);
   if (listeners.size === 1) {
     refresh();
@@ -62,9 +68,9 @@ export const refreshClientData = () => refresh();
 
 export function useClientData(user: ClientUser): ClientData {
   const uid = user?.id;
-  const [snap, setSnap] = useState<ClientData>(() => (uid && forUid === uid ? data : { jobs: [], projects: [] }));
+  const [snap, setSnap] = useState<ClientData>(() => (uid && forUid === uid ? data : EMPTY));
   useEffect(() => {
-    if (!uid) { setSnap({ jobs: [], projects: [] }); return; }
+    if (!uid) { setSnap(EMPTY); return; }
     return subscribe(uid, () => setSnap(data));
   }, [uid]);
   return snap;

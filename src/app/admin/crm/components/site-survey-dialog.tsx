@@ -34,7 +34,7 @@ type Props = {
 
 type Draft = Omit<SiteSurvey, 'leadId' | 'createdAt' | 'updatedAt' | 'createdBy'> & Partial<Pick<SiteSurvey, 'createdAt' | 'createdBy'>>;
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-xs bg-bg-tertiary border-border-main';
 
 function Num({ label, value, onChange, suffix }: { label: string; value: number; onChange: (n: number) => void; suffix?: string }) {
@@ -176,7 +176,7 @@ export function SiteSurveyDialog({ open, lead, survey, currentUserId, currentUse
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="bg-bg-secondary border-border-main sm:max-w-3xl max-h-[92vh] flex flex-col p-0">
+      <DialogContent keepInput className="bg-bg-secondary border-border-main sm:max-w-3xl max-h-[92vh] flex flex-col p-0">
         <DialogHeader className="p-5 pb-3 border-b border-border-sub">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold">
             <ClipboardList size={15} className="text-brand-red" /> Site survey
@@ -350,7 +350,7 @@ export function SiteSurveyDialog({ open, lead, survey, currentUserId, currentUse
                         ? <span className="h-full flex items-center justify-center text-[10px] font-bold text-text-muted">PDF</span>
                         : <img loading="lazy" decoding="async" src={p.url} alt={p.caption || 'Survey photo'} className="h-full w-full object-cover" />}
                     </a>
-                    <button onClick={() => removePhoto(i)} aria-label="Remove photo" className="absolute top-1 right-1 p-0.5 rounded bg-black/60 text-white opacity-0 group-hover:opacity-100"><X size={11} /></button>
+                    <button onClick={() => removePhoto(i)} aria-label="Remove photo" className="absolute top-1 right-1 p-0.5 rounded bg-black/60 text-white [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"><X size={11} /></button>
                     <input value={p.caption || ''} placeholder="Caption"
                       onChange={e => setD(prev => prev && ({ ...prev, photos: prev.photos.map((x, j) => j === i ? { ...x, caption: e.target.value } : x) }))}
                       className="mt-1 w-full bg-transparent text-[12px] text-text-muted focus:outline-none focus:text-text-primary" />

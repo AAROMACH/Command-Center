@@ -15,6 +15,9 @@ import {
 } from '@/lib/pay-adjustments';
 import { PayCorrectionCalculator, type PayCorrection } from '@/components/pay-correction-calculator';
 import type { PayAdjustment, WeeklyLog, WorkOrder } from '@/lib/types';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 const NOT_SET = '__not_set';
 const when = (s?: string | null) => { try { return s ? format(parseISO(s), 'MMM d, yyyy') : ''; } catch { return s || ''; } };
@@ -72,7 +75,7 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
   const lockReason = !canEdit ? 'Only payroll admins can change adjustments.'
     : legacy ? 'Added before adjustments were paid through weekly logs — record only.'
     : adj.paidOutAt ? 'Marked paid — unmark it to make changes.'
-    : current?.paid ? `The week of ${current.weekOf} is already paid, so this can’t change.` : '';
+    : current?.paid ? `The week of ${displayDate(current.weekOf)} is already paid, so this can’t change.` : '';
   // With the calculator, the amount is its difference (unchanged until a new total is entered).
   const effAmount = baseline && calc ? calc.diff : Number(amount);
   const dirty = effAmount !== Number(adj.amount) || reason.trim() !== (adj.reason || '').trim()
@@ -85,14 +88,14 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
         ? { amount: calc.diff, reason, paidAmount: calc.techBefore, correctAmount: calc.techAfter, laborBefore: calc.laborBefore, laborAmount: calc.laborAfter }
         : { amount: Number(amount), reason, paidAmount: adj.paidAmount, correctAmount: adj.correctAmount },
         week === NOT_SET ? null : week, by, jobsById);
-      toast({ title: 'Adjustment updated', description: saved.status === 'applied' ? `Paid on the week of ${saved.appliedWeekOf}.` : 'Not on a week — it goes on the tech’s next log.' });
+      toast({ title: 'Adjustment updated', description: saved.status === 'applied' ? `Paid on the week of ${displayDate(saved.appliedWeekOf)}.` : 'Not on a week — it goes on the tech’s next log.' });
       onClose();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Could not update', description: e?.code === 'permission-denied' ? 'Only payroll admins can change adjustments.' : e.message });
     } finally { setBusy(null); }
   };
   const markPaid = async (paid: boolean) => {
-    if (paid && !confirm(`Mark ${amountText} for ${techName} as paid out? Only do this once it's in the payroll run.`)) return;
+    if (paid && !(await askConfirm(`Mark ${amountText} for ${techName} as paid out? Only do this once it's in the payroll run.`))) return;
     setBusy('paid');
     try {
       await setAdjustmentPaid(adj, paid, by);
@@ -103,11 +106,11 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
     } finally { setBusy(null); }
   };
   const amt = Number(adj.amount) || 0;
-  const amountText = `${amt >= 0 ? '+' : '−'}$${Math.abs(amt).toFixed(2)}`;
+  const amountText = `${amt >= 0 ? '+' : '−'}$${cents(Math.abs(amt))}`;
 
   return (
     <Dialog open={!!adj} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="bg-bg-elevated border-border-main sm:max-w-lg max-h-[92vh] overflow-y-auto">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main sm:max-w-lg max-h-[92vh] overflow-y-auto">
         <DialogHeader className="text-left">
           <DialogTitle className="flex items-center gap-2"><SlidersHorizontal size={15} className="text-brand-red" /> Adjustment · {techName}</DialogTitle>
           <DialogDescription>{adj.status ? adjustmentForText(adj) : 'Record only'}{adj.techNote ? ` — “${adj.techNote}”` : ''}</DialogDescription>
@@ -120,7 +123,7 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
               <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-semibold', PAYOUT_BADGE[st.status])}>{PAYOUT_LABEL[st.status]}</span>
               <span className="text-[12px] text-text-secondary">
                 {st.status === 'paid' ? `Paid out ${when(adj.paidOutAt)}${adj.paidOutBy ? ` · marked by ${adj.paidOutBy}` : ''}`
-                  : st.status === 'upcoming' ? `On the week of ${adj.appliedWeekOf}${current ? ` (${current.paid ? 'week paid' : current.status})` : ''}`
+                  : st.status === 'upcoming' ? `On the week of ${displayDate(adj.appliedWeekOf)}${current ? ` (${current.paid ? 'week paid' : current.status})` : ''}`
                   : st.status === 'not_set' ? 'Not on a week yet — goes on the tech’s next log'
                   : 'Kept for the record'}
               </span>
@@ -167,9 +170,9 @@ export function PayrollAdjustmentDialog({ adj, techName, logs, jobsById, by, can
               <SelectContent>
                 <SelectItem value={NOT_SET}>Not set — next log the tech opens</SelectItem>
                 {current && !options.some(o => o.id === current.id) && (
-                  <SelectItem value={current.id}>Week of {current.weekOf} · {current.paid ? 'paid' : current.status}</SelectItem>
+                  <SelectItem value={current.id}>Week of {displayDate(current.weekOf)} · {current.paid ? 'paid' : current.status}</SelectItem>
                 )}
-                {options.map(l => <SelectItem key={l.id} value={l.id}>Week of {l.weekOf} · {l.status}</SelectItem>)}
+                {options.map(l => <SelectItem key={l.id} value={l.id}>Week of {displayDate(l.weekOf)} · {l.status}</SelectItem>)}
               </SelectContent>
             </Select>
             {!options.length && <p className="text-[11px] text-text-muted">{techName} has no open weeks right now.</p>}

@@ -149,7 +149,7 @@ export default function TechActivityPage() {
           <Input type="date" className={cn(control, 'w-full sm:w-[150px]')} value={f.end ?? ''} min={f.start ?? undefined} onChange={e => set({ end: e.target.value || null })} /></label>
         <div className="flex flex-col gap-1"><span className={label}>Customer</span>
           <Select value={f.customer ?? 'all'} onValueChange={v => set({ customer: v === 'all' ? null : v })}>
-            <SelectTrigger className={cn(control, 'w-full sm:w-[170px]')}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by customer" className={cn(control, 'w-full sm:w-[170px]')}><SelectValue /></SelectTrigger>
             <SelectContent className="bg-bg-elevated border-border-main">
               <SelectItem value="all" className="text-[13px]">All customers</SelectItem>
               {customers.map(c => <SelectItem key={c} value={c} className="text-[13px]">{c}</SelectItem>)}
@@ -157,7 +157,7 @@ export default function TechActivityPage() {
           </Select></div>
         <div className="flex flex-col gap-1"><span className={label}>Type of work</span>
           <Select value={f.type ?? 'all'} onValueChange={v => set({ type: v === 'all' ? null : v })}>
-            <SelectTrigger className={cn(control, 'w-full sm:w-[160px]')}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by type" className={cn(control, 'w-full sm:w-[160px]')}><SelectValue /></SelectTrigger>
             <SelectContent className="bg-bg-elevated border-border-main">
               <SelectItem value="all" className="text-[13px]">All types</SelectItem>
               {types.map(t => <SelectItem key={t} value={t} className="text-[13px]">{t}</SelectItem>)}
@@ -165,7 +165,7 @@ export default function TechActivityPage() {
           </Select></div>
         <div className="flex flex-col gap-1"><span className={label}>Jobs</span>
           <Select value={f.job} onValueChange={v => set({ job: v as Filters['job'] })}>
-            <SelectTrigger className={cn(control, 'w-full sm:w-[140px]')}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by job status" className={cn(control, 'w-full sm:w-[140px]')}><SelectValue /></SelectTrigger>
             <SelectContent className="bg-bg-elevated border-border-main">
               <SelectItem value="all" className="text-[13px]">All jobs</SelectItem>
               <SelectItem value="completed" className="text-[13px]">Completed</SelectItem>
@@ -174,7 +174,7 @@ export default function TechActivityPage() {
           </Select></div>
         <div className="flex flex-col gap-1"><span className={label}>Pay status</span>
           <Select value={f.pay ?? 'all'} onValueChange={v => set({ pay: v === 'all' ? null : v as PayStatus })}>
-            <SelectTrigger className={cn(control, 'w-full sm:w-[150px]')}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Filter by pay" className={cn(control, 'w-full sm:w-[150px]')}><SelectValue /></SelectTrigger>
             <SelectContent className="bg-bg-elevated border-border-main">
               <SelectItem value="all" className="text-[13px]">Any</SelectItem>
               {(Object.keys(PAY_STATUS_LABELS) as PayStatus[]).map(p => <SelectItem key={p} value={p} className="text-[13px]">{PAY_STATUS_LABELS[p]}</SelectItem>)}

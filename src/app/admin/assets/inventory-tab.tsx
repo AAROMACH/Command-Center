@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import { Boxes, Edit2, History, Plus, Receipt, Wrench } from 'lucide-react';
+import { cents } from '@/lib/display-money';
 
 /**
  * A&M → Inventory: what we have on hand (cable, connectors, cameras…), with
@@ -34,9 +35,9 @@ import { Boxes, Edit2, History, Plus, Receipt, Wrench } from 'lucide-react';
  */
 
 const UNIT_TYPES: InventoryItem['unitType'][] = ['each', 'box', 'pack', 'foot', 'roll', 'set', 'bag', 'bundle'];
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-[11px] bg-bg-secondary border-border-main';
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => `$${cents(n)}`;
 const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 
 export function useInventory() {
@@ -270,7 +271,7 @@ function PullStockDialog({ invoice, items, actorName, onClose }: { invoice: Invo
                                 <div className="text-[12px] font-semibold text-text-primary">{l.description} <span className="font-normal text-text-muted">× {qty(Number(l.quantity) || 0)} on invoice</span></div>
                                 <div className="grid grid-cols-[1fr_90px] gap-2">
                                     <Select value={picks[idx].itemId} onValueChange={v => setPicks(ps => ps.map((p, j) => j === idx ? { ...p, itemId: v } : p))}>
-                                        <SelectTrigger className={inputCls}><SelectValue /></SelectTrigger>
+                                        <SelectTrigger aria-label="Stock item" className={inputCls}><SelectValue /></SelectTrigger>
                                         <SelectContent className="bg-bg-elevated border-border-main">
                                             <SelectItem value="__none__">Not from stock</SelectItem>
                                             {active.map(i => <SelectItem key={i.id} value={i.id}>{i.name} ({qty(i.quantityOnHand)} {i.unitType})</SelectItem>)}
@@ -347,7 +348,7 @@ function InventoryItemDialog({ open, item, categories, actorName, onClose }: {
 
     return (
         <Dialog open={open} onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">{item ? 'Edit inventory item' : 'Add inventory item'}</DialogTitle>
                     <DialogDescription className="text-[11px]">Stock on hand. What we charge clients is set in the price book.</DialogDescription>
@@ -422,7 +423,7 @@ function StockChangeDialog({ item, dir, actorName, onClose }: { item: InventoryI
     };
     return (
         <Dialog open onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">{dir === 'in' ? 'Receive stock' : 'Use stock'}</DialogTitle>
                     <DialogDescription className="text-[11px]">{item.name} · on hand {qty(item.quantityOnHand)} {item.unitType}</DialogDescription>
@@ -493,7 +494,7 @@ export function ReceiptToStockDialog({ draft, items, categories, actorName, onCl
 
     return (
         <Dialog open={!!draft} onOpenChange={o => !o && onClose()}>
-            <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle className="text-base font-semibold">Add purchase to inventory</DialogTitle>
                     <DialogDescription className="text-[11px]">From receipt: {draft?.label}</DialogDescription>

@@ -5,6 +5,8 @@ import 'leaflet/dist/leaflet.css';
 import { statusTone, TONE_HEX } from '@/lib/status-styles';
 import { useEffect, useRef, useState } from 'react';
 import type { WorkOrder } from '@/lib/types';
+import { formatClock } from '@/lib/time-on-site';
+import { displayDate } from '@/lib/display-date';
 
 type MapViewProps = {
   jobs: WorkOrder[];
@@ -209,7 +211,7 @@ export default function MapView({ jobs, selectedJob, onSelectJob }: MapViewProps
               ${job.title || job.description || `Job ${job.id.slice(0, 6).toUpperCase()}`}
             </p>
             <p style="font-size: 12px; color: #555; margin: 0 0 4px 0;">📍 ${job.location || 'TBD'}</p>
-            <p style="font-size: 12px; color: #555; margin: 0 0 4px 0;">📅 ${job.scheduleDate || 'TBD'} ${job.scheduleTime ? '@ ' + job.scheduleTime : ''}</p>
+            <p style="font-size: 12px; color: #555; margin: 0 0 4px 0;">📅 ${displayDate(job.scheduleDate, 'TBD')} ${job.scheduleTime ? '@ ' + formatClock(job.scheduleTime) : ''}</p>
             <div style="
               display: inline-block;
               background: ${color};

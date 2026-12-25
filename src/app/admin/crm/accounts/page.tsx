@@ -34,12 +34,13 @@ import {
 import { INDUSTRIES, STAGES, isOpen, formatMoney } from '@/lib/crm';
 import { useCrmPaths } from '@/lib/crm-paths';
 import { CONTACT_ROLES, contactRoleLabel, saveCompany, saveContact, backfillAccountsFromLeads, findCompany } from '@/lib/crm-accounts';
+import { askConfirm } from '@/lib/ask';
 
 const thCls = 'text-text-muted';
 const STAGE_TONE: Record<string, Tone> = {
   new: 'scheduled', contacted: 'info', qualified: 'progress', proposal_sent: 'progress', negotiating: 'progress', won: 'done', lost: 'problem',
 };
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-xs bg-bg-tertiary border-border-main';
 
 type CompanyForm = { id?: string; name: string; industry: string; website: string; address: string; phone: string; notes: string };
@@ -185,7 +186,7 @@ export default function AccountsPage() {
   }
 
   async function removeContact(c: CrmContact) {
-    if (!confirm(`Remove ${c.name} from this account?`)) return;
+    if (!(await askConfirm(`Remove ${c.name} from this account?`))) return;
     try {
       await deleteDoc(doc(db, 'crmContacts', c.id));
     } catch (e: any) {
@@ -341,7 +342,7 @@ export default function AccountsPage() {
                           </p>
                           <p className="text-[10px] text-text-muted">{[c.title, contactRoleLabel(c.role)].filter(Boolean).join(' · ')}</p>
                         </div>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity">
                           {!c.isPrimary && <button title="Make primary" aria-label="Make primary contact" onClick={() => makePrimary(c)} className="p-1 text-text-muted hover:text-accent-gold"><Star size={11} /></button>}
                           <button title="Edit" aria-label="Edit contact" onClick={() => setContactForm({ id: c.id, name: c.name, title: c.title || '', email: c.email || '', phone: c.phone || '', role: c.role || '', notes: c.notes || '' })} className="p-1 text-text-muted hover:text-text-primary"><Pencil size={11} /></button>
                           <button title="Remove" aria-label="Remove contact" onClick={() => removeContact(c)} className="p-1 text-text-muted hover:text-text-red"><Trash2 size={11} /></button>
@@ -401,7 +402,7 @@ export default function AccountsPage() {
 
       {/* Company form */}
       <Dialog open={!!companyForm} onOpenChange={v => !v && setCompanyForm(null)}>
-        <DialogContent className="bg-bg-secondary border-border-main max-w-lg">
+        <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-lg">
           <DialogHeader><DialogTitle className="text-base font-semibold">{companyForm?.id ? 'Edit account' : 'New account'}</DialogTitle></DialogHeader>
           {companyForm && (
             <div className="space-y-3 py-2">
@@ -432,7 +433,7 @@ export default function AccountsPage() {
 
       {/* Contact form */}
       <Dialog open={!!contactForm} onOpenChange={v => !v && setContactForm(null)}>
-        <DialogContent className="bg-bg-secondary border-border-main max-w-lg">
+        <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-lg">
           <DialogHeader><DialogTitle className="text-base font-semibold">{contactForm?.id ? 'Edit contact' : 'Add contact'}</DialogTitle></DialogHeader>
           {contactForm && (
             <div className="space-y-3 py-2">

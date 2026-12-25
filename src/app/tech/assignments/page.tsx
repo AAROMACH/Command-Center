@@ -55,24 +55,10 @@ import { PageHeader } from '@/components/page-header';
 import { EmptyState, PageLoading } from '@/components/empty-state';
 import { StatusBadge } from '@/components/status-badge';
 import { techDisplayName } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
 
-const formatDateStr = (dateStr: string) => {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        if (parts[0].length === 4) {
-            return format(parseISO(dateStr), "MM-dd-yyyy");
-        } else {
-            const [m, d, y] = parts;
-            if (y && m && d) {
-                return `${m.padStart(2, '0')}-${d.padStart(2, '0')}-${y}`;
-            }
-        }
-        return dateStr;
-    } catch (e) {
-        return dateStr;
-    }
-};
+const formatDateStr = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 const TECH_SORT_OPTIONS: SortOptionDef[] = [
     { value: 'date', label: 'Date' },
@@ -480,7 +466,7 @@ export default function TechAssignmentsPage() {
                                     </div>
                                     <div className="flex items-center gap-1.5 justify-end">
                                         <CalendarIcon size={13} className="text-text-muted shrink-0" />
-                                        <span>{formatDateStr(wo.scheduleDate)}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</span>
+                                        <span>{formatDateStr(wo.scheduleDate)}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}</span>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden" onClick={(e) => e.stopPropagation()}>
@@ -591,7 +577,7 @@ export default function TechAssignmentsPage() {
                                                 </div>
                                                 <div className="cell-sched-time text-[12px]">
                                                     <Clock size={13}/>
-                                                    <span>{wo.scheduleTime}</span>
+                                                    <span>{formatClock(wo.scheduleTime)}</span>
                                                 </div>
                                             </div>
                                         </td>
@@ -720,7 +706,7 @@ export default function TechAssignmentsPage() {
                                     </div>
                                     <div className="flex items-center gap-1.5 justify-end">
                                         <CalendarIcon size={13} className="text-text-muted shrink-0" />
-                                        <span>{wo.scheduleDate}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</span>
+                                        <span>{displayDate(wo.scheduleDate, 'TBD')}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}</span>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex items-center justify-between gap-2">
@@ -793,7 +779,7 @@ export default function TechAssignmentsPage() {
                                             </td>
                                             <td>
                                                 <div className="text-center">
-                                                  <div className="text-xs text-text-secondary">{wo.scheduleDate}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</div>
+                                                  <div className="text-xs text-text-secondary">{displayDate(wo.scheduleDate, 'TBD')}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}</div>
                                                   <div className="mt-1">
                                                     <Badge variant="active" className="text-[10px] uppercase tracking-wide">
                                                         <FileCheck size={12} className="mr-1"/>

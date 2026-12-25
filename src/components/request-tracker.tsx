@@ -115,7 +115,7 @@ export function RequestTrackerBar({ track, audience }: { track: RequestTrack; au
   const cur = track.current;
   return (
     <div className="space-y-1">
-      <div className="h-2 rounded-full bg-bg-tertiary overflow-hidden" role="progressbar" aria-valuenow={track.pct} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-2 rounded-full bg-bg-tertiary overflow-hidden" role="progressbar" aria-label="Request progress" aria-valuenow={track.pct} aria-valuemin={0} aria-valuemax={100}>
         <div className={cn('h-full rounded-full transition-all duration-700', track.declined ? 'bg-text-red' : track.pct >= 100 ? 'bg-text-green' : 'bg-brand-red')}
           style={{ width: `${Math.max(4, track.pct)}%` }} />
       </div>

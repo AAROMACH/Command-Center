@@ -86,6 +86,7 @@ import { NotificationService } from '@/lib/notification-service';
 import { MilestonesTab as LeadMilestonesTab } from '@/app/admin/projects/[id]/components/milestones-tab';
 import { DocumentsTab as LeadDocumentsTab } from '@/app/admin/projects/[id]/components/documents-tab';
 import { ProjectEconomicsCard, useServerProjectEconomics } from '@/app/admin/projects/[id]/components/project-economics-card';
+import { displayDate } from '@/lib/display-date';
 
 // --- UTILITIES ---
 
@@ -100,20 +101,7 @@ function getProgress(project: Project): number {
     return Math.round((completedTasks / allTasks.length) * 100);
 }
 
-function formatDateDisplay(dateStr: string) {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        if (parts[0].length === 4) {
-            return format(parseISO(dateStr), "MM/dd/yyyy");
-        } else {
-            const [m, d, y] = parts;
-            return `${m.padStart(2, '0')}/${d.padStart(2, '0')}/${y}`;
-        }
-    } catch (e) {
-        return dateStr;
-    }
-}
+const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 // AM/PM-aware (the old split-on-":" version showed afternoon times as morning).
 const displayTime = (timeStr?: string) => formatClock(timeStr);

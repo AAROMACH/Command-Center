@@ -16,6 +16,7 @@ import { doc, getDoc, setDoc } from "firebase/firestore";
 import { PlaceHolderImages } from "@/lib/placeholder-images";
 import { isAccountEnabled } from '@/lib/account-access';
 import { getPortalAccess, getAvailablePortals } from "@/lib/permissions";
+import { returnPathFor } from "@/lib/login-return";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff, Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -192,7 +193,12 @@ export default function LoginPage() {
       document.cookie = `aaromach_session=${firebaseUser.uid}; path=/; max-age=${cookieMaxAge}; SameSite=Strict`;
       document.cookie = `aaromach_portals=${JSON.stringify(access)}; path=/; max-age=${cookieMaxAge}; SameSite=Strict`;
 
-      if (portals.length > 1 && typedUser.primaryPortal) {
+      // Signed out on the way to a page (a link in an email, an expired
+      // session)? Open that page rather than the dashboard.
+      const back = returnPathFor(typedUser, new URLSearchParams(window.location.search).get('from'));
+      if (back) {
+        router.push(back);
+      } else if (portals.length > 1 && typedUser.primaryPortal) {
         const primary = portals.find(p => p.id === typedUser.primaryPortal);
         router.push(primary ? primary.path : portals[0].path);
       } else if (portals.length > 1) {
@@ -248,7 +254,7 @@ export default function LoginPage() {
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-[12px] font-medium text-text-secondary text-left block">Email</Label>
-              <Input id="email" type="email" disabled={isLoading || isGoogleLoading} placeholder="you@company.com" className="bg-bg-primary border-border-main h-10" {...register("email")} />
+              <Input id="email" type="email" autoComplete="username" disabled={isLoading || isGoogleLoading} placeholder="you@company.com" className="bg-bg-primary border-border-main h-10" {...register("email")} />
               {errors.email && <p className="text-[12px] text-text-red text-left">{errors.email.message}</p>}
             </div>
             <div className="space-y-2">
@@ -257,8 +263,8 @@ export default function LoginPage() {
                 <Link href="/forgot-password" className="text-[12px] font-medium text-brand-red hover:underline">Forgot password?</Link>
               </div>
               <div className="relative">
-                <Input id="password" type={showPassword ? "text" : "password"} disabled={isLoading || isGoogleLoading} {...register("password")} placeholder="••••••••" className="bg-bg-primary border-border-main pr-10 h-10" />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary focus:outline-none transition-colors">
+                <Input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" disabled={isLoading || isGoogleLoading} {...register("password")} placeholder="••••••••" className="bg-bg-primary border-border-main pr-10 h-10" />
+                <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary focus:outline-none transition-colors">
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>

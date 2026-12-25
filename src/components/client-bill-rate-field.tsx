@@ -35,7 +35,7 @@ export function ClientBillRateField({ clientLaborRates, value, onChange, clientN
 
   return (
     <div className="space-y-2 rounded-lg border border-brand-blue/30 bg-brand-blue/5 p-3">
-      <Label className="text-[10px] font-bold uppercase tracking-wider text-brand-blue">
+      <Label className="text-[12px] font-medium text-brand-blue">
         Client bill rate
       </Label>
 
@@ -47,7 +47,7 @@ export function ClientBillRateField({ clientLaborRates, value, onChange, clientN
             const r = card.find(x => x.id === v);
             onChange(r ? applyClientLaborRate(r) : null);
           }}>
-          <SelectTrigger className="h-10 text-xs font-bold tracking-wider">
+          <SelectTrigger aria-label="Client bill rate" className="h-10 text-xs font-bold tracking-wider">
             <SelectValue placeholder="Pick a rate…" />
           </SelectTrigger>
           <SelectContent>
@@ -74,7 +74,7 @@ export function ClientBillRateField({ clientLaborRates, value, onChange, clientN
           <Select value={unit} onValueChange={(v: 'hour' | 'flat') => {
             onChange(rate > 0 ? { billRate: rate, billRateUnit: v, billRateLabel: label || null } : null);
           }}>
-            <SelectTrigger className="h-10 text-xs font-bold"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Billed per" className="h-10 text-xs font-bold"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="hour">Per hour</SelectItem>
               <SelectItem value="flat">Flat</SelectItem>

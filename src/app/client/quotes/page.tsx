@@ -2,7 +2,7 @@
 import { discountLineLabel } from '@/lib/price-lines';
 import { useSessionState } from '@/hooks/use-session-state';
 
-import { useState, useEffect, useMemo } from 'react';
+import { Suspense, useCallback, useState, useEffect, useMemo } from 'react';
 import { db, auth } from "@/lib/firebase";
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import type { Quote, QuoteOptionalGroup } from '@/lib/types';
@@ -17,11 +17,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { FileText, CheckCircle2, XCircle, Clock, AlertCircle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { isPast, parseISO, format } from 'date-fns';
+import { CLIENT_QUOTE_STATUSES, quoteExpired } from '@/lib/quote-access';
+import { displayDate } from '@/lib/display-date';
+import { QuotePdfButton } from '@/components/invoice-pdf-button';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
 import { SortControl } from '@/components/list-toolbar';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
+import { useRecordLink } from '@/hooks/use-record-link';
+import { cn } from '@/lib/utils';
 import { usePaged, ListPager, PAGE_SIZES_SMALL } from '@/components/list-pager';
 import { dateMillis } from '@/lib/request-intake';
 
@@ -36,23 +40,29 @@ const STATUS_CONFIG: Record<string, { label: string; variant: any }> = {
     rejected:                  { label: 'Declined',         variant: 'missed' },
     expired:                   { label: 'Expired',          variant: 'outline' },
     archived:                  { label: 'Archived',         variant: 'outline' },
+    superseded:                { label: 'Replaced by a newer quote', variant: 'outline' },
     converted_to_work_order:   { label: 'Converted',        variant: 'active' },
     converted_to_project:      { label: 'Converted',        variant: 'active' },
     converted_to_invoice:      { label: 'Invoiced',         variant: 'active' },
 };
 
 function fmtDate(iso: string | null | undefined) {
-    if (!iso) return '—';
-    try { return format(parseISO(iso), 'MMM d, yyyy'); } catch { return iso; }
+    return displayDate(iso);
 }
 
-function fmtCurrency(n: number) {
-    return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function fmtCurrency(n: number | null | undefined) {
+    return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export default function ClientQuotesPage() {
+    return <Suspense fallback={null}><ClientQuotesContent /></Suspense>;
+}
+
+function ClientQuotesContent() {
     const [quotes, setQuotes] = useState<Quote[]>([]);
     const [mounted, setMounted] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState(false);
     const [selectedQuote, setSelectedQuote] = useState<Quote | null>(null);
     const [isApproveDialogOpen, setIsApproveDialogOpen] = useState(false);
     const [isDeclineDialogOpen, setIsDeclineDialogOpen] = useState(false);
@@ -73,8 +83,9 @@ export default function ClientQuotesPage() {
         if (!userId) return;
 
         const unsubQuotes = onSnapshot(
-            query(collection(db, 'quotes'), where('clientId', '==', userId)),
-            (snap) => setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote)))
+            query(collection(db, 'quotes'), where('clientId', '==', userId), where('status', 'in', CLIENT_QUOTE_STATUSES)),
+            (snap) => { setQuotes(snap.docs.map(d => ({ ...d.data(), id: d.id } as Quote))); setLoading(false); },
+            () => { setFailed(true); setLoading(false); },
         );
 
         return () => unsubQuotes();
@@ -156,23 +167,11 @@ export default function ClientQuotesPage() {
     };
 
     const optionsTotal = (choices: QuoteOptionalGroup[]) =>
-        choices.flatMap(g => g.options).filter(o => o.selected).reduce((s, o) => s + o.priceAdjustment, 0);
+        choices.flatMap(g => g.options).filter(o => o.selected).reduce((s, o) => s + (Number(o.priceAdjustment) || 0), 0);
 
-    const isActionable = (quote: Quote) => {
-        if (quote.status !== 'sent' && quote.status !== 'viewed') return false;
-        if (quote.expirationDate) {
-            try { if (isPast(parseISO(quote.expirationDate))) return false; } catch {}
-        }
-        return true;
-    };
-
-    const isExpired = (quote: Quote) => {
-        if (quote.status === 'expired') return true;
-        if (quote.expirationDate && (quote.status === 'sent' || quote.status === 'viewed')) {
-            try { return isPast(parseISO(quote.expirationDate)); } catch {}
-        }
-        return false;
-    };
+    const isExpired = (quote: Quote) => quoteExpired(quote);
+    const isActionable = (quote: Quote) =>
+        (quote.status === 'sent' || quote.status === 'viewed') && !quoteExpired(quote);
 
     const visibleQuotes = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -189,9 +188,23 @@ export default function ClientQuotesPage() {
         });
     }, [quotes, search, sortBy, dateAsc]);
 
-    const activeQuotes = visibleQuotes.filter(q => q.status === 'sent' || q.status === 'viewed' || q.status === 'changes_requested');
-    const pastQuotes = visibleQuotes.filter(q => !['sent', 'viewed', 'changes_requested'].includes(q.status));
+    // "Waiting for your response" is only what they can still answer: an expired
+    // quote moves to past quotes, and one they sent back is waiting on us.
+    const activeQuotes = visibleQuotes.filter(isActionable);
+    const revisingQuotes = visibleQuotes.filter(q => q.status === 'changes_requested' && !isExpired(q));
+    const pastQuotes = visibleQuotes.filter(q => !isActionable(q) && !(q.status === 'changes_requested' && !isExpired(q)));
     const pastPager = usePaged(pastQuotes, PAGE_SIZES_SMALL, 'client-quotes-past', [search, sortBy, dateAsc]);
+
+    // An alert or email about one quote: bring that card into view.
+    const [linkedId, setLinkedId] = useState<string | null>(null);
+    const openLinked = useCallback((q: Quote) => {
+        // Past quotes are paged, so narrow the list to this one.
+        setSearch(isActionable(q) ? '' : q.quoteNumber || '');
+        setLinkedId(q.id);
+        setTimeout(() => document.getElementById(`quote-${q.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }, [setSearch]);
+    const linkUnavailable = useCallback(() => toast({ title: 'Quote unavailable', description: 'This quote is no longer available to your account.' }), [toast]);
+    useRecordLink('quote', quotes, !loading, openLinked, linkUnavailable);
 
     if (!mounted) return null;
 
@@ -202,12 +215,12 @@ export default function ClientQuotesPage() {
         const actionable = isActionable(quote);
 
         return (
-            <Card className="rounded-xl bg-bg-secondary border-border-main shadow-sm">
-                <CardHeader className="border-b border-border-sub text-left">
-                    <div className="flex items-start justify-between gap-4">
+            <Card id={`quote-${quote.id}`} className={cn('scroll-mt-4 rounded-xl bg-bg-secondary border-border-main shadow-sm', quote.id === linkedId && 'ring-2 ring-accent-gold')}>
+                <CardHeader className="border-b border-border-sub p-4 text-left sm:p-6">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                         <div className="space-y-1 min-w-0">
                             <p className="font-mono text-[11px] font-semibold text-text-muted">{quote.quoteNumber}</p>
-                            <CardTitle className="text-base font-semibold truncate">{quote.title}</CardTitle>
+                            <CardTitle className="text-base font-semibold">{quote.title}</CardTitle>
                             <CardDescription className="text-[12px]">
                                 {quote.expirationDate
                                     ? (expired ? `Expired ${fmtDate(quote.expirationDate)}` : `Valid until ${fmtDate(quote.expirationDate)}`)
@@ -215,19 +228,36 @@ export default function ClientQuotesPage() {
                                 {quote.sentAt ? ` · Sent ${fmtDate(quote.sentAt)}` : null}
                             </CardDescription>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex items-center justify-between gap-3 shrink-0">
                             <Badge variant={cfg.variant}>{cfg.label}</Badge>
                             <p className="text-lg font-mono font-bold text-text-primary">{fmtCurrency(quote.total ?? 0)}</p>
                         </div>
                     </div>
                 </CardHeader>
-                <CardContent className="p-5 space-y-4 text-left">
+                <CardContent className="p-4 space-y-4 text-left sm:p-5">
                     {quote.scopeSummary && (
                         <p className="text-[13px] text-text-secondary leading-relaxed">{quote.scopeSummary}</p>
                     )}
 
                     {quote.lineItems && quote.lineItems.length > 0 && (
-                        <div className="overflow-x-auto">
+                        <>
+                        {/* Phones: a list, so no price sits off the side of the screen. */}
+                        <ul className="divide-y divide-border-sub border-y border-border-sub sm:hidden">
+                            {quote.lineItems.map(item => (
+                                <li key={item.id} className="flex items-start justify-between gap-3 py-2.5">
+                                    <span className="min-w-0">
+                                        <span className="block text-[13px] text-text-primary">{item.name}</span>
+                                        {item.description && item.description !== item.name && <span className="block text-[12px] text-text-muted">{item.description}</span>}
+                                        <span className="block text-[12px] tabular-nums text-text-muted">{item.quantity} × {fmtCurrency(item.unitPrice)}</span>
+                                    </span>
+                                    <span className="shrink-0 text-[13px] font-medium tabular-nums">{fmtCurrency(item.total ?? item.quantity * item.unitPrice)}</span>
+                                </li>
+                            ))}
+                            {(quote.discountAmount ?? 0) > 0 && <li className="flex justify-between gap-3 py-2 text-[13px] text-text-green"><span>{discountLineLabel((quote as { planDiscount?: Parameters<typeof discountLineLabel>[0] }).planDiscount)}</span><span className="tabular-nums">−{fmtCurrency(quote.discountAmount)}</span></li>}
+                            {(quote.taxAmount ?? 0) > 0 && <li className="flex justify-between gap-3 py-2 text-[13px] text-text-muted"><span>Tax</span><span className="tabular-nums">{fmtCurrency(quote.taxAmount)}</span></li>}
+                            <li className="flex justify-between gap-3 py-2.5 text-[13px] font-semibold text-text-primary"><span>Total</span><span className="tabular-nums">{fmtCurrency(quote.total)}</span></li>
+                        </ul>
+                        <div className="hidden overflow-x-auto sm:block">
                             <Table>
                                 <TableHeader>
                                     <TableRow className="hover:bg-transparent border-border-sub">
@@ -245,7 +275,7 @@ export default function ClientQuotesPage() {
                                             <TableCell className="text-xs text-text-muted">{item.description}</TableCell>
                                             <TableCell className="text-center text-xs">{item.quantity}</TableCell>
                                             <TableCell className="text-right font-mono text-xs">{fmtCurrency(item.unitPrice)}</TableCell>
-                                            <TableCell className="text-right font-mono text-xs font-bold">{fmtCurrency(item.total)}</TableCell>
+                                            <TableCell className="text-right font-mono text-xs font-bold">{fmtCurrency(item.total ?? item.quantity * item.unitPrice)}</TableCell>
                                         </TableRow>
                                     ))}
                                     {(quote.discountAmount ?? 0) > 0 && (<>
@@ -271,6 +301,7 @@ export default function ClientQuotesPage() {
                                 </TableBody>
                             </Table>
                         </div>
+                        </>
                     )}
 
                     {quote.optionalChoices && quote.optionalChoices.length > 0 && (
@@ -322,7 +353,7 @@ export default function ClientQuotesPage() {
                     )}
 
                     {actionable && (
-                        <div className="flex items-center gap-3 pt-2 border-t border-border-sub">
+                        <div className="flex flex-wrap items-center gap-3 pt-4 border-t border-border-sub">
                             <Button
                                 className="bg-text-green hover:bg-text-green/90 text-on-positive"
                                 onClick={() => openApprove(quote)}
@@ -336,10 +367,11 @@ export default function ClientQuotesPage() {
                             >
                                 <XCircle size={14} className="mr-2" /> Decline
                             </Button>
+                            <QuotePdfButton quote={quote} className="h-10 sm:ml-auto" />
                         </div>
                     )}
 
-                    {expired && (quote.status === 'sent' || quote.status === 'viewed') && (
+                    {expired && (
                         <div className="flex items-center gap-2 pt-2 border-t border-border-sub">
                             <AlertCircle size={13} className="text-text-muted shrink-0" />
                             <p className="text-[12px] text-text-muted">This quote has expired. Contact Aaromach for an updated quote.</p>
@@ -359,7 +391,9 @@ export default function ClientQuotesPage() {
                 subtitle="Review and respond to quotes from Aaromach."
             />
 
-            {quotes.length === 0 ? (
+            {loading ? <LoadingState label="Loading your quotes…" rows={3} /> : failed ? (
+                <EmptyState icon={AlertCircle} title="We couldn’t load your quotes" description="Refresh the page to try again. If it keeps happening, contact Aaromach." />
+            ) : quotes.length === 0 ? (
                 <EmptyState icon={FileText} title="No quotes yet" description="Contact Aaromach to request a quote." />
             ) : (
                 <div className="space-y-6">
@@ -391,6 +425,12 @@ export default function ClientQuotesPage() {
                             {activeQuotes.map(q => <QuoteCard key={q.id} quote={q} />)}
                         </section>
                     )}
+                    {revisingQuotes.length > 0 && (
+                        <section className="space-y-4">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">Being revised by our team</p>
+                            {revisingQuotes.map(q => <QuoteCard key={q.id} quote={q} />)}
+                        </section>
+                    )}
                     {pastQuotes.length > 0 && (
                         <section className="space-y-4">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">Past quotes</p>
@@ -403,12 +443,12 @@ export default function ClientQuotesPage() {
 
             {/* Approve Dialog */}
             <Dialog open={isApproveDialogOpen} onOpenChange={setIsApproveDialogOpen}>
-                <DialogContent className="sm:max-w-[520px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[520px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-semibold">Accept quote</DialogTitle>
                         <DialogDescription>
                             Confirm your name and email to approve this quote.
-                            {selectedQuote && ` Quote total: ${fmtCurrency(selectedQuote.total + optionsTotal(optionalChoices))}`}
+                            {selectedQuote && ` Quote total: ${fmtCurrency((selectedQuote.total ?? 0) + optionsTotal(optionalChoices))}`}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="py-4 space-y-4">
@@ -437,7 +477,7 @@ export default function ClientQuotesPage() {
                                 ))}
                             </div>
                         )}
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label className="text-[12px] font-medium text-text-secondary">Your name *</Label>
                                 <Input
@@ -486,7 +526,7 @@ export default function ClientQuotesPage() {
 
             {/* Decline Dialog */}
             <Dialog open={isDeclineDialogOpen} onOpenChange={setIsDeclineDialogOpen}>
-                <DialogContent className="sm:max-w-[440px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[440px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-lg font-semibold">Decline quote</DialogTitle>
                         <DialogDescription>Let us know why you are declining this quote.</DialogDescription>

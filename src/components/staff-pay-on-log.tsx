@@ -13,6 +13,7 @@ import {
   recordStaffPayWeek, staffPayDueForWeek, staffPayWeekTotals, updateStaffPayEntry,
   type StaffPayEntry, type StaffPayPlan,
 } from '@/lib/staff-pay';
+import { cents } from '@/lib/display-money';
 
 export function useStaffPayOnLog(personId: string, weekOf: string) {
   const [plans, setPlans] = useState<{ personId: string; rows: StaffPayPlan[] }>();
@@ -76,7 +77,7 @@ export function StaffPayOnLog({
           ? scheduled > 0
             ? `${plan.label} — the week goes to the plan's bank, still owed.`
             : `${plan.label} — the balance stays open.`
-          : `${plan.label} — $${paid.toFixed(2)}.`,
+          : `${plan.label} — $${cents(paid)}.`,
       });
     } catch (e) {
       toast({ variant: 'destructive', title: 'Could not record it', description: (e as Error).message });
@@ -92,7 +93,7 @@ export function StaffPayOnLog({
           <Banknote size={12} /> Staff bank this week
         </p>
         <p className="text-[11px] text-text-muted">
-          ${totals.paid.toFixed(2)} paid
+          ${cents(totals.paid)} paid
           {totals.openCount > 0 && <span className="ml-1.5 font-semibold text-accent-gold">{totals.openCount} not recorded</span>}
         </p>
       </div>
@@ -118,16 +119,16 @@ export function StaffPayOnLog({
               <p className="text-[11px] text-text-muted">
                 {isBalance ? (
                   <>
-                    {paidThisWeek > 0 && <>{receivesPayment ? 'Received' : 'Paid'} ${paidThisWeek.toFixed(2)} this week · </>}
+                    {paidThisWeek > 0 && <>{receivesPayment ? 'Received' : 'Paid'} ${cents(paidThisWeek)} this week · </>}
                     {entry?.status === 'skipped' && 'Skipped · '}
-                    ${remaining.toFixed(2)} remaining
+                    ${cents(remaining)} remaining
                   </>
                 ) : entry
                   ? entry.status === 'skipped'
-                    ? scheduled > 0 ? `Skipped — ${scheduled.toFixed(2)} still owed, in the plan's bank` : 'Skipped'
-                    : `Paid $${(entry.paid || 0).toFixed(2)}${entry.paid < scheduled ? ` of $${scheduled.toFixed(2)} — the rest is banked` : ''}`
-                  : scheduled > 0 ? `${scheduled.toFixed(2)} due` : 'Banked amount available'}
-                {!isBalance && remainingBalance !== null && ` · ${remaining.toFixed(2)} remaining`}
+                    ? scheduled > 0 ? `Skipped — $${cents(scheduled)} still owed, in the plan's bank` : 'Skipped'
+                    : `Paid $${cents(entry.paid || 0)}${entry.paid < scheduled ? ` of $${cents(scheduled)} — the rest is banked` : ''}`
+                  : scheduled > 0 ? `$${cents(scheduled)} due` : 'Banked amount available'}
+                {!isBalance && remainingBalance !== null && ` · $${cents(remaining)} remaining`}
                 {entry?.by ? ` · ${entry.by}` : ''}
               </p>
             </div>

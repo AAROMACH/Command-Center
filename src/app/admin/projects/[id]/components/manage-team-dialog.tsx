@@ -144,14 +144,14 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
                                         <Avatar className="h-8 w-8 border border-border-sub"><AvatarImage src={tech.avatarUrl} /><AvatarFallback>{(tech.name || 'U').charAt(0)}</AvatarFallback></Avatar>
                                         <div className="flex-1 font-bold text-xs text-text-primary truncate text-left">{tech.name}</div>
                                         <Select value={member.role} onValueChange={(value) => handleRoleChange(member.techId, value)}>
-                                            <SelectTrigger className="w-[150px] bg-bg-secondary border-border-sub h-8 text-[10px] font-bold">
+                                            <SelectTrigger aria-label="Role" className="w-[150px] bg-bg-secondary border-border-sub h-8 text-[10px] font-bold">
                                                 <SelectValue placeholder="Select role" />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {ROLES.map(role => <SelectItem key={role} value={role} className="text-xs font-bold">{role}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
-                                        <button onClick={() => handleRemoveTech(member.techId)} className="p-1.5 text-text-muted hover:text-text-red transition-colors">
+                                        <button aria-label="Remove from crew" onClick={() => handleRemoveTech(member.techId)} className="p-1.5 text-text-muted hover:text-text-red transition-colors">
                                             <Trash2 size={16} />
                                         </button>
                                     </div>
@@ -168,7 +168,7 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
                         <h3 className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-2 text-left">Add Technician</h3>
                         <div className="flex items-center gap-2">
                              <Select value={newTechId} onValueChange={setNewTechId}>
-                                <SelectTrigger className="flex-1 bg-bg-secondary border-border-sub h-9 text-[10px] font-bold">
+                                <SelectTrigger aria-label="Technician to add" className="flex-1 bg-bg-secondary border-border-sub h-9 text-[10px] font-bold">
                                     <SelectValue placeholder="Select technician…" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -201,14 +201,14 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
                                 </SelectContent>
                             </Select>
                              <Select value={newTechRole} onValueChange={setNewTechRole}>
-                                <SelectTrigger className="w-[150px] bg-bg-secondary border-border-sub h-9 text-[10px] font-bold">
+                                <SelectTrigger aria-label="Role for the new technician" className="w-[150px] bg-bg-secondary border-border-sub h-9 text-[10px] font-bold">
                                     <SelectValue placeholder="Select role" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {ROLES.map(role => <SelectItem key={role} value={role} className="text-xs font-bold">{role}</SelectItem>)}
                                 </SelectContent>
                             </Select>
-                            <Button size="icon" className="h-9 w-9 shrink-0 bg-brand-red hover:bg-brand-red-hover text-white" onClick={handleAddTech} disabled={!newTechId || !newTechRole}>
+                            <Button aria-label="Add technician" size="icon" className="h-9 w-9 shrink-0 bg-brand-red hover:bg-brand-red-hover text-white" onClick={handleAddTech} disabled={!newTechId || !newTechRole}>
                                 <Plus size={16} />
                             </Button>
                         </div>
@@ -216,7 +216,7 @@ export function ManageTeamDialog({ isOpen, setIsOpen, project, allTechnicians }:
                 </div>
                 <DialogFooter className="bg-bg-tertiary/30 -mx-6 -mb-6 p-6 border-t border-border-default">
                     <Button variant="outline" onClick={() => handleOpenChange(false)}>Cancel</Button>
-                    <Button onClick={handleSaveChanges} className="bg-brand-red hover:bg-brand-red-hover px-10 text-white font-bold uppercase text-[10px] tracking-wider">Save Team Updates</Button>
+                    <Button onClick={handleSaveChanges} className="bg-brand-red hover:bg-brand-red-hover px-10 text-white">Save Team Updates</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

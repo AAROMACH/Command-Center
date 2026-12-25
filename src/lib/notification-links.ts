@@ -22,8 +22,8 @@ export function entityHref(portal: LinkPortal, type?: string, id?: string): stri
       : !ref && kind ? `?msg=${encodeURIComponent(kind)}` : '';
     return `/${portal}/messaging${q}`;
   }
-  if (type === 'quote') return portal === 'tech' ? `/tech/approvals?quote=${target}` : portal === 'sales' ? `/sales/quotes?quote=${target}` : portal === 'admin' ? `/admin/quotes?quote=${target}` : '';
-  if (type === 'invoice') return portal === 'admin' ? `/admin/quotes?tab=invoices&invoice=${target}` : '';
+  if (type === 'quote') return portal === 'tech' ? `/tech/approvals?quote=${target}` : portal === 'sales' ? `/sales/quotes?quote=${target}` : portal === 'admin' ? `/admin/quotes?quote=${target}` : `/client/quotes?quote=${target}`;
+  if (type === 'invoice') return portal === 'admin' ? `/admin/quotes?tab=invoices&invoice=${target}` : portal === 'client' ? `/client/financials?invoice=${target}` : portal === 'sales' ? `/sales/quotes?tab=invoices&invoice=${target}` : '';
   if (type === 'user') return portal === 'admin' ? `/admin/directory/${target}` : '';
   return '';
 }

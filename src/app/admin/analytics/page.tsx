@@ -40,6 +40,8 @@ import { findUnloggedCompletions, findMismatchedLogEntries, findDesyncedAssignme
 import { UnloggedCompletions } from './components/unlogged-completions';
 import { WrongTechEntries } from './components/wrong-tech-entries';
 import { usePenaltyEvents, penaltyPoints } from '@/hooks/use-penalty-events';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 export default function FieldIntelligencePage() {
     // Real penalty events (was the empty demo list → always 0 points).
@@ -229,15 +231,7 @@ export default function FieldIntelligencePage() {
     ], [workOrders, activeWeeklyLogs]);
     const anomalyPager = usePaged(anomalyRows, PAGE_SIZES_SMALL, 'intel-anomalies');
 
-    const formatDateDisplay = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-            const parts = dateStr.split(/[-/]/);
-            if (parts[0].length === 4) return format(parseISO(dateStr), 'MM-dd-yyyy');
-            const [m, day, y] = parts;
-            return y && m && day ? format(new Date(`${y}-${m}-${day}T12:00:00`), 'MM-dd-yyyy') : dateStr;
-        } catch { return dateStr; }
-    };
+    const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
     return (
         <div className="space-y-5">
@@ -314,7 +308,7 @@ export default function FieldIntelligencePage() {
                                             <div key={row.id} className="p-2.5 rounded-lg border border-border-warn bg-brand-amber-dim/5 flex gap-3 text-left items-start">
                                                 <Clock size={14} className="text-text-amber mt-0.5 shrink-0" />
                                                 <div className="space-y-0.5 text-left min-w-0">
-                                                    <p className="text-[11px] font-bold text-text-amber tracking-wide">Week of {row.wl.weekOf}{tech ? ` — ${tech.name}` : ''}</p>
+                                                    <p className="text-[11px] font-bold text-text-amber tracking-wide">Week of {displayDate(row.wl.weekOf)}{tech ? ` — ${tech.name}` : ''}</p>
                                                     <p className="text-[10px] text-text-muted uppercase tracking-wider">Draft log not submitted</p>
                                                 </div>
                                             </div>
@@ -417,9 +411,9 @@ export default function FieldIntelligencePage() {
                                                 {techLogsPager.items.map(log => (
                                                     <div key={log.id} className="p-3 rounded-lg border border-border-sub bg-bg-secondary flex items-center justify-between">
                                                         <div>
-                                                            <p className="text-[10px] font-bold text-text-primary">Week of {log.weekOf}</p>
+                                                            <p className="text-[10px] font-bold text-text-primary">Week of {displayDate(log.weekOf)}</p>
                                                             {canSeePay ? (
-                                                                <p className="text-[11px] text-text-muted">Payout: ${computeWeeklyLogSettlement(log, jobsById).toFixed(2)}</p>
+                                                                <p className="text-[11px] text-text-muted">Payout: ${cents(computeWeeklyLogSettlement(log, jobsById))}</p>
                                                             ) : (
                                                                 <p className="text-[11px] text-text-muted">{log.items?.length || 0} job{(log.items?.length || 0) !== 1 ? 's' : ''}</p>
                                                             )}

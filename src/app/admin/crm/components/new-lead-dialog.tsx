@@ -66,7 +66,7 @@ function fromLead(l: Lead): Form {
   };
 }
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-xs bg-bg-tertiary border-border-main';
 
 export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, lead, leads = [], companies = [], contacts = [], presetCompany, prefill, onDeleted }: Props) {
@@ -196,7 +196,7 @@ export function NewLeadDialog({ open, onClose, currentUserId, currentUserName, l
 
   return (
     <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden border-border-main bg-bg-secondary p-0 sm:max-w-2xl">
+      <DialogContent keepInput className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden border-border-main bg-bg-secondary p-0 sm:max-w-2xl">
         <DialogHeader className="shrink-0 p-4 pb-3 pr-10 sm:px-6">
           <DialogTitle className="flex items-center gap-2 text-base font-semibold text-text-primary">
             <Target size={16} className="text-brand-red" />

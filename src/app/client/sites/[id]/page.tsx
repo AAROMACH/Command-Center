@@ -5,7 +5,11 @@ import { useState, useEffect, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { db } from "@/lib/firebase";
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { useClientProjects, useClientJobs } from '@/hooks/use-client-data';
+import { useClientProjects } from '@/hooks/use-client-data';
+import { useClientSites } from '@/hooks/use-client-sites';
+import { addressKey, findClientSite, sameAddress } from '@/lib/client-sites';
+import { displayDate } from '@/lib/display-date';
+import { isActiveJob, isCompletedJob } from '@/lib/jobs';
 import type { Technician, WorkOrder, AssignmentTimeLog, Project, ProjectDocument } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -49,13 +53,13 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/page-header';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
 import { StatCard } from '@/components/stat-card';
 import { StatusBadge } from '@/components/status-badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { format, parseISO } from 'date-fns';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
-import { useToast } from '@/hooks/use-toast';
+import { formatClock } from '@/lib/time-on-site';
 
 declare global {
   interface Window {
@@ -68,7 +72,6 @@ const LocationMap = dynamic(() => import('@/components/location-map'), { ssr: fa
 export default function SiteDetailPage() {
     const params = useParams();
     const router = useRouter();
-    const { toast } = useToast();
     const [currentUser, setCurrentUser] = useState<Technician | null>(null);
     const [liveCheckIns, setLiveCheckIns] = useState<AssignmentTimeLog[]>([]);
     const [mounted, setMounted] = useState(false);
@@ -86,54 +89,29 @@ export default function SiteDetailPage() {
         });
     }, []);
 
-    // Pool + dispatched jobs and projects for this client (the old listeners
-    // only read the pool, leaked per profile update, and an unfiltered
-    // assignments listener was rejected by the rules).
-    const allWorkOrders = useClientJobs(currentUser);
+    const { sites, jobs: allWorkOrders, ready } = useClientSites(currentUser);
     const allProjects = useClientProjects(currentUser);
 
-    const id = params.id as string;
+    const id = decodeURIComponent(params.id as string);
 
     const siteData = useMemo(() => {
-        if (!currentUser) return null;
-        
-        const clientSites = currentUser.managedSites || [];
-        
-        let targetSite = clientSites.find(s => s.id === id);
-        let location = targetSite?.location;
-
-        if (!targetSite) {
-            const woWithSite = allWorkOrders.find(wo => `site-${wo.location.replace(/\s+/g, '-').toLowerCase()}` === id);
-            if (woWithSite) {
-                location = woWithSite.location;
-                targetSite = { id, name: location.split(',')[0], location };
-            }
-        }
-
-        if (!targetSite || !location) return null;
-
-        const activeAssignments = allWorkOrders.filter(wo => wo.location === location && wo.status !== 'completed');
-        const historicalAssignments = allWorkOrders.filter(wo => wo.location === location && wo.status === 'completed');
-        const siteProjects = allProjects.filter(p => p.location.includes(location!) || location!.includes(p.location));
-
+        const site = findClientSite(sites, allWorkOrders, id);
+        if (!site) return null;
+        const here = allWorkOrders.filter(wo => sameAddress(wo.location, site.location));
         return {
-            ...targetSite,
-            activeAssignments,
-            historicalAssignments,
-            siteProjects,
+            ...site,
+            activeAssignments: here.filter(wo => isActiveJob(wo) && wo.status !== 'cancelled'),
+            historicalAssignments: here.filter(isCompletedJob),
+            // A project's address is often shorter ("Columbus, OH") or longer than the site's.
+            siteProjects: allProjects.filter(p => {
+                const a = addressKey(p.location), b = addressKey(site.location);
+                return !!a && !!b && (a.includes(b) || b.includes(a));
+            }),
         };
-    }, [currentUser, id, allWorkOrders, allProjects]);
-
-    const formatDateDisplay = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-            return dateStr.replace(/-/g, '/');
-        } catch (e) {
-            return dateStr;
-        }
-    };
+    }, [sites, id, allWorkOrders, allProjects]);
 
     if (!mounted) return null;
+    if (!siteData && !ready) return <LoadingState label="Loading site…" />;
     if (!siteData) return (
         <EmptyState icon={MapPin} title="Site not found" description="This site may have been removed or isn't on your account."
             action={<Button variant="outline" size="sm" onClick={() => router.push('/client/sites')}>Back to sites</Button>} />
@@ -163,7 +141,7 @@ export default function SiteDetailPage() {
                             </div>
                             <div className="space-y-1 pt-3 border-t border-border-sub text-left">
                                 <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider flex items-center gap-1.5"><Phone size={12}/> Site contact</p>
-                                <p className="text-[13px] text-text-primary">Not provided</p>
+                                <p className="text-[13px] text-text-primary">{[siteData.managerName, siteData.managerPhone].filter(Boolean).join(' · ') || 'Not provided'}</p>
                             </div>
                         </CardContent>
                     </Card>
@@ -198,12 +176,12 @@ export default function SiteDetailPage() {
                                                         <Wrench size={16} />
                                                     </div>
                                                     <div>
-                                                        <p className="text-[13px] font-semibold text-text-primary">{wo.description}</p>
+                                                        <p className="text-[13px] font-semibold text-text-primary">{wo.title || wo.description}</p>
                                                         <div className="flex items-center gap-3 mt-1">
                                                             <span className="text-[11px] text-text-muted font-mono">{wo.id.toUpperCase()}</span>
                                                             <div className="h-1 w-1 rounded-full bg-text-muted opacity-30" />
                                                             <span className="text-[12px] text-text-muted flex items-center gap-1">
-                                                                <Clock size={12}/> {formatDateDisplay(wo.scheduleDate)}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}
+                                                                <Clock size={12}/> {displayDate(wo.scheduleDate, 'Date to be set')}{wo.scheduleTime ? ` · ${formatClock(wo.scheduleTime)}` : ''}
                                                             </span>
                                                         </div>
                                                     </div>
@@ -231,8 +209,8 @@ export default function SiteDetailPage() {
                                                 <CheckCircle2 size={16} />
                                             </div>
                                             <div>
-                                                <p className="text-[13px] font-semibold text-text-primary">{wo.description}</p>
-                                                <p className="text-[12px] text-text-muted mt-0.5">Completed {formatDateDisplay(wo.scheduleDate)} · {wo.id.toUpperCase()}</p>
+                                                <p className="text-[13px] font-semibold text-text-primary">{wo.title || wo.description}</p>
+                                                <p className="text-[12px] text-text-muted mt-0.5">Completed {displayDate(wo.scheduleDate, 'Date to be set')} · {wo.id.toUpperCase()}</p>
                                             </div>
                                         </div>
                                         <StatusBadge kind="job" value="completed" />

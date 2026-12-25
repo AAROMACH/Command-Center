@@ -26,6 +26,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { displayDate } from '@/lib/display-date';
 
 const fmt = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0);
 
@@ -228,7 +229,7 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
               <div className="mt-2 space-y-1">
                 {misfiled.map(({ j, who }) => (
                   <a key={j.id} href={salesMode ? undefined : `/admin/assignments/${j.id}`} className="flex justify-between gap-3 rounded px-1.5 py-1 hover:bg-bg-tertiary">
-                    <span className="min-w-0 truncate">{j.title || j.description || j.id.toUpperCase()} <span className="text-text-muted">· {j.scheduleDate} · {j.id.toUpperCase()}</span></span>
+                    <span className="min-w-0 truncate">{j.title || j.description || j.id.toUpperCase()} <span className="text-text-muted">· {displayDate(j.scheduleDate, 'TBD')} · {j.id.toUpperCase()}</span></span>
                     <span className="shrink-0 text-text-muted">client: {who.name}{salesMode ? ' — ask the office to fix' : ' → fix'}</span>
                   </a>
                 ))}
@@ -237,11 +238,11 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Select value={client} onValueChange={setClient}>
-              <SelectTrigger className="h-9"><SelectValue placeholder={byClient.length ? 'Choose a client…' : 'No unbilled jobs'} /></SelectTrigger>
+              <SelectTrigger aria-label="Client" className="h-9"><SelectValue placeholder={byClient.length ? 'Choose a client…' : 'No unbilled jobs'} /></SelectTrigger>
               <SelectContent className="max-h-[320px]">{byClient.map(([c, n]) => <SelectItem key={c} value={c}>{c} ({n})</SelectItem>)}</SelectContent>
             </Select>
             <Select value={period} onValueChange={v => setPeriod(v as Period)}>
-              <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Period" className="h-9"><SelectValue /></SelectTrigger>
               <SelectContent>{PERIODS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
             </Select>
           </div>
@@ -256,7 +257,7 @@ export function BillJobsDialog({ open, onClose, salesMode = false, initialClient
                       onChange={e => setPicked(p => { const n = new Set(p); if (e.target.checked) n.add(j.id); else n.delete(j.id); return n; })} />
                     <span className="flex-1 min-w-0">
                       <span className="block font-semibold text-text-primary truncate">{j.title || j.description || j.id.toUpperCase()}</span>
-                      <span className="block text-text-muted">{j.scheduleDate} · {j.id.toUpperCase()}</span>
+                      <span className="block text-text-muted">{displayDate(j.scheduleDate, 'TBD')} · {j.id.toUpperCase()}</span>
                     </span>
                     <span className={cn('font-mono shrink-0', h ? 'text-text-secondary' : 'text-accent-gold')}>{h ? `${h} h` : 'no time'}</span>
                   </label>

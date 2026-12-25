@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { auditEvent } from '@/lib/audit';
+import { cents } from '@/lib/display-money';
 
 /** Payroll → Wages: each person's default hourly rate (used for project timesheets). */
 export function WagesButton({ people, by }: { people: Technician[]; by: string }) {
@@ -66,7 +67,7 @@ function WageRow({ person, by }: { person: Technician; by: string }) {
       const rate = parsed === null ? 0 : Math.round(parsed * 100) / 100;
       await updateDoc(doc(db, 'users', person.id), { hourlyRate: rate });
       void auditEvent('users', person.id, by, by, 'wage_changed', `Hourly wage $${saved ?? 0} → $${rate}`).catch(() => {});
-      toast({ title: 'Wage saved', description: `${person.name}: $${rate.toFixed(2)}/hr` });
+      toast({ title: 'Wage saved', description: `${person.name}: $${cents(rate)}/hr` });
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Could not save', description: e?.message || 'Try again.' });
     } finally { setBusy(false); }

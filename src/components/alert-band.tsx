@@ -220,7 +220,7 @@ export function AlertBand() {
           text: `${projects.length} active project${projects.length > 1 ? 's' : ''}`,
           description: `Aaromach technicians are working on ${projects.length} active project${projects.length > 1 ? 's' : ''} at your sites.`,
           icon: Briefcase,
-          actionPath: '/client/projects?tab=active',
+          actionPath: '/client/projects',
           actionLabel: 'View projects'
         });
       }
@@ -230,11 +230,11 @@ export function AlertBand() {
         currentAlerts.push({
           id: 'client-tickets',
           type: 'warning',
-          text: `${serviceRequests.length} pending ticket${serviceRequests.length > 1 ? 's' : ''}`,
-          description: `Your recently submitted tickets are waiting for our team to review them.`,
+          text: `${serviceRequests.length} request${serviceRequests.length > 1 ? 's' : ''} in review`,
+          description: `We're reviewing what you sent and will update you here.`,
           icon: ClipboardList,
-          actionPath: '/client/tickets?tab=requested',
-          actionLabel: 'View tickets'
+          actionPath: '/client/tickets',
+          actionLabel: 'View requests'
         });
       }
 
@@ -243,7 +243,7 @@ export function AlertBand() {
         currentAlerts.push({
           id: 'client-invoices',
           type: 'critical',
-          text: `${pendingInvoicesCount} pending invoice${pendingInvoicesCount > 1 ? 's' : ''}`,
+          text: `${pendingInvoicesCount} unpaid invoice${pendingInvoicesCount > 1 ? 's' : ''}`,
           description: `You have ${pendingInvoicesCount} unpaid invoice${pendingInvoicesCount > 1 ? 's' : ''}. See the details in Billing.`,
           icon: Banknote,
           actionPath: '/client/financials',
@@ -271,8 +271,8 @@ export function AlertBand() {
           text: `${activeWeeklyLogs.length} log${activeWeeklyLogs.length > 1 ? 's' : ''} pending`,
           description: `Technicians have submitted weekly logs that need review and approval.`,
           icon: FileCheck,
-          actionPath: '/admin/financials?tab=payroll',
-          actionLabel: 'Payroll'
+          actionPath: '/admin/payroll/audit?tab=weekly',
+          actionLabel: 'Review logs'
         });
       }
 
@@ -307,7 +307,7 @@ export function AlertBand() {
           text: `${activePayrollDisputes.length} payroll dispute${activePayrollDisputes.length > 1 ? 's' : ''}`,
           description: `Technicians have disputed a job or log after payout. Review them to resolve the difference.`,
           icon: AlertTriangle,
-          actionPath: '/admin/payroll/audit?tab=adjustments',
+          actionPath: '/admin/payroll/audit?tab=corrections',
           actionLabel: 'Review disputes'
         });
       }
@@ -331,7 +331,8 @@ export function AlertBand() {
   return (
     <>
       <div className="flex items-center justify-between border-b border-border-main bg-sidebar px-2 md:px-8 py-2 overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 md:gap-3">
+        {/* One row that scrolls sideways on a phone, so alerts never push the page down. */}
+        <div className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto md:flex-wrap md:gap-3">
           {alerts.map((alert) => (
             <div
               key={alert.id}
@@ -341,7 +342,7 @@ export function AlertBand() {
               aria-label={`Alert: ${alert.text}`}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), handleAlertClick(alert))}
               className={cn(
-                'flex cursor-pointer items-center gap-1.5 md:gap-2 rounded-md px-2 md:px-3 py-1 text-[12px] font-medium transition-all hover:opacity-80 active:scale-[0.98] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red',
+                'flex shrink-0 cursor-pointer items-center gap-1.5 md:gap-2 rounded-md px-3 py-2 md:py-1 text-[12px] font-medium transition-all hover:opacity-80 active:scale-[0.98] whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-red',
                 {
                   'border border-border-alert bg-brand-red-dim text-text-red': alert.type === 'critical',
                   'border border-border-gold bg-accent-gold-dim text-accent-gold': alert.type === 'warning',

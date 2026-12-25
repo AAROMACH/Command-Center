@@ -160,7 +160,7 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
         <span className="truncate">{invoice.status === 'draft' ? 'Send' : 'Resend'}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md" onClick={e => e.stopPropagation()}>
+        <DialogContent keepInput className="sm:max-w-md" onClick={e => e.stopPropagation()}>
           <DialogHeader className="text-left">
             <DialogTitle>Send invoice {invoice.invoiceNumber}</DialogTitle>
             <DialogDescription>Check it over — this is what the client sees. Edit to remove items or add a discount, then send.</DialogDescription>
@@ -190,7 +190,7 @@ export function SendInvoiceButton({ invoice, size = 'sm', className, salesMode =
           {link && (
             <div className="flex items-center gap-2">
               <Input readOnly value={link} className="font-mono text-[11px]" />
-              <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(link); toast({ title: 'Link copied' }); }}><Copy size={13} /></Button>
+              <Button aria-label="Copy link" size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(link); toast({ title: 'Link copied' }); }}><Copy size={13} /></Button>
             </div>
           )}
           {sendLog.length > 0 && (

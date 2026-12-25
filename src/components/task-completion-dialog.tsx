@@ -336,7 +336,7 @@ export function TaskCompletionDialog({ task, projectId, phaseId, open, onOpenCha
 
   return (
     <Dialog open={open} onOpenChange={v => !saving && onOpenChange(v)}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-md">
+      <DialogContent keepInput className="max-h-[90svh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-base font-semibold">Complete task</DialogTitle>
           <DialogDescription>{task.name}</DialogDescription>

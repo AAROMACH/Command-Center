@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils';
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { useLiveUsers } from '@/hooks/use-live-users';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -43,7 +44,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type NewRequestDialogProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  onSave: (request: ServiceRequest) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (request: ServiceRequest) => void | boolean | Promise<void | boolean>;
 };
 
 export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialogProps) {
@@ -189,12 +191,13 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
     });
   };
 
-  const handleSave = async () => {
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
     if (!formData.clientName || !formData.location || !formData.description) {
       toast({
         variant: "destructive",
         title: "Missing details",
-        description: "Please populate all critical fields.",
+        description: `Still needed: ${[!formData.clientName && 'client', !formData.location && 'location', !formData.description && 'scope of request'].filter(Boolean).join(', ')}.`,
       });
       return;
     }
@@ -208,13 +211,14 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
         imageUrls: images,
         documentUrls: docs,
       };
-      onSave(newRequest);
+      // Kept open when the save fails, so nothing typed is lost.
+      if ((await onSave(newRequest)) === false) return;
       setIsOpen(false);
       handleReset();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
     }
-  };
+  });
 
   const handleReset = () => {
     setFormData({
@@ -267,7 +271,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
   return (
     <>
       <Dialog open={isOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsOpen(open); }}>
-        <DialogContent 
+        <DialogContent keepInput 
           className="sm:max-w-[600px] bg-bg-elevated border-border-default max-h-[95vh] overflow-y-auto p-0 shadow-2xl text-left"
           onPointerDownOutside={(e) => {
             if (e.target instanceof Element && e.target.closest('.pac-container')) {
@@ -278,7 +282,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
           <DialogHeader className="p-6 pb-2 text-left">
             <div className="flex items-center gap-2 mb-1 text-left">
               <ClipboardList className="text-brand-red h-5 w-5" />
-              <DialogTitle className="text-lg font-bold text-text-primary">New Service Intake</DialogTitle>
+              <DialogTitle className="text-lg font-bold text-text-primary">New request</DialogTitle>
             </div>
             <DialogDescription className="text-left text-xs font-bold text-text-muted">Log a new client request.</DialogDescription>
           </DialogHeader>
@@ -286,13 +290,13 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
           <div className="px-6 py-4 space-y-6 text-left">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                 <ClientField value={formData.clientName || ''} clientId={(formData as { clientId?: string | null }).clientId} clients={dir.clients}
                   className="bg-bg-primary border-border-sub h-10 text-xs font-bold"
                   onChange={(name, c) => setFormData(prev => ({ ...prev, clientName: name, clientId: c?.id ?? null, ...(c && c.company !== prev.clientName ? { location: '' } : {}) } as typeof prev))} />
               </div>
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Location</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Location</Label>
                 <div className="space-y-1.5">
                     <div className="relative group">
                     <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
@@ -317,7 +321,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Service category</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Service category</Label>
                 <Select value={formData.requestType} onValueChange={(val: any) => setFormData({...formData, requestType: val})}>
                   <SelectTrigger className="bg-bg-primary border-border-sub h-10 text-xs font-bold tracking-wider focus:ring-brand-red"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -331,7 +335,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Priority</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Priority</Label>
                 <Select value={formData.priority} onValueChange={(val: any) => setFormData({...formData, priority: val})}>
                   <SelectTrigger className="bg-bg-primary border-border-sub h-10 text-xs font-bold tracking-wider focus:ring-brand-red"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -345,7 +349,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
             </div>
 
             <div className="space-y-2">
-              <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of Request</Label>
+              <Label className="text-[12px] font-medium text-text-secondary">Scope of Request</Label>
               <Textarea 
                 placeholder="What the client needs…" 
                 value={formData.description}
@@ -357,7 +361,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
             <div className="space-y-4 pt-2">
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2">
+                  <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
                     <Camera size={14} className="text-brand-red" />
                     Site Evidence (Max 3)
                   </Label>
@@ -367,10 +371,10 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                   {images.map((img, i) => (
                     <div key={i} className="relative aspect-video rounded-lg border border-border-sub overflow-hidden group bg-bg-primary">
                       <img loading="lazy" decoding="async" src={img} alt={`Evidence ${i}`} className="w-full h-full object-cover" />
-                      <button 
+                      <button aria-label="Remove file" 
                         type="button"
                         onClick={() => removeAttachment('image', i)}
-                        className="absolute top-1 right-1 p-1 bg-black/60 rounded-full text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="absolute top-1 right-1 p-1 bg-black/60 rounded-full text-white [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                       >
                         <X size={10} />
                       </button>
@@ -400,7 +404,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2">
+                  <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
                     <FileText size={14} className="text-accent-gold" />
                     Technical Docs (Max 2)
                   </Label>
@@ -413,7 +417,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                         <FileText size={12} className="text-text-muted" />
                         <span className="text-[10px] font-bold text-text-primary uppercase tracking-tight">{docName}</span>
                       </div>
-                      <button type="button" onClick={() => removeAttachment('doc', i)} className="text-text-muted hover:text-text-red">
+                      <button aria-label="Remove file" type="button" onClick={() => removeAttachment('doc', i)} className="text-text-muted hover:text-text-red">
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -442,14 +446,14 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
           </div>
 
           <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default mt-4 flex flex-row items-end gap-4">
-            <Button variant="outline" type="button" onClick={() => setIsOpen(false)} className="h-11 px-8 uppercase font-bold text-[10px] tracking-wider shrink-0">
+            <Button variant="outline" type="button" onClick={() => setIsOpen(false)} className="h-11 px-8 shrink-0">
               <X size={14} className="mr-2"/> Cancel Intake
             </Button>
             <div className="flex-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-2 text-center md:text-left">Next step</p>
               <div className="grid grid-cols-1">
-                <Button type="button" onClick={handleSave} className="h-11 text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red-hover shadow-lg">
-                  <SquarePlus size={14} className="mr-2" /> Create request
+                <Button type="button" onClick={handleSave} disabled={busy} className="h-11 bg-brand-red hover:bg-brand-red-hover shadow-lg">
+                  <SquarePlus size={14} className="mr-2" /> {busy ? 'Saving…' : 'Create request'}
                 </Button>
               </div>
             </div>
@@ -497,7 +501,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                                   )}
                                   <p className="text-[10px] text-text-muted uppercase tracking-wider">ID: {client.id.toUpperCase()}</p>
                               </div>
-                              <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity" />
+                              <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" />
                           </button>
                       ))}
                       {filteredRegistry.length === 0 && (
@@ -508,7 +512,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                   </div>
               </ScrollArea>
               <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                  <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
+                  <Button variant="outline" className="w-full h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>
@@ -540,7 +544,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                                           <span className="truncate">{site.location}</span>
                                       </p>
                                   </div>
-                                  <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                  <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                </div>
                           </button>
                       ))}
@@ -552,7 +556,7 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
                   </div>
               </ScrollArea>
               <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                  <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-10" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
+                  <Button variant="outline" className="w-full h-10" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
               </DialogFooter>
           </DialogContent>
       </Dialog>

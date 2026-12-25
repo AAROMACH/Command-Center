@@ -23,6 +23,8 @@ import {
     AlertDialogAction,
     AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { displayDate } from '@/lib/display-date';
+import Link from 'next/link';
 
 type Props = {
     entries: MismatchedLogEntry[];
@@ -172,7 +174,7 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
                                     On the wrong tech&apos;s log · {entries.length}{entries.length !== fixable.length ? ` (${entries.length - fixable.length} on settled logs)` : ''}
                                 </p>
-                                <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red/90 text-white" disabled={fixable.length === 0 || fixingAll} onClick={() => setConfirmAll(true)}>
+                                <Button size="sm" className="h-8 bg-brand-red hover:bg-brand-red/90 text-white" disabled={fixable.length === 0 || fixingAll} onClick={() => setConfirmAll(true)}>
                                     {fixingAll ? <Loader2 size={11} className="mr-1 animate-spin" /> : null} Fix All Open ({fixable.length})
                                 </Button>
                             </div>
@@ -183,12 +185,12 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                         <div key={rowKey(e)} className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3">
                                             <div className="min-w-0 space-y-0.5">
                                                 <div className="flex flex-wrap items-center gap-2">
-                                                    <a href={`/admin/assignments/${e.job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{e.job.id.toUpperCase()}</a>
+                                                    <Link href={`/admin/assignments/${e.job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{e.job.id.toUpperCase()}</Link>
                                                     <span className="text-[10px] font-mono text-text-muted">WO {displayWorkOrderNumber(e.job)}</span>
                                                 </div>
                                                 <p className="text-[11px] font-bold text-text-primary truncate">{e.job.title || e.job.description || '—'}</p>
                                                 <p className="text-[10px] text-text-secondary">
-                                                    {e.kind === 'stale_helper' ? 'Helper entry' : 'Entry'} on <span className="font-bold">{techName(e.logTechId)}</span>&apos;s log (week of {e.log.weekOf}, {e.log.status})
+                                                    {e.kind === 'stale_helper' ? 'Helper entry' : 'Entry'} on <span className="font-bold">{techName(e.logTechId)}</span>&apos;s log (week of {displayDate(e.log.weekOf)}, {e.log.status})
                                                     {' · '}assigned to <span className="font-bold text-text-primary">{techName(e.assignedTechId)}</span>
                                                 </p>
                                             </div>
@@ -196,7 +198,7 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                                 {e.locked ? (
                                                     <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-text-muted"><Lock size={11} /> Settled — adjust in payroll</span>
                                                 ) : (
-                                                    <Button size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider bg-text-green hover:bg-text-green/90 text-on-positive" disabled={isBusy} onClick={() => handleFix(e)}>
+                                                    <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" disabled={isBusy} onClick={() => handleFix(e)}>
                                                         {busy.has(rowKey(e)) ? <Loader2 size={11} className="animate-spin" /> : e.kind === 'stale_helper' ? 'Remove Entry' : `Move to ${techName(e.assignedTechId)}`}
                                                     </Button>
                                                 )}
@@ -215,7 +217,7 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
                                     Out of sync (hidden from the old tech&apos;s portal, but not yet synced) · {desynced.length}
                                 </p>
-                                <Button size="sm" variant="outline" className="h-8 text-[10px] uppercase font-bold tracking-wider" disabled={syncingAll} onClick={handleSyncAll}>
+                                <Button size="sm" variant="outline" className="h-8" disabled={syncingAll} onClick={handleSyncAll}>
                                     {syncingAll ? <Loader2 size={11} className="mr-1 animate-spin" /> : null} Sync All ({desynced.length})
                                 </Button>
                             </div>
@@ -224,14 +226,14 @@ export function WrongTechEntries({ entries, desynced, technicians, currentUser }
                                     <div key={job.id} className="flex flex-col md:flex-row md:items-center justify-between gap-3 px-4 py-3">
                                         <div className="min-w-0 space-y-0.5">
                                             <div className="flex flex-wrap items-center gap-2">
-                                                <a href={`/admin/assignments/${job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{job.id.toUpperCase()}</a>
+                                                <Link href={`/admin/assignments/${job.id}`} className="text-[11px] font-bold font-mono text-brand-blue hover:underline">{job.id.toUpperCase()}</Link>
                                                 <span className="text-[10px] font-mono text-text-muted">WO {displayWorkOrderNumber(job)}</span>
                                             </div>
                                             <p className="text-[10px] text-text-secondary">
                                                 Assigned to <span className="font-bold text-text-primary">{techName(job.assignedTechnicianId)}</span>; old owner field still points at <span className="font-bold">{techName(job.techId)}</span>
                                             </p>
                                         </div>
-                                        <Button size="sm" variant="outline" className="h-8 shrink-0 text-[10px] uppercase font-bold tracking-wider" disabled={busy.has(`sync:${job.id}`)} onClick={() => handleSync(job)}>
+                                        <Button size="sm" variant="outline" className="h-8 shrink-0" disabled={busy.has(`sync:${job.id}`)} onClick={() => handleSync(job)}>
                                             {busy.has(`sync:${job.id}`) ? <Loader2 size={11} className="animate-spin" /> : `Sync to ${techName(job.assignedTechnicianId)}`}
                                         </Button>
                                     </div>

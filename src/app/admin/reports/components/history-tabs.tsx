@@ -39,7 +39,7 @@ export function downloadCsv(name: string, header: string[], rows: (string | numb
 }
 
 const dayOf = (raw?: string | null) => isoDay(raw) || (raw && !isNaN(new Date(raw).getTime()) ? format(new Date(raw), 'yyyy-MM-dd') : null);
-const show = (iso: string | null) => (iso ? format(new Date(`${iso}T12:00:00`), 'MM/dd/yyyy') : '—');
+const show = (iso: string | null) => (iso ? format(new Date(`${iso}T12:00:00`), 'MMM d, yyyy') : '—');
 
 /** Every identifier and person on a job, for the history / archive tables. */
 export type JobRecord = {
@@ -146,7 +146,7 @@ function FilterBar({ fields, values, onChange, search, onSearch, onReset, onExpo
                     <div key={f.key} className="flex flex-col gap-1">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">{f.label}</span>
                         <Select value={values[f.key] || 'all'} onValueChange={v => onChange(f.key, v === 'all' ? '' : v)}>
-                            <SelectTrigger className={cn(control, 'w-[165px]')}><SelectValue /></SelectTrigger>
+                            <SelectTrigger aria-label={f.label} className={cn(control, 'w-[165px]')}><SelectValue /></SelectTrigger>
                             <SelectContent className="bg-bg-elevated border-border-main max-h-[320px]">
                                 <SelectItem value="all" className="text-[10px] font-bold">{f.allLabel}</SelectItem>
                                 {f.options.map(o => <SelectItem key={o.value} value={o.value} className="text-[10px] font-bold">{o.label}</SelectItem>)}
@@ -162,7 +162,7 @@ function FilterBar({ fields, values, onChange, search, onSearch, onReset, onExpo
             </div>
             <div className="flex items-center justify-between gap-3">
                 <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">{count.toLocaleString()} {noun}{active ? ' match' : ''}</p>
-                <Button variant="outline" size="sm" className="h-8 text-[10px] uppercase font-bold tracking-wider" onClick={onExport} disabled={exportDisabled ?? count === 0}>
+                <Button variant="outline" size="sm" className="h-8" onClick={onExport} disabled={exportDisabled ?? count === 0}>
                     <Download size={13} className="mr-1.5" /> Export CSV ({count.toLocaleString()})
                 </Button>
             </div>
@@ -607,7 +607,7 @@ export function ArchiveTab({ items, technicians, onOpen, onRestore }: {
                                     <TableCell className="py-3 text-[10px] font-bold text-text-secondary hidden lg:table-cell max-w-[200px]">{r?.techs || item.techName || '—'}</TableCell>
                                     <TableCell className="py-3">{r?.status ? <StatusBadge kind="job" value={r.status} /> : <span className="text-[12px] text-text-muted">—</span>}</TableCell>
                                     <TableCell className="py-3 text-right pr-6" onClick={e => e.stopPropagation()}>
-                                        <Button variant="outline" size="sm" className="h-7 text-[10px] uppercase font-bold tracking-wider" onClick={() => onRestore(item)}>
+                                        <Button variant="outline" size="sm" className="h-7" onClick={() => onRestore(item)}>
                                             <RotateCcw size={10} className="mr-1" />Restore
                                         </Button>
                                     </TableCell>

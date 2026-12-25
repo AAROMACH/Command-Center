@@ -42,6 +42,7 @@ import { Button } from '@/components/ui/button';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/empty-state';
+import { formatClock } from '@/lib/time-on-site';
 
 type ViewMode = 'week' | 'month';
 
@@ -305,7 +306,7 @@ export function ScheduleBox({ workOrders, projectEntries = [], projectLoading, p
                                             <div className="job-meta !gap-x-3 !gap-y-1 flex-wrap !justify-start text-left w-full min-w-0">
                                                 <div className="job-meta-item !text-[12px] text-left font-medium text-text-secondary"><CalendarIcon size={11} className="text-brand-blue"/> {(() => { const d = parseLocalDate(wo.scheduleDate); return d ? format(d, 'EEE, MMM d') : (wo.scheduleDate || 'TBD'); })()}</div>
                                                 <div className="job-meta-item !text-[12px] text-left min-w-0 max-w-full"><Building2 size={11} className="text-text-muted"/> <span className="truncate">{wo.clientName}</span></div>
-                                                <div className="job-meta-item !text-[12px] text-left"><Clock size={11} className="text-accent-gold"/> {wo.scheduleTime}</div>
+                                                <div className="job-meta-item !text-[12px] text-left"><Clock size={11} className="text-accent-gold"/> {formatClock(wo.scheduleTime)}</div>
                                                 <div className="job-meta-item !text-[12px] text-left min-w-0 max-w-full"><MapPin size={11} className="text-brand-red"/> <span className="truncate">{formatCityState(wo.location)}</span></div>
                                             </div>
                                         </div>

@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { askConfirm } from '@/lib/ask';
 
 const TimesheetLogDetails = ({ log }: { log: ProjectDailyLog }) => (
     <div className="space-y-4">
@@ -91,13 +92,13 @@ const TimesheetCard = ({ log, tech, viewBy, onEdit }: { log: ProjectDailyLog; te
 
                 <div className="flex items-center gap-2">
                     <Badge variant="active" className="h-5 text-[10px] uppercase tracking-wider px-2">Verified</Badge>
-                    <button 
+                    <button aria-label="Edit" 
                         onClick={(e) => { e.stopPropagation(); onEdit(log); }}
                         className="p-1 hover:bg-bg-tertiary rounded transition-colors text-text-muted hover:text-brand-red"
                     >
                         <Pencil size={14}/>
                     </button>
-                    <button 
+                    <button aria-label="Show or hide details" 
                         onClick={() => setIsExpanded(!isExpanded)}
                         className="p-1 hover:bg-bg-tertiary rounded transition-colors text-text-muted hover:text-text-primary"
                     >
@@ -221,7 +222,7 @@ export function TimesheetsTab({ timesheets, technicians, project, canCorrect = f
         }
     };
     const handleDeleteLog = async (logId: string) => {
-        if (!window.confirm('Remove this session? Its hours will be deducted and any locked payout will block deletion.')) return;
+        if (!(await askConfirm('Remove this session? Its hours will be deducted and any locked payout will block deletion.'))) return;
         try {
             await mutateProject(project.id, { action: 'delete', logId, expected: editingLog });
             toast({ title: 'Deleted', description: 'Timesheet entry removed.' });
@@ -273,7 +274,7 @@ export function TimesheetsTab({ timesheets, technicians, project, canCorrect = f
                         <p className="text-xl font-mono font-bold text-text-primary">{(project.actualHours || 0).toFixed(1)} Total Hours Logged</p>
                     </div>
                 </div>
-                <Button variant="outline" size="sm" className="h-9 px-6 text-[10px] font-bold uppercase tracking-wider border-border-sub" onClick={handleExportTimesheets}>
+                <Button variant="outline" size="sm" className="h-9 px-6 border-border-sub" onClick={handleExportTimesheets}>
                     <Download size={14} className="mr-1.5"/> Export CSV
                 </Button>
             </div>
@@ -296,9 +297,9 @@ export function TimesheetsTab({ timesheets, technicians, project, canCorrect = f
                             variant={"outline"}
                             size="sm"
                             className={cn(
-                              "h-8 w-[200px] justify-start text-left font-normal text-[10px] uppercase tracking-wider",
-                              !date && "text-text-muted"
-                            )}
+ "h-8 w-[200px] justify-start text-left font-normal",
+ !date && "text-text-muted"
+ )}
                           >
                             <CalendarIcon className="mr-2 h-3.5 w-3.5" />
                             {date?.from ? (
@@ -329,7 +330,7 @@ export function TimesheetsTab({ timesheets, technicians, project, canCorrect = f
                         <Button 
                             variant="default" 
                             size="sm" 
-                            className={cn("h-8 !text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red-hover", isReadOnly && "opacity-50 cursor-not-allowed")}
+                            className={cn("h-8 ! bg-brand-red hover:bg-brand-red-hover", isReadOnly && "opacity-50 cursor-not-allowed")}
                             onClick={() => !isReadOnly && setIsLogDialogOpen(true)}
                             disabled={isReadOnly}
                         >
@@ -457,7 +458,7 @@ function EditLogDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-[550px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden flex flex-col">
+            <DialogContent keepInput className="sm:max-w-[550px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden flex flex-col">
                 <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                     <div className="flex items-center gap-2 mb-1">
                         <Pencil className="text-brand-red h-5 w-5" />
@@ -546,12 +547,12 @@ function EditLogDialog({
                 </div>
 
                 <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex flex-row items-center justify-between gap-3">
-                    <Button variant="outline" className="h-10 px-4 uppercase font-bold text-[10px] tracking-wider shrink-0 border-brand-red text-text-red hover:bg-brand-red-dim" onClick={() => onDelete(log.id)}>
+                    <Button variant="outline" className="h-10 px-4 shrink-0 border-brand-red text-text-red hover:bg-brand-red-dim" onClick={() => onDelete(log.id)}>
                         <Trash2 size={16} className="mr-2"/> Purge Record
                     </Button>
                     <div className="flex gap-3">
-                        <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-6 uppercase font-bold text-[10px] tracking-wider">Discard</Button>
-                        <Button onClick={handleSave} className="h-10 px-8 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider text-white shadow-lg">
+                        <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-6">Discard</Button>
+                        <Button onClick={handleSave} className="h-10 px-8 bg-brand-red hover:bg-brand-red-hover text-white shadow-lg">
                             <Save size={16} className="mr-2"/> Save Changes
                         </Button>
                     </div>

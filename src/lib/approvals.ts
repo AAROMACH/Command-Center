@@ -80,7 +80,7 @@ export async function requestInvoiceApproval(i: Invoice, by: Who): Promise<void>
 export async function approveInvoice(i: Invoice, by: Who): Promise<void> {
   await updateDoc(doc(db, 'invoices', i.id), { approval: approvedNow(by, i.approval) });
   const to = i.approval?.requestedBy;
-  if (to && to !== by.id) NotificationService.notify(to, 'Invoice approved', `${by.name} approved invoice ${invoiceLabel(i)}. You can send it to the client.`, { id: i.id, type: 'invoice' }, { portal: 'admin' }).catch(() => {});
+  if (to && to !== by.id) NotificationService.notify(to, 'Invoice approved', `${by.name} approved invoice ${invoiceLabel(i)}. You can send it to the client.`, { id: i.id, type: 'invoice' }).catch(() => {});
 }
 
 export async function returnInvoice(i: Invoice, by: Who, note: string): Promise<void> {
@@ -88,7 +88,7 @@ export async function returnInvoice(i: Invoice, by: Who, note: string): Promise<
     approval: { ...(i.approval || {}), status: 'returned', decidedBy: by.id, decidedByName: by.name, decidedAt: now(), note: note.trim() || null },
   });
   const to = i.approval?.requestedBy;
-  if (to && to !== by.id) NotificationService.notify(to, 'Invoice sent back', `${by.name} sent back invoice ${invoiceLabel(i)}${note.trim() ? `: ${note.trim()}` : '.'}`, { id: i.id, type: 'invoice' }, { portal: 'admin' }).catch(() => {});
+  if (to && to !== by.id) NotificationService.notify(to, 'Invoice sent back', `${by.name} sent back invoice ${invoiceLabel(i)}${note.trim() ? `: ${note.trim()}` : '.'}`, { id: i.id, type: 'invoice' }).catch(() => {});
 }
 
 /** Short status for badges. */

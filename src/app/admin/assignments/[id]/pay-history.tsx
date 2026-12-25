@@ -9,8 +9,10 @@ import { StatusBadge } from '@/components/status-badge';
 import { EmptyState, LoadingState } from '@/components/empty-state';
 import { TONE_DOT } from '@/lib/status-styles';
 import { cn } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
-const money = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`;
+const money = (n: number) => `${n < 0 ? '−' : ''}$${cents(Math.abs(n))}`;
 
 export function formatPayHistoryDate(at: string) {
   const t = payEventTime(at);
@@ -113,7 +115,7 @@ export function PayHistorySection({ history, showAuditDetails = true }: {
                     {l.dispute && <StatusBadge kind="log" value="rejected" label="Disputed" />}
                   </div>
                   <p className="text-[12px] text-text-secondary">
-                    Week of {l.weekOf} · <span className="font-mono text-[11px] text-text-muted">{l.logId}</span>
+                    Week of {displayDate(l.weekOf)} · <span className="font-mono text-[11px] text-text-muted">{l.logId}</span>
                   </p>
                   {!showAuditDetails && (
                     <div className="space-y-0.5 text-[12px] text-text-secondary">
@@ -137,7 +139,7 @@ export function PayHistorySection({ history, showAuditDetails = true }: {
                       {l.hold.status === 'held' ? 'On hold' : 'Hold released'} {money(l.hold.amount)}{l.hold.reason ? ` · ${l.hold.reason}` : ''}
                       {l.hold.status === 'held' && l.hold.heldAt ? ` · held ${formatPayHistoryDate(l.hold.heldAt)}` : ''}
                       {l.hold.status === 'released' && l.hold.releasedAt ? ` · released ${formatPayHistoryDate(l.hold.releasedAt)}` : ''}
-                      {l.hold.releasedWeekOf ? ` · scheduled for week of ${l.hold.releasedWeekOf}` : ''}
+                      {l.hold.releasedWeekOf ? ` · scheduled for week of ${displayDate(l.hold.releasedWeekOf)}` : ''}
                     </p>
                   )}
                   {showAuditDetails && l.dispute && (

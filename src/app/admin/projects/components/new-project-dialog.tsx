@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { ID_PREFIXES } from '@/lib/constants';
 import { createDocId } from '@/lib/generateId';
 import { useDirectory } from '@/hooks/use-directory';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -48,7 +49,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type NewProjectDialogProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  onSave: (project: Project) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (project: Project) => void | boolean | Promise<void | boolean>;
 };
 
 export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialogProps) {
@@ -199,8 +201,12 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     });
   };
 
-  const handleSave = async () => {
-    if (!formData.name || !formData.client || !formData.location) return;
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
+    if (!formData.name || !formData.client || !formData.location) {
+      toast({ variant: 'destructive', title: 'Missing details', description: `Still needed: ${[!formData.name && 'project name', !formData.client && 'client', !formData.location && 'location'].filter(Boolean).join(', ')}.` });
+      return;
+    }
 
     try {
     const validation = validateProjectWindows(windows, []);
@@ -222,7 +228,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
         : clientByName(dir.clients, formData.client) ? { clientId: clientByName(dir.clients, formData.client)!.id } : {}),
     } as Project;
 
-    onSave(newProject);
+    if ((await onSave(newProject)) === false) return;
     setWindows([]);
     setIsOpen(false);
     setFormData({
@@ -241,12 +247,12 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
     }
-  };
+  });
 
   return (
     <>
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-          <DialogContent 
+          <DialogContent keepInput 
             className="sm:max-w-[650px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto p-0 shadow-2xl text-left"
             onPointerDownOutside={(e) => {
               if (e.target instanceof Element && e.target.closest('.pac-container')) {
@@ -257,9 +263,9 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
             <DialogHeader className="p-6 pb-2 text-left">
               <div className="flex items-center gap-2 mb-1 text-left">
                 <Building2 className="text-brand-red h-5 w-5" />
-                <DialogTitle className="text-lg font-bold text-text-primary">Create Record</DialogTitle>
+                <DialogTitle className="text-lg font-bold text-text-primary">New project</DialogTitle>
               </div>
-              <DialogDescription className="text-xs font-bold text-text-muted text-left">Create a new high-fidelity project entry in the system.</DialogDescription>
+              <DialogDescription className="text-xs font-bold text-text-muted text-left">Set up the client, site and dates. You can add phases and staff next.</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-6 px-6 py-4 text-left">
@@ -273,7 +279,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Project Name</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Project Name</Label>
                   <Input 
                     placeholder="e.g., Downtown Fiber Overhaul" 
                     value={formData.name}
@@ -282,7 +288,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client Entity</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                   <ClientField value={formData.client || ''} clients={dir.clients}
                       className="bg-bg-primary border-border-sub h-10 text-xs font-bold tracking-wide focus:border-brand-red transition-all"
                       onChange={(name, c) => setFormData(prev => ({ ...prev, client: name, ...(c && c.company !== prev.client ? { location: '' } : {}) }))} />
@@ -290,7 +296,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
               </div>
 
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site address</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Site address</Label>
                 <div className="space-y-1.5">
                     <div className="relative group">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
@@ -314,7 +320,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">On-Site Contact Name</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">On-Site Contact Name</Label>
                   <div className="relative">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                       <Input 
@@ -326,7 +332,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">On-Site Contact Phone</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">On-Site Contact Phone</Label>
                   <div className="relative">
                       <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted" />
                       <Input 
@@ -343,7 +349,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Start Date</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Start Date</Label>
                   <Input 
                     type="date"
                     value={formData.startDate}
@@ -352,7 +358,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Estimated Duration</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Estimated Duration</Label>
                   <Input 
                     placeholder="e.g., 6 months" 
                     value={formData.estimatedDuration}
@@ -368,7 +374,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                 <p className="text-xs text-text-muted">Separate from the project start date. Choose crew for each round once the project is created.</p>
               </div>
               <div className="space-y-2">
-                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Scope of work</Label>
+                <Label className="text-[12px] font-medium text-text-secondary">Scope of work</Label>
                 <Textarea 
                     placeholder="Define primary objectives and technical requirements..." 
                     value={formData.scope}
@@ -390,7 +396,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Project Budget ($)</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Project Budget ($)</Label>
                   <Input 
                     type="number"
                     value={formData.projectBudget}
@@ -399,7 +405,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Allocated Hours</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Allocated Hours</Label>
                   <Input 
                     type="number"
                     value={formData.estimatedHours}
@@ -411,10 +417,10 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
             </div>
 
             <DialogFooter className="bg-bg-tertiary/30 -mx-6 -mb-6 p-6 border-t border-border-default mt-4">
-              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-              <Button onClick={handleSave} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+              <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8">Cancel</Button>
+              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 bg-brand-red hover:bg-brand-red-hover">
                 <Check size={16} className="mr-2" />
-                Create Record
+                {busy ? 'Saving…' : 'Create project'}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -460,7 +466,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                                     )}
                                     <p className="text-[10px] text-text-muted uppercase tracking-wider">ID: {client.id.toUpperCase()}</p>
                                 </div>
-                                <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity" />
+                                <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity" />
                             </button>
                         ))}
                         {filteredRegistry.length === 0 && (
@@ -471,7 +477,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -503,7 +509,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                                             <span className="truncate">{site.location}</span>
                                         </p>
                                     </div>
-                                    <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                    <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                 </div>
                             </button>
                         ))}
@@ -515,7 +521,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
                     </div>
                 </ScrollArea>
                 <DialogFooter className="p-4 bg-bg-secondary/30 border-t border-border-default">
-                    <Button variant="outline" className="w-full text-[10px] uppercase font-bold tracking-wider h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
+                    <Button variant="outline" className="w-full h-9" onClick={() => setIsSiteRegistryOpen(false)}>Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

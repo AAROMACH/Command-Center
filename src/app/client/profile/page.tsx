@@ -182,7 +182,7 @@ export default function ClientProfilePage() {
                                             <Loader2 size={20} className="animate-spin text-white" />
                                         </div>
                                     )}
-                                    <button
+                                    <button aria-label="Change photo"
                                         onClick={() => fileInputRef.current?.click()}
                                         disabled={isUploading}
                                         className="absolute bottom-0 right-0 p-1.5 rounded-full bg-bg-elevated border border-border-sub text-text-muted hover:text-text-primary transition-colors"

@@ -11,12 +11,14 @@ import { jobTechId } from '@/lib/jobs';
 import { usePaged, ListPager, PAGE_SIZES_LARGE } from '@/components/list-pager';
 import { AGING_ORDER, money, type FinancialSummary, type JobLine } from '@/lib/financial-summary';
 import { parseLocalDate } from '@/lib/jobs';
+import { displayDate } from '@/lib/display-date';
+import Link from 'next/link';
 
 export type MetricKey = 'revenue' | 'tech' | 'profit' | 'pending' | 'ar';
 
 const usd = (n: number) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdShort = (n: number) => `$${Math.round(n).toLocaleString()}`;
-const fmtDate = (s?: string) => { try { return s ? format(new Date(s), 'MM/dd/yyyy') : '—'; } catch { return s || '—'; } };
+const fmtDate = (s?: string) => { try { return s ? format(new Date(s), 'MMM d, yyyy') : '—'; } catch { return s || '—'; } };
 
 const chartConfig = { value: { label: 'Amount', color: 'var(--brand-blue)' } } satisfies ChartConfig;
 
@@ -115,7 +117,7 @@ function JobLinesTable({ rows, techName }: { rows: JobLine[]; techName: (id: str
                     {pager.items.map(l => (
                         <TableRow key={l.job.id}>
                             <TableCell className="text-[10px]">
-                                <a href={`/admin/assignments/${l.job.id}`} className="font-mono text-brand-blue hover:underline">{l.job.id.toUpperCase()}</a>
+                                <Link href={`/admin/assignments/${l.job.id}`} className="font-mono text-brand-blue hover:underline">{l.job.id.toUpperCase()}</Link>
                                 <span className="block text-text-muted truncate max-w-[160px]">{l.job.clientName || '—'}{l.invoice ? ` · inv ${l.invoice.invoiceNumber || l.invoice.id}` : l.imported ? '· FN' : ''}</span>
                             </TableCell>
                             <TableCell className="text-[10px]">{techName(jobTechId(l.job) || '') || '—'}</TableCell>
@@ -216,7 +218,7 @@ export function MetricBreakdownSheet({
                                             {[...summary.pending].sort((a, b) => b.amount - a.amount).map(p => (
                                                 <TableRow key={p.log.id}>
                                                     <TableCell className="text-[10px]">{techName(p.log.techId)}</TableCell>
-                                                    <TableCell className="text-[10px] font-mono">{p.log.weekOf}</TableCell>
+                                                    <TableCell className="text-[10px] font-mono">{displayDate(p.log.weekOf)}</TableCell>
                                                     <TableCell className="text-[10px]">{p.log.items?.length || 0}</TableCell>
                                                     <TableCell className="text-[10px]">{fmtDate(p.log.submittedAt)}</TableCell>
                                                     <TableCell className="text-[10px] font-mono text-right">{usd(p.amount)}</TableCell>

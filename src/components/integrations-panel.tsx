@@ -10,6 +10,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import type { IntegrationState, IntegrationStatus } from '@/app/api/integrations/status/route';
+import { askConfirm } from '@/lib/ask';
+import Link from 'next/link';
 
 type QboStatus = {
   connected: boolean; configured: boolean; env: string; live?: boolean; error?: string;
@@ -98,7 +100,7 @@ export function IntegrationsPanel() {
     catch (e: any) { toast({ variant: 'destructive', title: 'Could not start', description: e.message }); setBusy(null); }
   };
   const disconnect = async () => {
-    if (!confirm('Disconnect QuickBooks? Invoices stop syncing until someone connects again. Nothing in QuickBooks is deleted.')) return;
+    if (!(await askConfirm('Disconnect QuickBooks? Invoices stop syncing until someone connects again. Nothing in QuickBooks is deleted.'))) return;
     setBusy('disconnect');
     try { await authed('/api/quickbooks/disconnect', { method: 'POST' }); toast({ title: 'QuickBooks disconnected' }); await load(); }
     catch (e: any) { toast({ variant: 'destructive', title: 'Could not disconnect', description: e.message }); }
@@ -132,7 +134,7 @@ export function IntegrationsPanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-[14px] font-semibold text-text-primary">{plain?.name || i.name}</p>
                     <span className={cn('text-[11px] font-semibold', b.cls)}>{b.label}</span>
-                    {i.id === 'resend' && <a href="/admin/email-log" className="text-[12px] font-medium text-brand-red hover:underline">View email log</a>}
+                    {i.id === 'resend' && <Link href="/admin/email-log" className="text-[12px] font-medium text-brand-red hover:underline">View email log</Link>}
                   </div>
                   <p className="text-[12px] text-text-muted">{plain?.what || i.purpose}</p>
                   {summary && <p className={cn('text-[12px] mt-1', i.state === 'failed' ? 'text-brand-red' : 'text-text-secondary')}>{summary}</p>}

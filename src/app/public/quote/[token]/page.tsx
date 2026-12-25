@@ -1,6 +1,8 @@
 'use client';
 
 import { paymentTermsText } from '@/lib/quote-deposit';
+import { quoteExpired } from '@/lib/quote-access';
+import { displayDate } from '@/lib/display-date';
 import { discountLineLabel } from '@/lib/price-lines';
 import { useParams } from 'next/navigation';
 import { useState, useEffect } from 'react';
@@ -53,6 +55,7 @@ export default function PublicQuotePage() {
   const [approvalNote, setApprovalNote] = useState('');
   const [rejectReason, setRejectReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [expired, setExpired] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -62,6 +65,7 @@ export default function PublicQuotePage() {
         if (!res.ok) { setState('error'); return; }
         const { quote: data } = await res.json() as { quote: Quote };
         setQuote(data);
+        setExpired(quoteExpired(data));
         setChoices(data.optionalChoices || []);
         if (data.status === 'approved' || data.status === 'rejected') {
           setState('already_done');
@@ -114,8 +118,10 @@ export default function PublicQuotePage() {
           optionalChoices: choices,
         }),
       });
+      const d = await res.json().catch(() => ({})) as { depositPayLink?: string | null; expired?: boolean };
+      // It ran out while the page was open: say so instead of a generic error.
+      if (d.expired) { setExpired(true); setState('active'); return; }
       if (!res.ok) { setState('error'); return; }
-      const d = await res.json().catch(() => ({})) as { depositPayLink?: string | null };
       setPayLink(d.depositPayLink || null);
       setState('success_approve');
     } catch {
@@ -232,7 +238,7 @@ export default function PublicQuotePage() {
               <span className="text-[12px] font-mono text-text-muted">{quote.quoteNumber}</span>
               {quote.expirationDate && (
                 <span className="text-[11px] px-2 py-0.5 rounded-full border border-accent-gold/40 bg-accent-gold/10 text-accent-gold font-medium">
-                  Expires {quote.expirationDate}
+                  {expired ? 'Expired' : 'Expires'} {displayDate(quote.expirationDate)}
                 </span>
               )}
             </div>
@@ -241,6 +247,13 @@ export default function PublicQuotePage() {
             </h1>
             <p className="text-[13px] text-text-muted">Prepared for {quote.customerName || quote.customerCompany}</p>
           </div>
+
+          {expired && (
+            <div role="status" className="rounded-xl border border-accent-gold/40 bg-accent-gold/10 p-4 text-center">
+              <p className="text-[15px] font-semibold text-text-primary">This quote has expired</p>
+              <p className="mt-1 text-[13px] text-text-secondary">Contact Aaromach for an updated quote. Prices may have changed.</p>
+            </div>
+          )}
 
           {/* Scope */}
           {quote.scopeSummary && (
@@ -335,7 +348,7 @@ export default function PublicQuotePage() {
           )}
 
           {/* Approve / Reject */}
-          {state === 'active' && (
+          {state === 'active' && !expired && (
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button type="button"
                 onClick={() => setState('confirming_approve')}

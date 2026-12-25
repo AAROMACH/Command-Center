@@ -207,7 +207,7 @@ export function CustomerDashboard({ jobs, weeklyLogs, invoices, technicians }: {
                 <div className="flex flex-col gap-1">
                     <span className={label}>Type of work</span>
                     <Select value={p.type ?? 'all'} onValueChange={v => set({ type: v === 'all' ? null : v })}>
-                        <SelectTrigger className={cn(control, 'w-[170px]')}><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Filter by type" className={cn(control, 'w-[170px]')}><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-bg-elevated border-border-main">
                             <SelectItem value="all" className="text-[10px] font-bold">All types</SelectItem>
                             {types.map(t => <SelectItem key={t} value={t} className="text-[10px] font-bold">{t}</SelectItem>)}
@@ -217,7 +217,7 @@ export function CustomerDashboard({ jobs, weeklyLogs, invoices, technicians }: {
                 <div className="flex flex-col gap-1">
                     <span className={label}>Technician</span>
                     <Select value={p.provider ?? 'all'} onValueChange={v => set({ provider: v === 'all' ? null : v })}>
-                        <SelectTrigger className={cn(control, 'w-[170px]')}><SelectValue /></SelectTrigger>
+                        <SelectTrigger aria-label="Filter by technician" className={cn(control, 'w-[170px]')}><SelectValue /></SelectTrigger>
                         <SelectContent className="bg-bg-elevated border-border-main">
                             <SelectItem value="all" className="text-[10px] font-bold">All technicians</SelectItem>
                             {providers.map(t => <SelectItem key={t} value={t} className="text-[10px] font-bold">{t}</SelectItem>)}
@@ -233,7 +233,7 @@ export function CustomerDashboard({ jobs, weeklyLogs, invoices, technicians }: {
                     <div className="flex flex-col gap-1">
                         <span className={label}>Customer</span>
                         <Select value={p.buyer ?? 'all'} onValueChange={v => set({ buyer: v === 'all' ? null : v })}>
-                            <SelectTrigger className={cn(control, 'w-[200px]')}><SelectValue /></SelectTrigger>
+                            <SelectTrigger aria-label="Filter by customer" className={cn(control, 'w-[200px]')}><SelectValue /></SelectTrigger>
                             <SelectContent className="bg-bg-elevated border-border-main max-h-[320px]">
                                 <SelectItem value="all" className="text-[10px] font-bold">All customers</SelectItem>
                                 {ranked.map(c => <SelectItem key={c.buyer} value={c.buyer} className="text-[10px] font-bold">{c.buyer}</SelectItem>)}
@@ -313,7 +313,7 @@ export function CustomerDashboard({ jobs, weeklyLogs, invoices, technicians }: {
                                 </CardDescription>
                             </div>
                             <Select value={metric} onValueChange={v => set({ metric: v as Metric })}>
-                                <SelectTrigger className={cn(control, 'w-[150px] shrink-0')}><SelectValue /></SelectTrigger>
+                                <SelectTrigger aria-label="Measure" className={cn(control, 'w-[150px] shrink-0')}><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
                                     {(Object.keys(METRICS) as Metric[]).map(m => <SelectItem key={m} value={m} className="text-[10px] font-bold">{METRICS[m].label}</SelectItem>)}
                                 </SelectContent>

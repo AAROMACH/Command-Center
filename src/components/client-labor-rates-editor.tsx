@@ -30,7 +30,7 @@ export function ClientLaborRatesEditor({ rows, onChange, error }: {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Labor rates we charge</Label>
+        <Label className="text-[12px] font-medium text-text-secondary">Labor rates we charge</Label>
         <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-[11px]"
           onClick={() => onChange([...rows, blankClientLaborRate()])}>
           <Plus size={12} className="mr-1" /> Add rate

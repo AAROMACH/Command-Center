@@ -14,7 +14,7 @@ import dynamic from 'next/dynamic';
 import { db, auth } from '@/lib/firebase';
 import { NotificationService } from '@/lib/notification-service';
 import {
-  doc, getDoc, collection, onSnapshot,
+  doc, getDoc, getDocs, collection, onSnapshot, query, where, limit,
   updateDoc, arrayUnion, arrayRemove, deleteField,
 } from 'firebase/firestore';
 import type { Invoice, WorkOrder, Technician } from '@/lib/types';
@@ -56,6 +56,9 @@ import { isPayAdmin } from '@/lib/permissions';
 import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { parseLocalDate, jobTechId } from '@/lib/jobs';
 import { syncWeeklyLogForAdminStatusEdit, moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
+import { cents } from '@/lib/display-money';
 
 const AssignmentMap = dynamic(() => import('./assignment-map'), { ssr: false });
 
@@ -158,10 +161,15 @@ export default function AssignmentDetailPage() {
       if (wSnap.exists()) {
         setAssignment({ ...wSnap.data(), id: wSnap.id } as WorkOrder);
         setSourceCollection('workOrders');
+      } else {
+        // Assigning a job gives it a new id and keeps the old one in
+        // workOrderId, so links made before that (a request, an alert) land here.
+        const moved = await getDocs(query(collection(db, 'assignments'), where('workOrderId', '==', assignmentId), limit(1)));
+        if (!moved.empty) { router.replace(`/admin/assignments/${moved.docs[0].id}`); return; }
       }
       setLoading(false);
-    })();
-  }, [assignmentId]);
+    })().catch(() => setLoading(false));
+  }, [assignmentId, router]);
 
   // Live-subscribe to primary tech
   useEffect(() => {
@@ -242,7 +250,7 @@ export default function AssignmentDetailPage() {
   const handleRemoveHelper = async (id: string) => {
     if (!assignment) return;
     const ht = allTechs.find(t => t.id === id);
-    if (!confirm(`Remove ${ht?.name || 'this helper'} from the job? Their weekly log entry moves to a "Removed as helper" section and won't be paid unless they show they worked it.`)) return;
+    if (!(await askConfirm(`Remove ${ht?.name || 'this helper'} from the job? Their weekly log entry moves to a "Removed as helper" section and won't be paid unless they show they worked it.`))) return;
     try {
       await updateDoc(doc(db, 'assignments', assignment.id), {
         additionalTechnicianIds: arrayRemove(id),
@@ -394,7 +402,7 @@ export default function AssignmentDetailPage() {
     ? `$${assignment.pay}/hr`
     : assignment.payType === 'blended'
       ? `$${assignment.blendedFixedPay} + $${assignment.blendedHourlyRate}/hr`
-      : `$${(assignment.pay || 0).toFixed(2)}`;
+      : `$${cents(assignment.pay || 0)}`;
 
   const endTime = (assignment as any).scheduleEndTime;
 
@@ -607,18 +615,6 @@ export default function AssignmentDetailPage() {
             <AssignmentMap location={assignment.location} lat={assignment.lat} lng={assignment.lng} />
           </div>
 
-          <div className="grid shrink-0 grid-cols-3 divide-x divide-border-sub border-t border-border-sub">
-            {[
-              { icon: Clock,       label: 'ETA',      value: '—' },
-              { icon: Navigation,  label: 'Distance', value: '—' },
-              { icon: Activity,    label: 'Traffic',  value: '—' },
-            ].map(({ icon: Icon, label, value }) => (
-              <div key={label} className="px-1 py-2 text-center">
-                <p className="mb-0.5 flex items-center justify-center gap-1 text-[11px] text-text-muted"><Icon size={11} /> {label}</p>
-                <p className="text-[12px] font-semibold tabular-nums text-text-primary">{value}</p>
-              </div>
-            ))}
-          </div>
         </section>
       </div>
 
@@ -712,9 +708,9 @@ export default function AssignmentDetailPage() {
           <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-4">
             {payHistory.lines.map(l => (
               <div key={`${l.logId}-${l.itemId}`} className="min-w-0 rounded-lg border border-border-sub bg-bg-primary p-3">
-                <p className="text-[12px] font-semibold text-text-primary">Week of {l.weekOf}</p>
+                <p className="text-[12px] font-semibold text-text-primary">Week of {displayDate(l.weekOf)}</p>
                 <p className={cn('mt-0.5 font-mono text-sm font-semibold tabular-nums', l.held ? 'text-text-muted line-through' : 'text-text-green')}>
-                  ${l.pay.toFixed(2)}
+                  ${cents(l.pay)}
                 </p>
                 <p className="truncate text-[11px] text-text-muted">{l.techName} · {l.isHelper ? 'helper' : 'lead'}</p>
                 <StatusBadge kind="log" value={l.status} className="mt-1" />
@@ -783,7 +779,7 @@ export default function AssignmentDetailPage() {
                   const t = allTechs.find(x => x.id === st.techId);
                   const clock = (d: Date | null) =>
                     d ? format(d, 'h:mm a') : '—';
-                  const day = (d: Date | null) => (d ? format(d, 'MM-dd-yyyy') : '');
+                  const day = (d: Date | null) => (d ? format(d, 'MMM d, yyyy') : '');
                   return (
                     <div key={st.techId} className="rounded-lg border border-border-sub bg-bg-primary p-3">
                       <div className="flex items-baseline justify-between gap-2">
@@ -929,7 +925,7 @@ export default function AssignmentDetailPage() {
                         {/* Line 2 — when, then where */}
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-text-muted">
                           <span>
-                            {ev.at ? format(ev.at, 'MM-dd-yyyy h:mm a') : ev.rawDate || '—'}
+                            {ev.at ? format(ev.at, 'MMM d, yyyy h:mm a') : ev.rawDate || '—'}
                           </span>
                           {ev.location && (
                             <span className="flex items-center gap-1 text-text-secondary">
@@ -958,7 +954,7 @@ export default function AssignmentDetailPage() {
 
       {/* Dialogs ────────────────────────────────────────────────────────── */}
       <Dialog open={isEditOpen} onOpenChange={(open) => { if (!open) setEditedOrder(null); setIsEditOpen(open); }}>
-        <DialogContent className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
+        <DialogContent keepInput className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
           <DialogHeader className="p-6 pb-2 text-left border-b border-border-sub bg-bg-tertiary/30">
             <div className="space-y-1 text-left">
               <DialogTitle className="text-lg font-bold text-text-primary">Edit job</DialogTitle>

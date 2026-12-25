@@ -86,27 +86,11 @@ import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { computeSla, slaStatusColor, formatSlaCountdown } from '@/lib/sla';
 import { auditFieldChange } from '@/lib/audit';
 import { moveJobLogOnSwap, describeSwapLogMove } from '@/lib/weekly-log';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
-const formatDateDisplay = (dateStr: string) => {
-    if (!dateStr) return 'TBD';
-    try {
-        const parts = dateStr.split(/[-/]/);
-        let d: Date;
-        if (parts[0].length === 4) {
-            d = new Date(dateStr + 'T12:00:00');
-        } else {
-            const [m, day, y] = parts;
-            if (y && m && day) {
-                d = new Date(`${y}-${m}-${day}T12:00:00`);
-            } else {
-                return dateStr;
-            }
-        }
-        return format(d, 'MM-dd-yyyy');
-    } catch (e) {
-        return dateStr;
-    }
-};
+const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
 
 type WorkOrdersTableProps = {
   workOrders: WorkOrder[];
@@ -481,7 +465,7 @@ export const WorkOrdersTable = React.memo(({
                       </div>
                       <div className="flex items-center gap-2 text-[10px] text-text-secondary font-mono font-bold">
                         <Clock size={13} className="text-text-muted shrink-0" />
-                        <span>{order.scheduleTime}</span>
+                        <span>{formatClock(order.scheduleTime)}</span>
                       </div>
                     </div>
                   </td>
@@ -535,7 +519,7 @@ export const WorkOrdersTable = React.memo(({
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-8 !text-[10px] border-brand-red text-brand-red hover:bg-brand-red-dim uppercase font-bold tracking-wider"
+                            className="h-8 border-brand-red text-brand-red hover:bg-brand-red-dim"
                             onClick={(e) => { e.stopPropagation(); handleOpenAssignDialog(order); }}
                           >
                             <UserPlus size={14} className="mr-1.5"/> Assign
@@ -546,7 +530,7 @@ export const WorkOrdersTable = React.memo(({
                                 {order.payType === 'blended' ? (
                                     <>
                                         <span className="font-mono text-xs font-bold text-text-green text-left">
-                                            ${(order.blendedFixedPay || 0).toFixed(2)} + ${(order.blendedHourlyRate || 0).toFixed(2)}/hr
+                                            ${cents(order.blendedFixedPay || 0)} + ${cents(order.blendedHourlyRate || 0)}/hr
                                         </span>
                                         <span className="text-[10px] uppercase font-bold tracking-wider text-text-muted mt-0.5 text-left">
                                             after {order.blendedIncludedHours} hrs
@@ -554,12 +538,12 @@ export const WorkOrdersTable = React.memo(({
                                     </>
                                 ) : order.payType === 'hourly' ? (
                                     <>
-                                        <span className="font-mono text-xs font-bold text-text-green text-left">${order.pay.toFixed(2)}/hr</span>
+                                        <span className="font-mono text-xs font-bold text-text-green text-left">${cents(order.pay)}/hr</span>
                                         <span className="text-[10px] uppercase font-bold tracking-wider text-text-muted mt-0.5 text-left">hourly rate</span>
                                     </>
                                 ) : (
                                     <>
-                                        <span className="font-mono text-xs font-bold text-text-green text-left">${order.pay.toFixed(2)}</span>
+                                        <span className="font-mono text-xs font-bold text-text-green text-left">${cents(order.pay)}</span>
                                         <span className="text-[10px] uppercase font-bold tracking-wider text-text-muted mt-0.5 text-left">fixed rate</span>
                                     </>
                                 )}
@@ -578,7 +562,7 @@ export const WorkOrdersTable = React.memo(({
                          </button>
                        )}
                        {!isLocked ? (
-                          <button className="h-6 w-6 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors" onClick={() => handleOpenEditDialog(order)}>
+                          <button aria-label="Edit" className="h-6 w-6 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors" onClick={() => handleOpenEditDialog(order)}>
                             <Pencil size={14} />
                           </button>
                        ) : (
@@ -586,7 +570,7 @@ export const WorkOrdersTable = React.memo(({
                             <Lock size={12} />
                           </div>
                        )}
-                       <button className="h-6 w-6 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors" onClick={() => handleOpenDetail(order)}>
+                       <button aria-label="View details" className="h-6 w-6 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors" onClick={() => handleOpenDetail(order)}>
                          <Eye size={14} />
                        </button>
                      </div>
@@ -606,7 +590,7 @@ export const WorkOrdersTable = React.memo(({
               <div className="flex items-center gap-1.5">
                 <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider">Show</p>
                 <Select value={itemsPerPage.toString()} onValueChange={(v) => setItemsPerPage(parseInt(v))}>
-                  <SelectTrigger className="h-7 w-[70px] bg-bg-primary text-[10px] font-bold border-border-sub">
+                  <SelectTrigger aria-label="Rows per page" className="h-7 w-[70px] bg-bg-primary text-[10px] font-bold border-border-sub">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -619,7 +603,7 @@ export const WorkOrdersTable = React.memo(({
             </div>
             
             <div className="flex items-center gap-1">
-              <Button 
+              <Button aria-label="Previous page" 
                 variant="outline" 
                 size="icon-sm" 
                 disabled={currentPage === 1}
@@ -631,7 +615,7 @@ export const WorkOrdersTable = React.memo(({
               <div className="flex items-center gap-1 px-2 text-left">
                 <span className="text-[10px] font-bold text-text-primary uppercase tracking-wider">Page {currentPage} of {totalPages}</span>
               </div>
-              <Button 
+              <Button aria-label="Next page" 
                 variant="outline" 
                 size="icon-sm" 
                 disabled={currentPage === totalPages}
@@ -750,7 +734,7 @@ export const WorkOrdersTable = React.memo(({
                                         disabled={inactive}
                                         title={inactive ? 'Inactive technicians cannot be assigned' : undefined}
                                         onClick={() => handleAssign(tech.id)}
-                                        className="h-9 text-[10px] px-8 uppercase font-bold tracking-wider bg-bg-tertiary text-text-muted hover:bg-brand-red hover:text-white disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-bg-tertiary disabled:hover:text-text-muted"
+                                        className="h-9 px-8 bg-bg-tertiary text-text-muted hover:bg-brand-red hover:text-white disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-bg-tertiary disabled:hover:text-text-muted"
                                     >
                                         Assign
                                     </Button>
@@ -763,13 +747,13 @@ export const WorkOrdersTable = React.memo(({
           </div>
 
           <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default shrink-0">
-             <Button variant="outline" onClick={() => setIsDialogOpen(false)} className="w-full h-11 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
+             <Button variant="outline" onClick={() => setIsDialogOpen(false)} className="w-full h-11">Cancel</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={isEditDialogOpen} onOpenChange={(open) => { if(!open) { setSelectedOrder(null); setEditedOrder(null); } setIsEditDialogOpen(open); }}>
-        <DialogContent className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
+        <DialogContent keepInput className="sm:max-w-[750px] bg-bg-elevated border-border-default max-h-[90vh] overflow-hidden flex flex-col p-0 shadow-2xl">
             <DialogHeader className="p-4 sm:p-6 pb-2 text-left border-b border-border-sub bg-bg-tertiary/30 text-left">
                 <div className="flex items-center justify-between">
                     <div className="space-y-1 text-left">
@@ -788,13 +772,13 @@ export const WorkOrdersTable = React.memo(({
                     <div className="px-4 sm:px-6 py-4 space-y-6">
                         <div className="space-y-4">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2">
+                                <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
                                   <Type size={12} className="text-brand-red"/> Job Title
                                 </Label>
                                 <Input placeholder="e.g. Network audit" value={editedOrder.title || ''} onChange={(e) => setEditedOrder({...editedOrder, title: e.target.value})} className="bg-bg-primary border-border-sub h-10 text-xs font-bold" />
                             </div>
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted flex items-center gap-2">
+                                <Label className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
                                   <FileText size={12} className="text-accent-gold"/> Scope of Work
                                 </Label>
                                 <Textarea placeholder="What needs to be done…" value={editedOrder.description || ''} onChange={(e) => setEditedOrder({...editedOrder, description: e.target.value})} className="bg-bg-primary border-border-sub h-24 text-xs" />
@@ -803,13 +787,13 @@ export const WorkOrdersTable = React.memo(({
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                                 <ClientField value={editedOrder.clientName || ''} clientId={(editedOrder as { clientId?: string | null }).clientId} clients={dir.clients}
                       className="bg-bg-primary h-10 text-xs font-bold"
                       onChange={(name, c) => setEditedOrder({ ...editedOrder, clientName: name, ...(c ? { clientId: c.id } : {}) } as typeof editedOrder)} />
                             </div>
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Location</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Location</Label>
                                 <SiteAddressField value={editedOrder.location || ''} sites={dir.sites}
                       clientId={(editedOrder as { clientId?: string | null }).clientId || clientByName(dir.clients, editedOrder.clientName)?.id}
                       className="bg-bg-primary h-10 text-xs"
@@ -819,7 +803,7 @@ export const WorkOrdersTable = React.memo(({
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Service category</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Service category</Label>
                                 <Select value={editedOrder.projectType} onValueChange={(val) => setEditedOrder({...editedOrder, projectType: val})}>
                                     <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -832,7 +816,7 @@ export const WorkOrdersTable = React.memo(({
                                 </Select>
                             </div>
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Priority</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Priority</Label>
                                 <Select value={editedOrder.priority} onValueChange={(val: any) => setEditedOrder({...editedOrder, priority: val})}>
                                     <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -847,18 +831,18 @@ export const WorkOrdersTable = React.memo(({
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Date</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Date</Label>
                                 <Input type="date" value={editedOrder.scheduleDate || ''} onChange={(e) => setEditedOrder({...editedOrder, scheduleDate: e.target.value})} className="h-10 bg-bg-primary text-xs" />
                             </div>
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Start time</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Start time</Label>
                                 <Input placeholder="e.g. 10:00 AM EST" value={editedOrder.scheduleTime || ''} onChange={(e) => setEditedOrder({...editedOrder, scheduleTime: e.target.value})} className="h-10 bg-bg-primary h-10 text-xs" />
                             </div>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="space-y-2 text-left">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Pay type</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Pay type</Label>
                                 <Select value={editedOrder.payType} onValueChange={(val: any) => setEditedOrder({...editedOrder, payType: val})}>
                                     <SelectTrigger className="h-10 bg-bg-primary text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -870,7 +854,7 @@ export const WorkOrdersTable = React.memo(({
                             </div>
                             {editedOrder.payType !== 'blended' && (
                                 <div className="space-y-2 text-left">
-                                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Labor rate ($)</Label>
+                                  <Label className="text-[12px] font-medium text-text-secondary">Labor rate ($)</Label>
                                   <Input type="number" value={editedOrder.pay || 0} onChange={(e) => setEditedOrder({...editedOrder, pay: parseFloat(e.target.value) || 0})} className="bg-bg-primary h-10 text-xs font-mono text-text-green" />
                                 </div>
                             )}
@@ -879,7 +863,7 @@ export const WorkOrdersTable = React.memo(({
                         {editedOrder.payType === 'blended' && (
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-in fade-in slide-in-from-top-2 duration-300 p-3 rounded-lg border border-border-sub bg-bg-secondary/50 text-left">
                                 <div className="space-y-2 text-left">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Fixed base ($)</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">Fixed base ($)</Label>
                                     <div className="relative">
                                         <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                         <Input 
@@ -894,7 +878,7 @@ export const WorkOrdersTable = React.memo(({
                                     </div>
                                 </div>
                                 <div className="space-y-2 text-left">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Incl. hours</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">Incl. hours</Label>
                                     <Input 
                                         type="number"
                                         value={editedOrder.blendedIncludedHours || ''}
@@ -903,7 +887,7 @@ export const WorkOrdersTable = React.memo(({
                                     />
                                 </div>
                                 <div className="space-y-2 text-left">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Then ($/hr)</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">Then ($/hr)</Label>
                                     <div className="relative">
                                         <DollarSign size={10} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-muted" />
                                         <Input 
@@ -956,13 +940,13 @@ export const WorkOrdersTable = React.memo(({
             {/* Stacks on phones (Save on top, within thumb reach); one row on
                 wider screens. The old single row overflowed a phone. */}
             <DialogFooter className="bg-bg-tertiary/30 p-4 sm:p-6 border-t border-border-default mt-4 shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
-                <Button variant="destructive-outline" onClick={handleDeleteOrder} className="h-11 w-full sm:w-auto px-8 uppercase font-bold text-[10px] tracking-wider border-brand-red text-text-red hover:bg-brand-red-dim">
+                <Button variant="destructive-outline" onClick={handleDeleteOrder} className="h-11 w-full sm:w-auto px-8 border-brand-red text-text-red hover:bg-brand-red-dim">
                     <Trash2 size={16} className="mr-2" />
                     Archive
                 </Button>
                 <div className="flex flex-col-reverse sm:flex-row gap-2 sm:gap-3">
-                    <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="h-11 w-full sm:w-auto px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-                    <Button onClick={handleSaveChanges} className="h-11 w-full sm:w-auto px-10 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider text-white shadow-lg">
+                    <Button variant="outline" onClick={() => setIsEditDialogOpen(false)} className="h-11 w-full sm:w-auto px-8">Cancel</Button>
+                    <Button onClick={handleSaveChanges} className="h-11 w-full sm:w-auto px-10 bg-brand-red hover:bg-brand-red-hover text-white shadow-lg">
                         Save Changes
                     </Button>
                 </div>

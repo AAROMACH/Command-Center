@@ -21,6 +21,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn, formatCityState } from '@/lib/utils';
 import { useMemo, useState, useEffect } from 'react';
 import { ProjectCard, ProjectTable } from '@/components/project-views';
+import { displayDate } from '@/lib/display-date';
 
 type SortOption = 'name' | 'date' | 'progress' | 'client';
 
@@ -103,21 +104,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
         return projects.slice(start, start + itemsPerPage);
     }, [projects, currentPage, itemsPerPage]);
 
-    const formatDateDisplay = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-          const parts = dateStr.split(/[-/]/);
-          let d;
-          if (parts[0].length === 4) { d = new Date(dateStr); } 
-          else { 
-            const [m, day, y] = parts;
-            d = new Date(`${y}-${m}-${day}T12:00:00`);
-          }
-          return format(d, 'MM-dd-yyyy');
-        } catch (e) {
-          return dateStr;
-        }
-    };
+    const formatDateDisplay = (dateStr: string) => displayDate(dateStr, 'TBD');
     
     if (projects.length === 0) {
         return (
@@ -191,7 +178,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
                 </div>
                 
                 <div className="flex items-center gap-1">
-                  <Button 
+                  <Button aria-label="Previous page" 
                     variant="outline" 
                     size="icon-sm" 
                     disabled={currentPage === 1}
@@ -203,7 +190,7 @@ export function ProjectsClient({ projects, technicians, sortBy, statusLabel = 'A
                   <div className="flex items-center gap-1 px-2 text-left">
                     <span className="text-[10px] font-bold text-text-primary uppercase tracking-wider">Page {currentPage} of {totalPages}</span>
                   </div>
-                  <Button 
+                  <Button aria-label="Next page" 
                     variant="outline" 
                     size="icon-sm" 
                     disabled={currentPage === totalPages}

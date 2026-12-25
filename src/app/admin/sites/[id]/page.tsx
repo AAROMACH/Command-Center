@@ -9,7 +9,7 @@ import { isLiveSubscription, SUBSCRIPTION_STATUS_LABELS } from '@/lib/billing';
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
 import { useState, useEffect, useMemo } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { db } from '@/lib/firebase';
 import { doc, onSnapshot, collection, query, where, addDoc, updateDoc, deleteDoc, getDocs } from 'firebase/firestore';
 import type { Site, SiteNote, WorkOrder, Technician } from '@/lib/types';
@@ -26,6 +26,9 @@ import { format, parseISO } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
 import { mergeJobs } from '@/lib/jobs';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 const TABS = ['Site Info', 'Assignment History', 'Pay History', 'Notes', 'Documents'] as const;
 const TAB_LABELS: Record<string, string> = { 'Site Info': 'Site info', 'Assignment History': 'Job history', 'Pay History': 'Pay history' };
@@ -33,6 +36,7 @@ type Tab = typeof TABS[number];
 
 export default function SiteDetailPage() {
   const params = useParams();
+  const router = useRouter();
   const siteId = params.id as string;
   const [site, setSite] = useState<Site | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('Site Info');
@@ -53,6 +57,10 @@ export default function SiteDetailPage() {
     const unsubSite = onSnapshot(doc(db, 'sites', siteId), (snap) => {
       if (snap.exists()) {
         const data = { ...snap.data(), id: snap.id } as Site;
+        // The client's own site page is the current one (documents, invoices,
+        // working notes). This one stays only for sites with no client account.
+        const owner = (data as { clientId?: string }).clientId;
+        if (owner) { router.replace(`/admin/clients/${owner}/sites/${siteId}`); return; }
         setSite(data);
         setEditForm(data);
       }
@@ -72,11 +80,12 @@ export default function SiteDetailPage() {
       (snap) => {
         const ns = snap.docs.map(d => ({ ...d.data(), id: d.id } as SiteNote));
         setNotes(ns.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-      }
+      },
+      () => {},
     );
 
     return () => { unsubSite(); unsubWO(); unsubAsg(); unsubNotes(); };
-  }, [siteId]);
+  }, [siteId, router]);
 
   useEffect(() => {
     if (!site) return;
@@ -197,30 +206,30 @@ export default function SiteDetailPage() {
             <>
               <div className="space-y-3">
                 <div className="space-y-1.5">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site Name</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Site Name</Label>
                   <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={editForm.name || ''} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Client</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Client</Label>
                   <ClientField value={editForm.clientName || ''} clientId={editForm.clientId} clients={dir.clients} className="h-9 text-[11px] bg-bg-secondary border-border-main"
                     onChange={(name, c) => setEditForm(f => ({ ...f, clientName: name, ...(c ? { clientId: c.id } : {}) }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Location</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Location</Label>
                   <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={editForm.location || ''} onChange={e => setEditForm(f => ({ ...f, location: e.target.value }))} />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Manager</Label>
+                    <Label className="text-[12px] font-medium text-text-secondary">Manager</Label>
                     <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={editForm.managerName || ''} onChange={e => setEditForm(f => ({ ...f, managerName: e.target.value }))} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Phone</Label>
+                    <Label className="text-[12px] font-medium text-text-secondary">Phone</Label>
                     <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" value={editForm.managerPhone || ''} onChange={e => setEditForm(f => ({ ...f, managerPhone: e.target.value }))} />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Status</Label>
+                  <Label className="text-[12px] font-medium text-text-secondary">Status</Label>
                   <Select value={editForm.status || 'active'} onValueChange={v => setEditForm(f => ({ ...f, status: v as any }))}>
                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main">
                       <SelectValue />
@@ -269,7 +278,7 @@ export default function SiteDetailPage() {
               <div key={wo.id} className="bg-bg-secondary border border-border-sub rounded-xl p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[12px] font-bold text-text-primary truncate">{wo.title || wo.description || wo.id}</p>
-                  <p className="text-[11px] text-text-muted mt-0.5">{wo.scheduleDate} {wo.scheduleTime && `· ${wo.scheduleTime}`}</p>
+                  <p className="text-[11px] text-text-muted mt-0.5">{displayDate(wo.scheduleDate)} {wo.scheduleTime && `· ${formatClock(wo.scheduleTime)}`}</p>
                 </div>
                 <StatusBadge kind="job" value={wo.status} />
               </div>
@@ -284,7 +293,7 @@ export default function SiteDetailPage() {
           <div className="bg-bg-secondary border border-green-border/20 rounded-xl p-4 flex items-center justify-between">
             <div>
               <p className="text-[10px] font-bold text-text-muted uppercase tracking-wider mb-1">Total paid (completed jobs)</p>
-              <p className="text-2xl font-bold tabular-nums text-text-green">${totalPay.toFixed(2)}</p>
+              <p className="text-2xl font-bold tabular-nums text-text-green">${cents(totalPay)}</p>
             </div>
             <DollarSign size={24} className="text-text-green/30" />
           </div>
@@ -293,9 +302,9 @@ export default function SiteDetailPage() {
               <div key={wo.id} className="bg-bg-secondary border border-border-sub rounded-xl p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[12px] font-bold text-text-primary truncate">{wo.title || wo.id}</p>
-                  <p className="text-[11px] text-text-muted mt-0.5">{wo.scheduleDate}</p>
+                  <p className="text-[11px] text-text-muted mt-0.5">{displayDate(wo.scheduleDate)}</p>
                 </div>
-                <p className="text-[12px] font-bold font-mono text-text-green shrink-0">${(wo.finalPay || wo.pay || 0).toFixed(2)}</p>
+                <p className="text-[12px] font-bold font-mono text-text-green shrink-0">${cents(wo.finalPay || wo.pay || 0)}</p>
               </div>
             ))}
           </div>
@@ -324,7 +333,7 @@ export default function SiteDetailPage() {
               <div key={note.id} className="bg-bg-secondary border border-border-sub rounded-xl p-3">
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[12px] text-text-secondary leading-relaxed flex-1">{note.text}</p>
-                  <button onClick={() => handleDeleteNote(note.id)} className="text-text-muted hover:text-text-red transition-colors shrink-0">
+                  <button aria-label="Delete note" onClick={() => handleDeleteNote(note.id)} className="text-text-muted hover:text-text-red transition-colors shrink-0">
                     <Trash2 size={12} />
                   </button>
                 </div>

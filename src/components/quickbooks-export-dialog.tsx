@@ -156,7 +156,7 @@ function QuickBooksExportDialog({ preselect, onClose }: { preselect?: QbSection[
                     <Row checked={customers} onChange={setCustomers} title="Clients → Customers" count={clients.length} />
                     <Row checked={vendors} onChange={setVendors} title="Technicians → Vendors" count={techs.length}>
                         <Select value={vendorScope} onValueChange={v => setVendorScope(v as '1099' | 'all')}>
-                            <SelectTrigger className="h-8 text-[12px] bg-bg-primary border-border-main"><SelectValue /></SelectTrigger>
+                            <SelectTrigger aria-label="Who to include" className="h-8 text-[12px] bg-bg-primary border-border-main"><SelectValue /></SelectTrigger>
                             <SelectContent className="bg-bg-elevated border-border-main">
                                 <SelectItem value="1099">1099 contractors only</SelectItem>
                                 <SelectItem value="all">All paid technicians (not W-2)</SelectItem>
@@ -173,8 +173,8 @@ function QuickBooksExportDialog({ preselect, onClose }: { preselect?: QbSection[
                     </Row>
                     <Row checked={invs} onChange={setInvs} title="Invoices (sent, overdue, paid)" count={outInvoices.length}>
                         <div className="grid grid-cols-2 gap-2">
-                            <div className="space-y-1"><Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Issued from</Label><Input type="date" className="h-8 text-[12px]" value={from} onChange={e => setFrom(e.target.value)} /></div>
-                            <div className="space-y-1"><Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">To</Label><Input type="date" className="h-8 text-[12px]" value={to} onChange={e => setTo(e.target.value)} /></div>
+                            <div className="space-y-1"><Label className="text-[12px] font-medium text-text-secondary">Issued from</Label><Input type="date" className="h-8 text-[12px]" value={from} onChange={e => setFrom(e.target.value)} /></div>
+                            <div className="space-y-1"><Label className="text-[12px] font-medium text-text-secondary">To</Label><Input type="date" className="h-8 text-[12px]" value={to} onChange={e => setTo(e.target.value)} /></div>
                         </div>
                         <p className="text-[11px] text-accent-gold">If QuickBooks is connected (Settings → Integrations), sent invoices already sync on their own. Importing them as well makes duplicates.</p>
                     </Row>

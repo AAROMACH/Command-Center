@@ -43,6 +43,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { askConfirm } from '@/lib/ask';
 
 type DocumentsTabProps = {
     project: Project;
@@ -144,7 +145,7 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
     const handleArchiveDoc = async (document: ProjectDocument, action: 'archive' | 'restore') => {
         if (!canArchive || archivingId) return;
         if (action === 'archive' && documentArchiveBlock(document, project, [], activeDocs)) return;
-        if (action === 'archive' && !confirm(`Archive "${document.name}"? It will move to Archived documents. The original file, history, permissions and existing links remain intact. You can restore it.`)) return;
+        if (action === 'archive' && !(await askConfirm(`Archive "${document.name}"? It will move to Archived documents. The original file, history, permissions and existing links remain intact. You can restore it.`))) return;
         setArchivingId(document.id);
         try {
             const token = await auth.currentUser?.getIdToken();
@@ -266,7 +267,7 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
 
             {/* ASSET NAMING TERMINAL */}
             <Dialog open={isNamingOpen} onOpenChange={setIsNamingOpen}>
-                <DialogContent className="sm:max-w-[450px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[450px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1">
                             <Type className="text-brand-red h-5 w-5" />
@@ -291,8 +292,8 @@ export function DocumentsTab({ project, documents }: DocumentsTabProps) {
                         </div>
                     </div>
                     <DialogFooter className="p-6 border-t border-border-default bg-bg-tertiary/30 gap-3">
-                        <Button variant="outline" onClick={() => setIsNamingOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Discard</Button>
-                        <Button onClick={handleExecuteUpload} disabled={isUploading} className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white">
+                        <Button variant="outline" onClick={() => setIsNamingOpen(false)} className="flex-1 h-11">Discard</Button>
+                        <Button onClick={handleExecuteUpload} disabled={isUploading} className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white">
                             {isUploading ? <Loader2 size={16} className="mr-2 animate-spin" /> : <Upload size={16} className="mr-2" />}
                             {isUploading ? 'Uploading...' : 'Upload'}
                         </Button>

@@ -80,6 +80,8 @@ import { SearchField } from '@/components/search-field';
 import { EmptyState } from '@/components/empty-state';
 import { downloadCsv } from '@/app/admin/reports/components/history-tabs';
 import { statusLabel } from '@/lib/status-styles';
+import { useClientDirectory } from '@/components/client-fields';
+import { displayDate } from '@/lib/display-date';
 
 declare global {
   interface Window {
@@ -123,6 +125,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
     const [showInactive, setShowInactive] = useState(false);
     const [activeTab, _setActiveTabRaw] = useState(() => { const sp = searchParams.get('tab'); if (sp) return sp; try { return localStorage.getItem('cc:directory:tab') || 'technicians'; } catch { return 'technicians'; } });
     const setActiveTab = (v: string) => { _setActiveTabRaw(v); try { localStorage.setItem('cc:directory:tab', v); } catch {} };
+    const directory = useClientDirectory();
     const [mapViewMode, setMapViewMode] = useState<'techs' | 'sites'>('techs');
     const [mapSearch, setMapSearch] = useState("");
     const [selectedMapAddress, setSelectedMapAddress] = useState<string | null>(null);
@@ -253,10 +256,11 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
             }
             toast({
                 title: "Person added",
-                description: `${newPerson.name} has been successfully registered.`
+                description: `${newPerson.name} is in the Directory.`
             });
         } catch (e: any) {
             toast({ variant: "destructive", title: "Could not add person", description: e.message });
+            return false;
         }
     };
 
@@ -408,20 +412,13 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                 }
             });
         } else {
-            personnel.filter(isClient).forEach(c => {
-                c.managedSites?.forEach(s => {
-                    locations.push({ 
-                        id: s.id, 
-                        name: s.name, 
-                        location: s.location, 
-                        type: 'site',
-                        isLive: isTechOnSite(s.location)
-                    });
-                });
+            // Saved sites live in `sites`; reading only the old per-account list left this map empty.
+            directory.sites.filter(s => s.location).forEach(s => {
+                locations.push({ id: s.id, name: s.name || s.location, location: s.location, type: 'site', isLive: isTechOnSite(s.location) });
             });
         }
         return locations;
-    }, [mapViewMode, techniciansList, personnel]);
+    }, [mapViewMode, techniciansList, directory.sites, assignments, workOrders]);
 
     const filteredMapLocations = useMemo(() => {
         const locations = mapLocations;
@@ -442,25 +439,23 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
             const data = techniciansList.find(t => t.id === meta.id);
             return data ? { ...data, metaType: 'tech' as const } : null;
         } else {
-            for (const client of personnel.filter(isClient)) {
-                const site = client.managedSites?.find(s => s.id === meta.id);
-                if (site) return { 
-                    ...site, 
-                    clientCompany: client.clientCompany, 
-                    metaType: 'site' as const,
-                    isLive: isTechOnSite(site.location)
-                };
-            }
+            const site = directory.sites.find(s => s.id === meta.id);
+            if (site) return {
+                id: site.id, name: site.name || site.location, location: site.location,
+                clientCompany: directory.clients.find(c => c.id === site.clientId)?.company,
+                metaType: 'site' as const,
+                isLive: isTechOnSite(site.location)
+            };
         }
         return null;
-    }, [selectedMapAddress, mapLocations, techniciansList, personnel]);
+    }, [selectedMapAddress, mapLocations, techniciansList, directory, assignments, workOrders]);
 
     return (
         <>
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-col md:flex-row justify-between items-center gap-2">
-                        <TabsList className="tabs !mb-0 !p-0 !bg-bg-tertiary w-full md:w-auto h-9">
+                        <TabsList className="tabs !mb-0 !p-0 !bg-bg-tertiary w-full md:w-auto !h-auto sm:!h-9">
                             <TabsTrigger value="technicians" className="tab !px-4 !py-1.5 h-full">Technicians</TabsTrigger>
                             <TabsTrigger value="staff" className="tab !px-4 !py-1.5 h-full">Staff</TabsTrigger>
                             <TabsTrigger value="clients" className="tab !px-4 !py-1.5 h-full">Clients</TabsTrigger>
@@ -508,6 +503,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                         size="icon-sm" 
                                         className={cn("h-7 w-7", viewMode === 'rows' && "bg-bg-secondary text-brand-red")}
                                         onClick={() => setViewMode('rows')}
+                                        aria-label="List view" aria-pressed={viewMode === 'rows'}
                                     >
                                         <Rows3 size={11} />
                                     </Button>
@@ -516,6 +512,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                         size="icon-sm" 
                                         className={cn("h-7 w-7", viewMode === 'grid' && "bg-bg-secondary text-brand-red")}
                                         onClick={() => setViewMode('grid')}
+                                        aria-label="Card view" aria-pressed={viewMode === 'grid'}
                                     >
                                         <LayoutGrid size={11} />
                                     </Button>
@@ -833,9 +830,9 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                                         </div>
                                                         <div className="flex gap-2">
                                                             <Button variant="outline" size="sm" className="flex-1 h-7 text-[11px] font-bold border-border-alert text-text-red hover:bg-brand-red-dim" onClick={() => updateDoc(doc(db, 'timeOffRequests', req.id), { status: 'denied' }).then(() => NotificationService.notify(req.techId, 'Time off not approved',
-                                                                `Your ${req.type} request for ${req.startDate} to ${req.endDate} was denied. Talk to dispatch if you have questions.`, undefined, { portal: 'tech' }))}>Deny</Button>
+                                                                `Your ${req.type} request for ${displayDate(req.startDate)} to ${displayDate(req.endDate)} was denied. Talk to dispatch if you have questions.`, undefined, { portal: 'tech' }))}>Deny</Button>
                                                             <Button variant="default" size="sm" className="flex-1 h-7 text-[11px] font-bold bg-text-green hover:bg-text-green/90" onClick={() => updateDoc(doc(db, 'timeOffRequests', req.id), { status: 'approved' }).then(() => NotificationService.notify(req.techId, 'Time off approved',
-                                                                `Your ${req.type} request for ${req.startDate} to ${req.endDate} was approved.`, undefined, { portal: 'tech' }))}>Approve</Button>
+                                                                `Your ${req.type} request for ${displayDate(req.startDate)} to ${displayDate(req.endDate)} was approved.`, undefined, { portal: 'tech' }))}>Approve</Button>
                                                         </div>
                                                     </CardContent>
                                                 </Card>
@@ -993,7 +990,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                         <div className="absolute top-3 left-3 right-3 sm:right-auto z-[500] sm:w-full sm:max-w-[280px] animate-in fade-in slide-in-from-left-4 duration-500">
                                             <Card className="bg-bg-elevated border-border-default shadow-2xl overflow-hidden">
                                                 <CardHeader className="p-3 bg-bg-tertiary/50 border-b border-border-sub relative">
-                                                    <button 
+                                                    <button aria-label="Close" 
                                                         onClick={() => setSelectedMapAddress(null)}
                                                         className="absolute top-2 right-2 text-text-muted hover:text-text-primary"
                                                     >
@@ -1072,7 +1069,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
 
                                     <div className="absolute top-2 right-2 z-10 bg-black/80 backdrop-blur-md p-1 rounded border border-white/10 shadow-2xl">
                                         <div className="flex items-center gap-1.5 px-1.5 py-0.5">
-                                            <Label htmlFor="map-toggle" className="text-[10px] font-bold text-white uppercase tracking-tighter cursor-pointer opacity-70">Techs</Label>
+                                            <Label htmlFor="map-toggle" className="text-[12px] font-medium text-white cursor-pointer opacity-70">Techs</Label>
                                             <Switch 
                                                 id="map-toggle" 
                                                 className="scale-[0.6] data-[state=unchecked]:bg-brand-red data-[state=checked]:bg-brand-red"
@@ -1082,7 +1079,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                                     setSelectedMapAddress(null);
                                                 }} 
                                             />
-                                            <Label htmlFor="map-toggle" className="text-[10px] font-bold text-white uppercase tracking-tighter cursor-pointer opacity-70">Sites</Label>
+                                            <Label htmlFor="map-toggle" className="text-[12px] font-medium text-white cursor-pointer opacity-70">Sites</Label>
                                         </div>
                                     </div>
                                 </div>
@@ -1160,7 +1157,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                         </div>
                         
                         <div className="flex items-center gap-1">
-                            <Button 
+                            <Button aria-label="Previous page" 
                                 variant="outline" 
                                 size="icon-sm" 
                                 disabled={currentPage === 1}
@@ -1172,7 +1169,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                             <div className="flex items-center gap-1 px-2">
                                 <span className="text-[12px] font-medium text-text-primary">Page {currentPage} of {totalPages}</span>
                             </div>
-                            <Button 
+                            <Button aria-label="Next page" 
                                 variant="outline" 
                                 size="icon-sm" 
                                 disabled={currentPage === totalPages}
@@ -1262,7 +1259,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
 
             {/* Deny User Dialog */}
             <Dialog open={denyOpen} onOpenChange={setDenyOpen}>
-                <DialogContent className="bg-bg-secondary border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-secondary border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <UserX size={16} className="text-brand-red" />
@@ -1348,7 +1345,7 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
                                     <Button
                                         size="sm"
                                         variant="outline"
-                                        className="w-full text-[10px] font-bold uppercase tracking-wider h-9 mt-2"
+                                        className="w-full h-9 mt-2"
                                         onClick={() => { router.push('/admin/clients/' + selectedClientCompany.contacts[0].id); setSelectedClientCompany(null); }}
                                     >
                                         <ExternalLink size={10} className="mr-1.5" /> Open Full Profile

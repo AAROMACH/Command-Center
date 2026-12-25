@@ -97,7 +97,8 @@ export default function ProjectsPage() {
           description: `${newProject.name} is ready to staff.`,
         });
     } catch (e: any) {
-        toast({ variant: "destructive", title: "Creation Failed", description: e.message });
+        toast({ variant: "destructive", title: "Could not create project", description: e.message });
+        return false;
     }
   };
 
@@ -195,7 +196,7 @@ export default function ProjectsPage() {
             
             <div className="flex w-full items-center gap-2 sm:w-auto">
                 <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-                    <SelectTrigger className="min-w-0 flex-1 sm:w-[160px] sm:flex-none h-10 bg-bg-secondary border-border-main text-[10px] uppercase font-bold tracking-wider">
+                    <SelectTrigger aria-label="Sort by" className="min-w-0 flex-1 sm:w-[160px] sm:flex-none h-10 bg-bg-secondary border-border-main text-[10px] uppercase font-bold tracking-wider">
                         <SelectValue placeholder="Sort by" />
                     </SelectTrigger>
                     <SelectContent>
@@ -206,10 +207,10 @@ export default function ProjectsPage() {
                     </SelectContent>
                 </Select>
                 <div className="flex shrink-0 items-center border border-border-main rounded-md overflow-hidden h-10">
-                    <button onClick={() => setViewMode('list')} className={cn('px-2.5 h-full flex items-center transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'bg-bg-secondary text-text-muted hover:text-text-primary')}>
+                    <button aria-label="List view" onClick={() => setViewMode('list')} className={cn('px-2.5 h-full flex items-center transition-colors', viewMode === 'list' ? 'bg-brand-red text-white' : 'bg-bg-secondary text-text-muted hover:text-text-primary')}>
                         <LayoutList size={14} />
                     </button>
-                    <button onClick={() => setViewMode('grid')} className={cn('px-2.5 h-full flex items-center transition-colors border-l border-border-main', viewMode === 'grid' ? 'bg-brand-red text-white' : 'bg-bg-secondary text-text-muted hover:text-text-primary')}>
+                    <button aria-label="Grid view" onClick={() => setViewMode('grid')} className={cn('px-2.5 h-full flex items-center transition-colors border-l border-border-main', viewMode === 'grid' ? 'bg-brand-red text-white' : 'bg-bg-secondary text-text-muted hover:text-text-primary')}>
                         <LayoutGrid size={14} />
                     </button>
                 </div>

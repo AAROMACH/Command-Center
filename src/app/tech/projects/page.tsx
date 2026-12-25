@@ -39,6 +39,7 @@ export default function TechProjectsPage() {
             toast({ title: 'Project created', description: `${p.name} is ready to staff.` });
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not create project', description: e.message });
+            return false;
         }
     };
 

@@ -8,6 +8,7 @@ import type { HeldJob } from '@/lib/pay-holds';
 import { computeWeeklyLogSettlement } from '@/lib/payroll';
 import type { WeeklyLog, WorkOrder } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
 
 type EarningsRow = { id: string; label: string; detail?: string; note?: string; amount: number };
 type SummaryCard = {
@@ -26,7 +27,7 @@ export type AdjustmentFeed = { state: 'loading' | 'error' | 'ready'; rows: Waiti
 type PendingReimbursement = { id: string; source: string; label?: string; sub?: string; date?: string; amount: number };
 
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-const displayDate = (date?: string | null) => {
+const shortDate = (date?: string | null) => {
   if (!date) return '';
   const parsed = parseISO(date);
   return isValid(parsed) ? format(parsed, 'MMM d, yyyy') : '';
@@ -44,11 +45,11 @@ export function EarningsOverview({ logs, jobsById, pendingReimbursements, holds,
     const groups = earningsLogGroups(logs);
     const paidIds = new Set(groups.paid.map(log => log.id));
     const logRows = (group: WeeklyLog[], dateKind?: 'Submitted' | 'Paid') => group.map(log => {
-      const date = displayDate(dateKind === 'Submitted' ? log.submittedAt : dateKind === 'Paid' ? log.paidAt : undefined);
+      const date = shortDate(dateKind === 'Submitted' ? log.submittedAt : dateKind === 'Paid' ? log.paidAt : undefined);
       const count = log.items?.length || 0;
       return {
         id: log.id,
-        label: `Week of ${log.weekOf}`,
+        label: `Week of ${displayDate(log.weekOf)}`,
         detail: [date && `${dateKind} ${date}`, `${count} ${count === 1 ? 'job' : 'jobs'} logged`].filter(Boolean).join(' · '),
         amount: computeWeeklyLogSettlement(log, jobsById),
       };
@@ -79,7 +80,7 @@ export function EarningsOverview({ logs, jobsById, pendingReimbursements, holds,
         empty: 'No reimbursements are waiting for review.',
         rows: pendingReimbursements.map(item => ({
           id: `${item.source}-${item.id}`, label: item.label || 'Reimbursement',
-          detail: [displayDate(item.date), item.sub && item.sub !== item.label && item.sub].filter(Boolean).join(' · '),
+          detail: [shortDate(item.date), item.sub && item.sub !== item.label && item.sub].filter(Boolean).join(' · '),
           amount: item.amount,
         })),
       },
@@ -91,7 +92,7 @@ export function EarningsOverview({ logs, jobsById, pendingReimbursements, holds,
           const job = jobsById.get(item.workOrderId);
           return {
             id: `${log.id}-${item.id}`, label: job?.title || job?.description || item.workOrderId?.toUpperCase() || 'Held job',
-            detail: `Week of ${log.weekOf}`, note: hold.reason, amount: hold.amount,
+            detail: `Week of ${displayDate(log.weekOf)}`, note: hold.reason, amount: hold.amount,
           };
         }),
       },
@@ -104,10 +105,10 @@ export function EarningsOverview({ logs, jobsById, pendingReimbursements, holds,
           const week = adjustment.appliedWeekOf;
           const weekPaid = adjustment.appliedLogId ? paidIds.has(adjustment.appliedLogId) : false;
           const status = weekPaid ? 'Week paid · adjustment awaiting confirmation'
-            : week ? `Scheduled for week of ${week}` : adjustment.status === 'applied' ? 'Assigned to a weekly log' : 'Waiting for a weekly log';
+            : week ? `Scheduled for week of ${displayDate(week)}` : adjustment.status === 'applied' ? 'Assigned to a weekly log' : 'Waiting for a weekly log';
           return {
             id: adjustment.id, label: adjustment.jobLabel || (adjustment.kind === 'held_job' ? 'Released job' : 'Pay adjustment'),
-            detail: [status, adjustment.sourceWeekOf && `from week of ${adjustment.sourceWeekOf}`].filter(Boolean).join(' · '),
+            detail: [status, adjustment.sourceWeekOf && `from week of ${displayDate(adjustment.sourceWeekOf)}`].filter(Boolean).join(' · '),
             note: adjustment.reason, amount: adjustment.amount,
           };
         }),

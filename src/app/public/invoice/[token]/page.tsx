@@ -6,6 +6,7 @@ import { InvoicePdfButton } from '@/components/invoice-pdf-button';
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
+import { displayDate } from '@/lib/display-date';
 
 type PublicInvoice = {
   invoiceNumber: string; clientName: string; issueDate: string; dueDate: string; status: string;
@@ -53,7 +54,7 @@ export default function PublicInvoicePage() {
           </div>
           <div className="text-right text-[13px]">
             <p><span className="text-text-muted">Issued</span> {inv.issueDate}</p>
-            <p><span className="text-text-muted">Due</span> {inv.dueDate}</p>
+            <p><span className="text-text-muted">Due</span> {displayDate(inv.dueDate)}</p>
             <p className="mt-1 inline-block rounded-full border border-border-sub px-2 py-0.5 text-[11px] font-semibold uppercase">{inv.status === 'paid' ? 'Paid' : 'Due'}</p>
           </div>
         </div>

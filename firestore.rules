@@ -597,6 +597,13 @@ service cloud.firestore {
     }
 
     match /quotes/{quoteId} {
+      // A client never sees a draft: it's still being priced and approved.
+      // Same list as CLIENT_QUOTE_STATUSES (src/lib/quote-access.ts).
+      function clientVisibleQuote() {
+        return resource.data.status in ['sent', 'viewed', 'changes_requested', 'approved',
+          'rejected', 'expired', 'superseded', 'converted_to_work_order',
+          'converted_to_project', 'converted_to_invoice', 'archived'];
+      }
       // The public quote-approval page no longer talks to Firestore
       // directly — it goes through /api/public-quote, which does the
       // token-equality check server-side with the Admin SDK. A rules-based
@@ -608,7 +615,8 @@ service cloud.firestore {
       allow read: if officeDocumentAccess()
           || salesOwnsDocument(resource.data)
           || (!isSales() && (isProjectManager()
-              || (isSignedIn() && isClient() && resource.data.clientId == request.auth.uid)));
+              || (isSignedIn() && isClient() && resource.data.clientId == request.auth.uid
+                  && clientVisibleQuote())));
       // Sales quotes (role grants create/edit/send_quote). The client's
       // approval only happens server-side through /api/public-quote.
       // Internal approval (lib/approvals): only a quote approver approves or

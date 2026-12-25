@@ -41,6 +41,7 @@ import { collection, onSnapshot, query, doc, updateDoc, setDoc, getDoc } from 'f
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { startOfMonth, endOfMonth, subMonths, format, isWithinInterval, parseISO, startOfDay } from 'date-fns';
+import { cents } from '@/lib/display-money';
 
 /**
  * @fileOverview Master Financial Registry.
@@ -65,7 +66,10 @@ export default function FinancialsPage() {
     const [reimScope, setReimScope] = useSessionState<'job' | 'manual'>('admin/financials:reimScope', 'job');
     const [reimStatusFilter, setReimStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'paid'>('all');
     const [searchQuery, setSearchQuery] = useSessionState('admin/financials:searchQuery', "");
-    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'summary');
+    const [activeTab, setActiveTab] = useState(() => {
+        const t = searchParams.get('tab') || '';
+        return ['summary', 'invoices', 'reimbursements'].includes(t) ? t : 'summary';
+    });
 
     
     const [isClosePeriodOpen, setIsClosePeriodOpen] = useState(false);
@@ -307,7 +311,7 @@ export default function FinancialsPage() {
                                                         ? `${r.fromLocation || ''} → ${r.toLocation || ''}`
                                                         : (r.description || r.vendorName || ''),
                                                     sub: r.type === 'mileage'
-                                                        ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${(r.mileageRate || mileageRate).toFixed(2)}`
+                                                        ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${cents(r.mileageRate || mileageRate)}`
                                                         : (r.vendorName || ''),
                                                     distanceMiles: r.distanceMiles,
                                                     mileageRate: r.mileageRate,
@@ -464,7 +468,7 @@ export default function FinancialsPage() {
                                 ))}
                             </div>
                             <p className="text-[12px] font-medium text-text-muted ml-auto">
-                                Mileage rate: <span className="text-text-primary">${mileageRate.toFixed(2)}/mi</span>
+                                Mileage rate: <span className="text-text-primary">${cents(mileageRate)}/mi</span>
                             </p>
                         </div>
 
@@ -528,7 +532,7 @@ export default function FinancialsPage() {
                                                             ><Package size={10} /> In inventory{row.stockName ? `: ${row.stockName}` : ''}</button>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${row.amount.toFixed(2)}</TableCell>
+                                                    <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">${cents(row.amount)}</TableCell>
                                                     <TableCell>
                                                         <StatusBadge kind={row.status === 'paid' ? 'log' : 'request'} value={row.status} />
                                                     </TableCell>
@@ -552,7 +556,7 @@ export default function FinancialsPage() {
                                                                             } else {
                                                                                 await updateDoc(doc(db, 'reimbursements', row.id), { status: 'rejected', reviewedAt: new Date().toISOString() });
                                                                                 if (row.techId) NotificationService.notify(row.techId, 'Reimbursement rejected',
-                                                                                    `Your $${row.amount.toFixed(2)} ${row.type} reimbursement (${row.details || row.date}) was not approved. Ask payroll if you have questions.`, undefined, { portal: 'tech' }).catch(() => {});
+                                                                                    `Your $${cents(row.amount)} ${row.type} reimbursement (${row.details || row.date}) was not approved. Ask payroll if you have questions.`, undefined, { portal: 'tech' }).catch(() => {});
                                                                             }
                                                                             toast({ title: 'Reimbursement rejected' });
                                                                         } catch { toast({ variant: 'destructive', title: 'Error' }); }
@@ -566,7 +570,7 @@ export default function FinancialsPage() {
                                                                             } else {
                                                                                 await updateDoc(doc(db, 'reimbursements', row.id), { status: 'approved', reviewedAt: new Date().toISOString() });
                                                                                 if (row.techId) NotificationService.notify(row.techId, 'Reimbursement approved',
-                                                                                    `Your $${row.amount.toFixed(2)} ${row.type} reimbursement (${row.details || row.date}) was approved.`, undefined, { portal: 'tech', inAppOnly: true }).catch(() => {});
+                                                                                    `Your $${cents(row.amount)} ${row.type} reimbursement (${row.details || row.date}) was approved.`, undefined, { portal: 'tech', inAppOnly: true }).catch(() => {});
                                                                             }
                                                                             toast({ title: 'Reimbursement approved' });
                                                                         } catch { toast({ variant: 'destructive', title: 'Error' }); }
@@ -599,7 +603,7 @@ export default function FinancialsPage() {
 
             {/* PERIOD CLOSURE TERMINAL */}
             <Dialog open={isClosePeriodOpen} onOpenChange={setIsClosePeriodOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default flex flex-col p-0 overflow-hidden shadow-2xl">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default flex flex-col p-0 overflow-hidden shadow-2xl">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1">
                             <ShieldAlert className="text-brand-red h-5 w-5" />

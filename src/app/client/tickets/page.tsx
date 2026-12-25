@@ -65,7 +65,9 @@ import { StatusBadge } from '@/components/status-badge';
 import { LiveRequestTracker } from '@/components/request-tracker';
 import { EmptyState } from '@/components/empty-state';
 import { usePaged, ListPager, PAGE_SIZES_SMALL } from '@/components/list-pager';
-import { requestMillis, formatRequestDate, requestKind } from '../_lib/requests';
+import { useClientSites } from '@/hooks/use-client-sites';
+import { useClientData } from '@/hooks/use-client-data';
+import { requestMillis, formatRequestDate, requestKind, requestStanding, type RequestStage, type RequestStanding } from '../_lib/requests';
 
 declare global {
   interface Window {
@@ -77,6 +79,14 @@ declare global {
 const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
 type SortOption = 'newest' | 'oldest' | 'priority' | 'type';
+
+/** Every request is in exactly one tab (requestStanding). */
+const STAGES: { value: RequestStage; label: string; empty: string }[] = [
+    { value: 'review', label: 'In review', empty: 'Nothing waiting for review' },
+    { value: 'active', label: 'In progress', empty: 'No work in progress' },
+    { value: 'done', label: 'Closed', empty: 'No closed requests yet' },
+];
+const badgeOf = ({ value, label }: RequestStanding) => ({ value, label });
 
 export default function ClientTicketsPage() {
     return <Suspense fallback={null}><ClientTicketsContent /></Suspense>;
@@ -91,8 +101,12 @@ function ClientTicketsContent() {
     const [mounted, setMounted] = useState(false);
     const [searchQuery, setSearchQuery] = useSessionState('client/tickets:searchQuery', "");
     const [sortBy, setSortBy] = useSessionState<SortOption>('client/tickets:sortBy', 'newest');
+    const [tab, setTab] = useSessionState<RequestStage>('client/tickets:tab', 'review');
     const [isNewTicketOpen, setIsNewTicketOpen] = useState(false);
-    
+    const [sending, setSending] = useState(false);
+    const { jobs, projects } = useClientData(currentUser);
+    const { sites } = useClientSites(currentUser);
+
     // Saved sites picker
     const [isSiteRegistryOpen, setIsSiteRegistryOpen] = useState(false);
     const addressInputRef = useRef<HTMLInputElement>(null);
@@ -108,6 +122,18 @@ function ClientTicketsContent() {
         setCurrentUserId(userId);
 
         if (userId) {
+            // By account and by company, like the dashboard: the office can log a
+            // request under the company name alone, or under the account alone.
+            const found: Record<string, ServiceRequest[]> = {};
+            const listen = (key: 'clientId' | 'clientName', value: string) => onSnapshot(
+                query(collection(db, 'clientRequests'), where(key, '==', value)),
+                (snap) => {
+                    found[key] = snap.docs.map(rd => ({ ...rd.data(), id: rd.id } as ServiceRequest));
+                    setAllRequests([...new Map(Object.values(found).flat().map(r => [r.id, r])).values()]);
+                },
+                (err) => console.error('clientRequests query error:', err),
+            );
+            const unsubMine = listen('clientId', userId);
             let unsubReq: (() => void) | undefined;
             const unsubUser = onSnapshot(doc(db, 'users', userId), (d) => {
                 if (d.exists()) {
@@ -115,21 +141,13 @@ function ClientTicketsContent() {
                     setCurrentUser(techData);
 
                     if (techData.clientCompany && !unsubReq) {
-                        unsubReq = onSnapshot(
-                            query(collection(db, 'clientRequests'), where('clientName', '==', techData.clientCompany)),
-                            (snap) => {
-                                setAllRequests(snap.docs.map(rd => ({ ...rd.data(), id: rd.id } as ServiceRequest)));
-                            },
-                            (err) => {
-                                console.error('clientRequests query error:', err);
-                            }
-                        );
+                        unsubReq = listen('clientName', techData.clientCompany);
                     }
                 }
             }, (err) => {
                 console.error('User doc error:', err);
             });
-            return () => { unsubUser(); unsubReq?.(); };
+            return () => { unsubUser(); unsubMine(); unsubReq?.(); };
         }
     }, []);
 
@@ -208,8 +226,9 @@ function ClientTicketsContent() {
 
     const handleCreateTicket = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        if (sending) return; // a second tap must not send a second request
         const formData = new FormData(e.currentTarget);
-        
+
         const now = new Date().toISOString();
         const newTicket = {
             clientId: currentUserId,
@@ -228,6 +247,7 @@ function ClientTicketsContent() {
             documentUrls: attachments.filter(a => a.type === 'doc').map(a => a.url || '')
         };
 
+        setSending(true);
         try {
             const ticketId = await createDocId(ID_PREFIXES.CLIENT_REQUEST);
             await setDoc(doc(db, 'clientRequests', ticketId), { ...newTicket, id: ticketId });
@@ -240,8 +260,11 @@ function ClientTicketsContent() {
             });
             setIsNewTicketOpen(false);
             handleReset();
+            setTab('review');
         } catch (e: any) {
             toast({ variant: "destructive", title: "Could not send request", description: e.message });
+        } finally {
+            setSending(false);
         }
     };
 
@@ -287,10 +310,12 @@ function ClientTicketsContent() {
       setIsSiteRegistryOpen(false);
     };
 
+    const standingOf = (r: ServiceRequest) => requestStanding(r, jobs, projects);
+
     if (!mounted || !currentUserId) return null;
 
     return (
-        <div className="space-y-8 text-left">
+        <div className="space-y-6 text-left">
             <PageHeader
                 eyebrow="Client portal"
                 icon={ClipboardList}
@@ -335,39 +360,32 @@ function ClientTicketsContent() {
                 />
             </div>
 
-            <Tabs defaultValue="requested" className="w-full text-left">
+            <Tabs value={tab} onValueChange={v => setTab(v as RequestStage)} className="w-full text-left">
                 <TabsList className="tabs mb-4">
-                    <TabsTrigger value="requested" className="tab">Open</TabsTrigger>
-                    <TabsTrigger value="approved" className="tab">Approved</TabsTrigger>
-                    <TabsTrigger value="closed" className="tab">Closed</TabsTrigger>
+                    {STAGES.map(({ value, label }) => (
+                        <TabsTrigger key={value} value={value} className="tab">
+                            {label} <span className="tab-count">({myRequests.filter(r => standingOf(r).stage === value).length})</span>
+                        </TabsTrigger>
+                    ))}
                 </TabsList>
-
-                <TabsContent value="requested" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="requested" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
-                        requests={myRequests.filter(r => ['new', 'reviewed', 'pending_review', 'pending'].includes(r.status as string))} />
-                </TabsContent>
-                
-                <TabsContent value="approved" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="approved" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
-                        requests={myRequests.filter(r => r.status === 'approved')} />
-                </TabsContent>
-
-                <TabsContent value="closed" className="mt-0">
-                    <TicketList company={currentUser?.clientCompany || null} pagerKey="closed" searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
-                        requests={myRequests.filter(r => ['closed', 'rejected', 'denied', 'archived'].includes(r.status as string))} />
-                </TabsContent>
+                {STAGES.map(({ value, empty }) => (
+                    <TabsContent key={value} value={value} className="mt-0">
+                        <TicketList company={currentUser?.clientCompany || null} pagerKey={value} searching={!!searchQuery} onClearSearch={() => setSearchQuery('')} resetKeys={[searchQuery, sortBy]}
+                            standingOf={standingOf} emptyText={empty} requests={myRequests.filter(r => standingOf(r).stage === value)} />
+                    </TabsContent>
+                ))}
             </Tabs>
             <Dialog open={!!targetId} onOpenChange={open => { if (!open) clearRecordLink('request'); }}>
                 <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader><DialogTitle>Service request{linkedRequest ? ` · ${linkedRequest.id}` : ''}</DialogTitle>
                         <DialogDescription>{linkedRequest ? linkedRequest.description : 'Loading request, or it is no longer available to your account.'}</DialogDescription>
                     </DialogHeader>
-                    {linkedRequest && <TicketList key={linkedRequest.id} requests={[linkedRequest]} pagerKey="linked-request" searching={false} onClearSearch={() => {}} resetKeys={[linkedRequest.id]} company={currentUser?.clientCompany || null} expanded />}
+                    {linkedRequest && <TicketList key={linkedRequest.id} requests={[linkedRequest]} standingOf={standingOf} pagerKey="linked-request" searching={false} onClearSearch={() => {}} resetKeys={[linkedRequest.id]} company={currentUser?.clientCompany || null} expanded />}
                 </DialogContent>
             </Dialog>
 
             <Dialog open={isNewTicketOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsNewTicketOpen(open); }}>
-                <DialogContent className="sm:max-w-[650px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto p-0 shadow-2xl">
+                <DialogContent keepInput className="sm:max-w-[650px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto p-0 shadow-2xl">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <Plus className="text-text-muted h-5 w-5" />
@@ -381,7 +399,7 @@ function ClientTicketsContent() {
                                 <Label className="text-[12px] font-medium text-text-secondary">What do you need?</Label>
                                 <Input name="description" placeholder="e.g., Network closet cabling failure" className="bg-bg-primary" required />
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="space-y-2 text-left">
                                     <Label className="text-[12px] font-medium text-text-secondary">Request type</Label>
                                     <Select name="type" defaultValue="Repair">
@@ -455,7 +473,8 @@ function ClientTicketsContent() {
                                             <button 
                                                 type="button" 
                                                 onClick={() => removeAttachment(i)} 
-                                                className="absolute top-1 right-1 p-1 bg-black/60 rounded-full text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                                                aria-label={`Remove ${asset.name}`}
+                                                className="absolute top-1 right-1 flex h-7 w-7 items-center justify-center bg-black/60 rounded-full text-white transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                                             >
                                                 <X size={10} />
                                             </button>
@@ -474,7 +493,7 @@ function ClientTicketsContent() {
                         </div>
                         <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default mt-2">
                             <Button variant="outline" type="button" onClick={() => setIsNewTicketOpen(false)}>Cancel</Button>
-                            <Button type="submit">Send request</Button>
+                            <Button type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send request'}</Button>
                         </DialogFooter>
                     </form>
                 </DialogContent>
@@ -492,7 +511,7 @@ function ClientTicketsContent() {
                     </DialogHeader>
                     <ScrollArea className="flex-1 px-6 py-4">
                         <div className="space-y-1">
-                            {currentUser?.managedSites?.map(site => (
+                            {sites.map(site => (
                                 <button
                                     key={site.id}
                                     type="button"
@@ -507,12 +526,12 @@ function ClientTicketsContent() {
                                                 <span className="truncate">{site.location}</span>
                                             </p>
                                         </div>
-                                        <Check size={14} className="text-text-green opacity-0 group-hover:opacity-100 transition-opacity mt-1" />
+                                        <Check size={14} className="text-text-green [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity mt-1" />
                                      </div>
                                 </button>
                             ))}
-                            {(!currentUser?.managedSites || currentUser.managedSites.length === 0) && (
-                                <EmptyState compact icon={MapPin} title="No saved sites yet" />
+                            {sites.length === 0 && (
+                                <EmptyState compact icon={MapPin} title="No saved sites yet" description="Type the address instead. You can save sites on the Sites page." />
                             )}
                         </div>
                     </ScrollArea>
@@ -525,21 +544,23 @@ function ClientTicketsContent() {
     );
 }
 
-function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, company, expanded = false }: {
+function TicketList({ requests, standingOf, pagerKey, searching, onClearSearch, resetKeys, company, emptyText = 'No requests here yet', expanded = false }: {
     requests: ServiceRequest[];
     /** The client's company — every tracker query is scoped to it. */
     company: string | null;
+    standingOf: (r: ServiceRequest) => RequestStanding;
     pagerKey: string;
     searching: boolean;
     onClearSearch: () => void;
     resetKeys: unknown[];
+    emptyText?: string;
     expanded?: boolean;
 }) {
     const pager = usePaged(requests, PAGE_SIZES_SMALL, `client-requests-${pagerKey}`, resetKeys);
     if (requests.length === 0) {
         return searching
             ? <EmptyState icon={SearchCode} title="No requests match your search" action={<Button variant="outline" size="sm" onClick={onClearSearch}>Clear search</Button>} />
-            : <EmptyState icon={ClipboardList} title="No requests here yet" />;
+            : <EmptyState icon={ClipboardList} title={emptyText} />;
     }
     return (
         <div className="space-y-3 text-left">
@@ -554,13 +575,13 @@ function TicketList({ requests, pagerKey, searching, onClearSearch, resetKeys, c
                                     <Badge variant={ticket.priority === 'critical' || ticket.priority === 'high' ? 'high' : 'medium'} className="text-[10px] uppercase tracking-wide">{ticket.priority}</Badge>
                                 )}
                             </div>
-                            <h3 className="truncate text-sm font-semibold text-text-primary">{ticket.description}</h3>
+                            <h3 className="line-clamp-2 text-sm font-semibold text-text-primary">{ticket.title || ticket.description}</h3>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-text-muted">
                                 <span className="flex min-w-0 items-center gap-1.5"><MapPin size={12} className="shrink-0" /><span className="truncate">{ticket.location}</span></span>
                                 <span>{requestKind(ticket)} · {formatRequestDate(ticket)}</span>
                             </div>
                         </div>
-                        <StatusBadge kind="request" value={ticket.status} className="shrink-0" />
+                        <StatusBadge kind="request" {...badgeOf(standingOf(ticket))} className="shrink-0" />
                     </div>
                     {/* Where it stands: progress bar, the next step and who it's
                         waiting on; "Show every step" for times and details. */}

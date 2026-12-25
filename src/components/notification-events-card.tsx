@@ -163,7 +163,7 @@ export function NotificationEventsCard() {
                             <div className="space-y-0.5">
                                 <p className="text-[13px] font-semibold text-text-primary">This device</p>
                                 <p className="text-[12px] text-text-muted leading-snug">{DEVICE_TEXT[device]}</p>
-                                {device !== 'on' && <p className="text-[10px] text-text-muted/70 font-mono pt-1">{webPushDiagnostics()}</p>}
+                                {device !== 'on' && <p className="text-[10px] text-text-muted font-mono pt-1">{webPushDiagnostics()}</p>}
                             </div>
                         </div>
                         {device === 'off' && (

@@ -46,21 +46,21 @@ export function ProjectsTabs({ projects, technicians, dateRange, setDateRange, s
                 <div className="flex items-center gap-1.5">
                     <Popover>
                         <PopoverTrigger asChild>
-                            <div className={cn(
+                            <div role="button" tabIndex={0} aria-label="Filter by date" className={cn(
                                 "flex items-center h-8 rounded-md border border-border-main bg-bg-secondary px-3 cursor-pointer hover:bg-bg-tertiary transition-all group relative pr-8",
                                 dateRange?.from && "border-brand-red ring-1 ring-brand-red"
                             )}>
                                 <CalendarIcon size={12} className={cn("mr-2", dateRange?.from ? "text-brand-red" : "text-text-muted")} />
                                 <span className={cn(
-                                    "text-[10px] font-bold uppercase tracking-wider whitespace-nowrap",
+                                    "text-[12px] font-medium whitespace-nowrap",
                                     dateRange?.from ? "text-text-primary" : "text-text-muted"
                                 )}>
                                     {dateRange?.from ? (
-                                        dateRange.to ? <>{format(dateRange.from, "MM-dd-yyyy")} – {format(dateRange.to, "MM-dd-yyyy")}</> : format(dateRange.from, "MM-dd-yyyy")
-                                    ) : "Select Date"}
+                                        dateRange.to ? <>{format(dateRange.from, "MMM d")} – {format(dateRange.to, "MMM d, yyyy")}</> : format(dateRange.from, "MMM d, yyyy")
+                                    ) : "Any date"}
                                 </span>
                                 {dateRange?.from && (
-                                    <button 
+                                    <button aria-label="Clear dates" 
                                         className="absolute right-2 p-0.5 rounded-full hover:bg-brand-red/20 text-text-muted hover:text-brand-red transition-colors"
                                         onClick={(e) => { e.stopPropagation(); setDateRange(undefined); }}
                                     >

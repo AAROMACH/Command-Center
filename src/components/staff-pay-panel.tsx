@@ -20,6 +20,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { askConfirm } from '@/lib/ask';
+import { displayDate } from '@/lib/display-date';
 
 const staffBankCard = 'space-y-3 rounded-xl border border-brand-purple/40 bg-brand-purple/5 p-4';
 
@@ -92,7 +94,7 @@ function RecurringWeekRow({ plan, week, current, by }: { plan: StaffPayPlan; wee
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const payOut = async () => {
-    if (!checked && !confirm(`"Paid" isn't ticked, so ${money(week.scheduled)} for ${plan.personName} (week of ${week.weekOf}) goes in the bank as owed. Continue?`)) return;
+    if (!checked && !(await askConfirm(`${money(week.scheduled)} for ${plan.personName} (week of ${displayDate(week.weekOf)}) goes in the bank as owed, because “Paid” isn't ticked.`, { title: 'Record as not paid?', confirmLabel: 'Record as owed' }))) return;
     setBusy(true);
     try {
       await recordStaffPayWeek(plan, week.weekOf, week.scheduled, checked ? 'paid' : 'skipped', checked ? week.scheduled : 0, by);
@@ -104,8 +106,8 @@ function RecurringWeekRow({ plan, week, current, by }: { plan: StaffPayPlan; wee
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border-sub bg-bg-primary px-3 py-2">
       <label className="flex flex-1 min-w-[180px] cursor-pointer items-center gap-2.5">
-        <Checkbox checked={checked} onCheckedChange={v => setChecked(!!v)} disabled={busy} aria-label={`Paid — week of ${week.weekOf}`} />
-        <span className="text-[13px] font-medium text-text-primary">Week of {week.weekOf}{week.weekOf === current ? ' (this week)' : ''} · {money(week.scheduled)}</span>
+        <Checkbox checked={checked} onCheckedChange={v => setChecked(!!v)} disabled={busy} aria-label={`Paid — week of ${displayDate(week.weekOf)}`} />
+        <span className="text-[13px] font-medium text-text-primary">Week of {displayDate(week.weekOf)}{week.weekOf === current ? ' (this week)' : ''} · {money(week.scheduled)}</span>
       </label>
       <span className="text-[11px] text-text-muted">{checked ? 'Paid' : 'Not paid — will be banked'}</span>
       <Button size="sm" className={cn('h-8', checked ? 'bg-text-green hover:bg-text-green/90 text-on-positive' : '')} variant={checked ? 'default' : 'outline'} disabled={busy} onClick={payOut}>
@@ -171,7 +173,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[14px] font-semibold text-text-primary">{plan.personName} · {plan.label}</p>
-                  <p className="text-[12px] text-text-muted">{planKindLabel(plan)} · since week of {plan.startWeek}{!plan.active ? ' · paused' : s.done ? ' · paid in full' : ''}</p>
+                  <p className="text-[12px] text-text-muted">{planKindLabel(plan)} · since week of {displayDate(plan.startWeek)}{!plan.active ? ' · paused' : s.done ? ' · paid in full' : ''}</p>
                 </div>
                 {canEdit && (
                   <div className="flex gap-1">
@@ -183,7 +185,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                     } catch (e: any) { toast({ variant: 'destructive', title: 'Could not update', description: e.message }); }
                   }}>{plan.active ? 'Pause' : 'Resume'}</Button>
                   <Button size="sm" variant="ghost" className="h-8 text-text-muted hover:text-brand-red" onClick={async () => {
-                    if (!confirm(`Delete "${plan.label}" for ${plan.personName}? This removes the plan and every payment recorded on it. It can't be undone.`)) return;
+                    if (!(await askConfirm(`Delete "${plan.label}" for ${plan.personName}? This removes the plan and every payment recorded on it. It can't be undone.`))) return;
                     try { await deleteStaffPayPlan(plan.id); toast({ title: 'Pay plan deleted' }); }
                     catch (e: any) { toast({ variant: 'destructive', title: 'Could not delete', description: e?.code === 'permission-denied' ? 'Only payroll admins can delete pay plans.' : e.message }); }
                   }}>Delete</Button>
@@ -200,11 +202,11 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                 <div className="space-y-0.5 text-[12px]">
                   {payments.map(e => (
                     <p key={e.id} className="text-text-secondary flex flex-wrap items-center gap-x-2">
-                      <span><span className="font-mono font-semibold text-text-green">{money(e.paid)}</span> {plan.kind === 'balance' ? (plan.direction === 'they_owe' ? 'received' : 'paid') : 'paid from bank'} · {e.kind === 'bank_payout' ? new Date(e.at).toLocaleDateString() : `week of ${e.weekOf}`} · {e.by}{e.note ? ` — ${e.note}` : ''}</span>
+                      <span><span className="font-mono font-semibold text-text-green">{money(e.paid)}</span> {plan.kind === 'balance' ? (plan.direction === 'they_owe' ? 'received' : 'paid') : 'paid from bank'} · {e.kind === 'bank_payout' ? new Date(e.at).toLocaleDateString() : `week of ${displayDate(e.weekOf)}`} · {e.by}{e.note ? ` — ${e.note}` : ''}</span>
                       {canEdit && <>
                         <button type="button" className="text-[11px] text-text-muted hover:text-text-primary underline" onClick={() => setEditEntry({ plan, entry: e })}>Edit</button>
                         <button type="button" className="text-[11px] text-text-muted hover:text-brand-red underline" onClick={async () => {
-                          if (!confirm(`Delete the ${money(e.paid)} payment from ${new Date(e.at).toLocaleDateString()}? It goes back to owed.`)) return;
+                          if (!(await askConfirm(`Delete the ${money(e.paid)} payment from ${new Date(e.at).toLocaleDateString()}? It goes back to owed.`))) return;
                           try { await deleteStaffPayEntry(e.id); toast({ title: 'Payment deleted' }); }
                           catch (err: any) { toast({ variant: 'destructive', title: 'Could not delete', description: err.message }); }
                         }}>Delete</button>
@@ -224,12 +226,12 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                 <div className="space-y-1.5">
                   {toMark.map(w => (
                     <div key={w.weekOf} className="flex flex-wrap items-center gap-2 rounded-lg border border-border-sub bg-bg-primary px-3 py-2">
-                      <span className="text-[13px] font-medium text-text-primary flex-1 min-w-[150px]">Week of {w.weekOf}{w.weekOf === current ? ' (this week)' : ''} · {money(w.scheduled)}</span>
+                      <span className="text-[13px] font-medium text-text-primary flex-1 min-w-[150px]">Week of {displayDate(w.weekOf)}{w.weekOf === current ? ' (this week)' : ''} · {money(w.scheduled)}</span>
                       <Button size="sm" className="h-8 bg-text-green hover:bg-text-green/90 text-on-positive" onClick={() => setRecording({ plan, week: w, banked: s.banked })}>
                         <CheckCircle2 size={13} className="mr-1" /> Paid
                       </Button>
                       <Button size="sm" variant="outline" className="h-8" onClick={async () => {
-                        if (!confirm(`Skip ${money(w.scheduled)} for ${plan.personName} (week of ${w.weekOf})? It's added to the bank as owed.`)) return;
+                        if (!(await askConfirm(`Skip ${money(w.scheduled)} for ${plan.personName} (week of ${displayDate(w.weekOf)})? It's added to the bank as owed.`))) return;
                         try { await recordStaffPayWeek(plan, w.weekOf, w.scheduled, 'skipped', 0, by); toast({ title: 'Skipped — banked as owed' }); }
                         catch (e: any) { toast({ variant: 'destructive', title: 'Could not record', description: e.message }); }
                       }}><SkipForward size={13} className="mr-1" /> Skip</Button>
@@ -245,7 +247,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                 <div className="divide-y divide-brand-purple/20 rounded-lg border border-brand-purple/30 bg-brand-purple/5">
                   {s.weeks.map(w => (
                     <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
-                      <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
+                      <span className="flex-1 min-w-[120px] text-text-primary">Week of {displayDate(w.weekOf)}</span>
                       {!w.paused && <span className="font-mono text-text-muted">due {money(w.scheduled)}</span>}
                       {w.entry && <span className="font-mono font-semibold text-text-primary">paid {money(w.entry.status === 'paid' ? w.entry.paid : 0)}</span>}
                       <WeekChip w={w} current={w.weekOf === current} />
@@ -257,7 +259,7 @@ export function StaffPayPanel({ by, canEdit }: { by: string; canEdit: boolean })
                       {w.entry && canEdit && <>
                         <button type="button" className="text-[11px] text-text-muted hover:text-text-primary underline" onClick={() => setEditEntry({ plan, entry: w.entry! })}>Edit</button>
                         <button type="button" className="text-[11px] text-text-muted hover:text-brand-red underline" onClick={async () => {
-                          if (!confirm(`Clear the week of ${w.weekOf}? It goes back to not recorded.`)) return;
+                          if (!(await askConfirm(`Clear the week of ${displayDate(w.weekOf)}? It goes back to not recorded.`))) return;
                           try { await deleteStaffPayEntry(w.entry!.id); toast({ title: 'Week cleared' }); }
                           catch (err: any) { toast({ variant: 'destructive', title: 'Could not clear', description: err.message }); }
                         }}>Clear</button>
@@ -323,7 +325,7 @@ function AddPlanDialog({ open, onClose, people, by, editing }: { open: boolean; 
   };
   return (
     <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent keepInput className="sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>{editing ? `Edit pay plan — ${editing.personName}` : 'Add pay plan'}</DialogTitle>
           <DialogDescription>{editing ? 'Changes apply to weeks not recorded yet; recorded weeks keep what was paid.' : 'A weekly amount for someone, tracked week by week.'}</DialogDescription>
@@ -395,7 +397,7 @@ function RecordPaidDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; wee
         <DialogHeader className="text-left">
           <DialogTitle>{rec.plan.personName} · {rec.plan.label}</DialogTitle>
           <DialogDescription>
-            Week of {rec.week.weekOf} · {rec.week.paused ? 'paused' : `${money(rec.week.scheduled)} due`}
+            Week of {displayDate(rec.week.weekOf)} · {rec.week.paused ? 'paused' : `${money(rec.week.scheduled)} due`}
             {rec.banked > 0 ? ` · ${money(rec.banked)} behind` : ''}
           </DialogDescription>
         </DialogHeader>
@@ -452,7 +454,7 @@ export function MyStaffPay({ userId }: { userId: string }) {
               <div className="space-y-1 text-[12px]">
                 {balancePayments(s).slice(0, 12).map(e => (
                   <p key={e.id} className="text-text-secondary">
-                    {money(e.paid)} {plan.direction === 'they_owe' ? 'received' : 'paid'} · week of {e.weekOf}
+                    {money(e.paid)} {plan.direction === 'they_owe' ? 'received' : 'paid'} · week of {displayDate(e.weekOf)}
                   </p>
                 ))}
               </div>
@@ -488,7 +490,7 @@ function EarningsWeekHistory({ weeks, current, planLabel }: { weeks: PlanWeek[];
       >
         {visibleWeeks.map(w => (
           <div key={w.weekOf} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
-            <span className="flex-1 min-w-[120px] text-text-primary">Week of {w.weekOf}</span>
+            <span className="flex-1 min-w-[120px] text-text-primary">Week of {displayDate(w.weekOf)}</span>
             <span className="font-mono font-semibold text-text-primary">{w.entry ? money(w.entry.status === 'paid' ? w.entry.paid : 0) : '—'}</span>
             <WeekChip w={w} current={w.weekOf === current} />
           </div>
@@ -527,7 +529,7 @@ function BankPayDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; max: n
   };
   return (
     <Dialog open={!!rec} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent keepInput className="sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>{rec?.plan.kind === 'balance' ? (rec.plan.direction === 'they_owe' ? 'Record payment received' : 'Record payment') : 'Pay from bank'}</DialogTitle>
           <DialogDescription>{rec ? `${rec.plan.personName} · ${rec.plan.label} — ${money(rec.max)} ${rec.plan.kind === 'recurring' ? 'banked' : rec.plan.direction === 'they_owe' ? 'they still owe' : 'still owed'}.` : ''}</DialogDescription>
@@ -571,12 +573,12 @@ function EditEntryDialog({ rec, onClose, by }: { rec: { plan: StaffPayPlan; entr
   };
   return (
     <Dialog open={!!rec} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent keepInput className="sm:max-w-sm">
         <DialogHeader className="text-left">
           <DialogTitle>Edit payment</DialogTitle>
           <DialogDescription>
             {rec.plan.personName} · {rec.plan.label} · {isWeek
-              ? `week of ${rec.entry.weekOf}${rec.plan.kind === 'balance' ? '' : ` (${money(rec.entry.scheduled)} due)`}`
+              ? `week of ${displayDate(rec.entry.weekOf)}${rec.plan.kind === 'balance' ? '' : ` (${money(rec.entry.scheduled)} due)`}`
               : new Date(rec.entry.at).toLocaleDateString()}
           </DialogDescription>
         </DialogHeader>

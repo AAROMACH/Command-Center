@@ -98,6 +98,10 @@ import { ID_PREFIXES } from '@/lib/constants';
 import { NotificationService } from '@/lib/notification-service';
 import { techDisplayName } from '@/lib/utils';
 import { TECH_DISPUTE_OPTIONS, DISPUTE_CARDS, decisionText, disputeKindOf, isLegacyOtherReason } from '@/lib/disputes';
+import { displayDate } from '@/lib/display-date';
+import { askText } from '@/lib/ask';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 
 // Sortable timestamp for a job's scheduled date + time. Accepts ISO
@@ -380,17 +384,17 @@ function TechWeeklyLogPageContent() {
         const weekOf = format(monday, 'MM-dd-yyyy');
         
         if (weeklyLogs.some(l => l.weekOf === weekOf)) {
-            toast({ variant: 'destructive', title: 'Save failed', description: `A log for the week of ${weekOf} already exists.` });
+            toast({ variant: 'destructive', title: 'Save failed', description: `A log for the week of ${displayDate(weekOf)} already exists.` });
             return;
         }
 
         try {
             const result = await createDraftWeeklyLog({ weekOf });
             if (result === 'exists') {
-                toast({ variant: 'destructive', title: 'Save failed', description: `A log for the week of ${weekOf} already exists.` });
+                toast({ variant: 'destructive', title: 'Save failed', description: `A log for the week of ${displayDate(weekOf)} already exists.` });
                 return;
             }
-            toast({ title: "Log created", description: `Weekly log for the week of ${weekOf} created.` });
+            toast({ title: "Log created", description: `Weekly log for the week of ${displayDate(weekOf)} created.` });
             setIsCreateLogOpen(false);
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not create log', description: e.message });
@@ -444,7 +448,7 @@ function TechWeeklyLogPageContent() {
         if (!activeLog || isLocked) return;
         let notes = '';
         if (answer === 'worked') {
-            const n = window.prompt('Tell payroll what you did on this job (optional):');
+            const n = await askText('Tell payroll you worked this job', { label: 'What you did (optional)', confirmLabel: 'Send to payroll' });
             if (n === null) return;
             notes = n;
         }
@@ -607,7 +611,7 @@ function TechWeeklyLogPageContent() {
         }
         try {
             await weeklyLogAction('moveItem', { fromLogId: activeLog.id, toLogId: dest.id, itemId: moveItem.id });
-            toast({ title: 'Job moved', description: `Moved to the week of ${dest.weekOf}.` });
+            toast({ title: 'Job moved', description: `Moved to the week of ${displayDate(dest.weekOf)}.` });
             setMoveItem(null);
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Could not move job', description: e.message });
@@ -712,7 +716,7 @@ function TechWeeklyLogPageContent() {
                     {heldOpen.length > 0 && (
                         <div className="rounded-xl border border-accent-gold/40 bg-accent-gold/5 p-4 flex flex-wrap items-center justify-between gap-2">
                             <p className="text-[13px] text-text-primary"><b>{heldOpen.length}</b> job{heldOpen.length === 1 ? '' : 's'} waiting to be paid</p>
-                            <p className="font-mono text-[15px] font-bold text-accent-gold">${heldOpen.reduce((t, h) => t + h.amount, 0).toFixed(2)}</p>
+                            <p className="font-mono text-[15px] font-bold text-accent-gold">${cents(heldOpen.reduce((t, h) => t + h.amount, 0))}</p>
                         </div>
                     )}
                     <div className="space-y-2">
@@ -720,12 +724,12 @@ function TechWeeklyLogPageContent() {
                             <div key={h.key} className={cn('rounded-xl border p-3 sm:p-4 flex flex-wrap items-center gap-3', h.status === 'held' ? 'border-accent-gold/40 bg-bg-secondary' : 'border-border-sub bg-bg-secondary/60')}>
                                 <div className="min-w-0 flex-1">
                                     <p className="text-[14px] font-semibold text-text-primary">{h.title}</p>
-                                    <p className="text-[12px] text-text-muted">Worked the week of {h.weekOf}{h.wo ? ` · WO# ${h.wo}` : ''}</p>
+                                    <p className="text-[12px] text-text-muted">Worked the week of {displayDate(h.weekOf)}{h.wo ? ` · WO# ${h.wo}` : ''}</p>
                                     <p className={cn('text-[12px] mt-1', h.status === 'held' ? 'text-accent-gold' : 'text-text-green')}>
                                         {h.status === 'held' ? `On hold — ${h.reason}` : placementText(h.placed, 'the')}
                                     </p>
                                 </div>
-                                <span className="font-mono text-[15px] font-bold text-text-primary">${h.amount.toFixed(2)}</span>
+                                <span className="font-mono text-[15px] font-bold text-text-primary">${cents(h.amount)}</span>
                             </div>
                         ))}
                     </div>
@@ -833,7 +837,7 @@ function TechWeeklyLogPageContent() {
                                         </div>
                                         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-left">
                                             <div className="flex min-w-0 items-center gap-2">
-                                                <p className="text-[14px] font-semibold text-text-primary group-hover:text-brand-red transition-colors text-left">Week of {log.weekOf}</p>
+                                                <p className="text-[14px] font-semibold text-text-primary group-hover:text-brand-red transition-colors text-left">Week of {displayDate(log.weekOf)}</p>
                                                 <StatusBadge kind="log" value={logDisplayStatus(log)} className="shrink-0" />
                                             </div>
                                             {log.unsubmitRequested && (
@@ -846,7 +850,7 @@ function TechWeeklyLogPageContent() {
                                                     const pay = payOf(log);
                                                     return (
                                                         <>
-                                                            <span className="whitespace-nowrap font-mono text-text-green">${pay.total.toFixed(2)}</span>
+                                                            <span className="whitespace-nowrap font-mono text-text-green">${cents(pay.total)}</span>
                                                             {(pay.reimbursementPay > 0 || pay.adjustmentPay !== 0) && <WeeklyPayBreakdown pay={pay} />}
                                                         </>
                                                     );
@@ -903,8 +907,8 @@ function TechWeeklyLogPageContent() {
                             />
                         </div>
                         <DialogFooter className="gap-3 flex-row">
-                            <Button variant="outline" onClick={() => setIsCreateLogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
-                            <Button onClick={handleCreateLog} className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white">Create log</Button>
+                            <Button variant="outline" onClick={() => setIsCreateLogOpen(false)} className="flex-1 h-11">Cancel</Button>
+                            <Button onClick={handleCreateLog} className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white">Create log</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -930,7 +934,7 @@ function TechWeeklyLogPageContent() {
                     </div>
                     <div className="text-left">
                         <div className="flex items-center gap-3 text-left">
-                            <h1 className="text-lg sm:text-xl font-semibold text-text-primary text-left">Week of {activeLog.weekOf}</h1>
+                            <h1 className="text-lg sm:text-xl font-semibold text-text-primary text-left">Week of {displayDate(activeLog.weekOf)}</h1>
                             <p className="text-[11px] font-mono text-text-muted text-left" title="Give this number to payroll if something on this log needs fixing">{activeLog.id.toUpperCase()}</p>
                             <StatusBadge kind="log" value={logDisplayStatus(activeLog)} />
                         </div>
@@ -955,7 +959,7 @@ function TechWeeklyLogPageContent() {
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-9 px-6 text-[10px] font-bold uppercase tracking-wider border-brand-red text-text-red hover:bg-brand-red-dim"
+                                    className="h-9 px-6 border-brand-red text-text-red hover:bg-brand-red-dim"
                                     onClick={() => setIsDirectUnsubmitOpen(true)}
                                 >
                                     <Undo2 size={14} className="mr-2" /> Unsubmit Log
@@ -969,7 +973,7 @@ function TechWeeklyLogPageContent() {
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-9 px-6 text-[10px] font-bold uppercase tracking-wider border-brand-red text-text-red hover:bg-brand-red-dim"
+                                    className="h-9 px-6 border-brand-red text-text-red hover:bg-brand-red-dim"
                                     onClick={() => setIsUnsubmitDialogOpen(true)}
                                 >
                                     <Undo2 size={14} className="mr-2" /> Request Unsubmit
@@ -1023,37 +1027,37 @@ function TechWeeklyLogPageContent() {
                     <div className={cn('max-w-6xl mx-auto grid gap-2 sm:gap-3 text-left', cards === 3 ? 'grid-cols-3' : cards === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-5')}>
                         <div className="rounded-xl border border-border-main bg-bg-secondary px-3 py-2.5">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">{isEst ? 'Estimated work pay' : 'Work pay'}</p>
-                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-primary leading-tight">${p.jobPay.toFixed(2)}</p>
+                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-primary leading-tight">${cents(p.jobPay)}</p>
                         </div>
                         <div className="rounded-xl border border-accent-gold/30 bg-accent-gold-dim/40 px-3 py-2.5">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-accent-gold">Reimbursements</p>
-                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-accent-gold leading-tight">${p.reimbursementPay.toFixed(2)}</p>
+                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-accent-gold leading-tight">${cents(p.reimbursementPay)}</p>
                             {p.pendingReimbursement > 0 && (
-                                <p className="text-[10px] text-text-muted leading-tight mt-0.5">+${p.pendingReimbursement.toFixed(2)} waiting on payroll</p>
+                                <p className="text-[10px] text-text-muted leading-tight mt-0.5">+${cents(p.pendingReimbursement)} waiting on payroll</p>
                             )}
                         </div>
                         {p.adjustmentPay !== 0 && (
                             <div className="rounded-xl border border-border-main bg-bg-secondary px-3 py-2.5">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">Pay adjustments</p>
                                 <p className={cn('text-base sm:text-lg font-bold font-mono tabular-nums leading-tight', p.adjustmentPay > 0 ? 'text-text-green' : 'text-text-red')}>
-                                    {p.adjustmentPay > 0 ? '+' : '−'}${Math.abs(p.adjustmentPay).toFixed(2)}
+                                    {p.adjustmentPay > 0 ? '+' : '−'}${cents(Math.abs(p.adjustmentPay))}
                                 </p>
                             </div>
                         )}
                         {mine && (
                             <div className={cn('rounded-xl border px-3 py-2.5', diff !== 0 ? 'border-accent-gold/50 bg-accent-gold/5' : 'border-border-main bg-bg-secondary')}>
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted">Your estimate</p>
-                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-primary leading-tight">${mine.total.toFixed(2)}</p>
+                                <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-primary leading-tight">${cents(mine.total)}</p>
                             </div>
                         )}
                         <div className="rounded-xl border border-green-border/40 bg-green-dim/40 px-3 py-2.5">
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-green">{isEst ? 'Estimated total' : mine ? 'Approved total' : 'Total'}</p>
-                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${p.total.toFixed(2)}</p>
+                            <p className="text-base sm:text-lg font-bold font-mono tabular-nums text-text-green leading-tight">${cents(p.total)}</p>
                         </div>
                     </div>
                     {mine && diff !== 0 && (
                         <p className="max-w-6xl mx-auto text-[12px] text-accent-gold text-left -mt-1">
-                            Your estimate is ${Math.abs(diff).toFixed(2)} {diff > 0 ? 'more' : 'less'} than the approved total. Each job below shows your estimate next to its pay. If one is wrong, dispute that job.
+                            Your estimate is ${cents(Math.abs(diff))} {diff > 0 ? 'more' : 'less'} than the approved total. Each job below shows your estimate next to its pay. If one is wrong, dispute that job.
                         </p>
                     )}
                     {isEst && (
@@ -1073,13 +1077,13 @@ function TechWeeklyLogPageContent() {
                             <div className="min-w-0 space-y-0.5">
                                 <p className="text-[13px] font-semibold text-text-primary break-words">{adjustmentForText(a)}</p>
                                 {correctionText(a) && (
-                                    <p className="text-[12px] text-text-secondary font-mono break-words">{correctionText(a)} · difference {a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}</p>
+                                    <p className="text-[12px] text-text-secondary font-mono break-words">{correctionText(a)} · difference {a.amount >= 0 ? '+' : '−'}${cents(Math.abs(a.amount))}</p>
                                 )}
                                 {a.techNote && <p className="text-[12px] text-text-muted break-words">Your note: “{a.techNote}”</p>}
                                 {a.reason && <p className="text-[12px] text-text-muted break-words">Payroll: {a.reason}</p>}
                             </div>
                             <span className={cn('text-sm font-mono font-bold shrink-0', a.amount >= 0 ? 'text-text-green' : 'text-text-red')}>
-                                {a.amount >= 0 ? '+' : '−'}${Math.abs(a.amount).toFixed(2)}
+                                {a.amount >= 0 ? '+' : '−'}${cents(Math.abs(a.amount))}
                             </span>
                         </div>
                     ))}
@@ -1232,7 +1236,7 @@ function TechWeeklyLogPageContent() {
                                         {report.assignmentId && <span className="font-mono text-brand-red">ASMT #{report.assignmentId.toUpperCase()}</span>}
                                         <span className="flex items-center gap-1.5 text-left"><MapPin size={10} className="text-brand-red shrink-0"/> {formatCityState(report.location)}</span>
                                         <span className="flex items-center gap-1.5 text-left"><CalendarIcon size={10} className="shrink-0"/> {report.date}{report.time ? ` · ${report.time}` : ''}</span>
-                                        {report.pay != null && <span className="text-text-green">${report.pay.toFixed(2)}</span>}
+                                        {report.pay != null && <span className="text-text-green">${cents(report.pay)}</span>}
                                     </div>
                                     {report.resolution ? (
                                         <p className="text-[12px] font-semibold text-text-primary mt-1.5 break-words text-left">{decisionText('missing', report.resolution)}</p>
@@ -1325,7 +1329,7 @@ function TechWeeklyLogPageContent() {
                                 className="w-full flex items-center justify-between gap-3 p-3 rounded-lg border border-border-sub bg-bg-secondary hover:border-brand-blue/50 hover:bg-brand-blue/5 transition-colors text-left"
                             >
                                 <div>
-                                    <p className="text-[13px] font-semibold text-text-primary">Week of {l.weekOf}</p>
+                                    <p className="text-[13px] font-semibold text-text-primary">Week of {displayDate(l.weekOf)}</p>
                                     <p className="text-[12px] text-text-muted">{l.status} · {(l.items || []).length} job{(l.items || []).length !== 1 ? 's' : ''}</p>
                                 </div>
                                 <ArrowLeftRight size={14} className="text-brand-blue shrink-0" />
@@ -1333,7 +1337,7 @@ function TechWeeklyLogPageContent() {
                         ))}
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" className="h-9 text-[10px] font-bold uppercase tracking-wider" onClick={() => setMoveItem(null)}>Cancel</Button>
+                        <Button variant="outline" className="h-9" onClick={() => setMoveItem(null)}>Cancel</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -1351,8 +1355,8 @@ function TechWeeklyLogPageContent() {
                         </p>
                     </DialogHeader>
                     <DialogFooter className="gap-2">
-                        <Button variant="outline" className="h-9 text-[10px] font-bold uppercase tracking-wider" onClick={() => setIsDirectUnsubmitOpen(false)}>Cancel</Button>
-                        <Button className="h-9 text-[10px] font-bold uppercase tracking-wider bg-brand-red hover:bg-brand-red-hover text-white" onClick={handleDirectUnsubmit}>
+                        <Button variant="outline" className="h-9" onClick={() => setIsDirectUnsubmitOpen(false)}>Cancel</Button>
+                        <Button className="h-9 bg-brand-red hover:bg-brand-red-hover text-white" onClick={handleDirectUnsubmit}>
                             <Undo2 size={14} className="mr-2" /> Unsubmit Log
                         </Button>
                     </DialogFooter>
@@ -1361,7 +1365,7 @@ function TechWeeklyLogPageContent() {
 
             {/* UN-SUBMIT REQUEST DIALOG */}
             <Dialog open={isUnsubmitDialogOpen} onOpenChange={setIsUnsubmitDialogOpen}>
-                <DialogContent className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
+                <DialogContent keepInput className="sm:max-w-[500px] bg-bg-elevated border-border-default shadow-2xl p-0 overflow-hidden">
                     <DialogHeader className="p-6 pb-2 border-b border-border-sub bg-bg-tertiary/30 text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <Undo2 className="text-brand-red h-5 w-5" />
@@ -1391,11 +1395,11 @@ function TechWeeklyLogPageContent() {
                         </div>
                     </div>
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex gap-3">
-                        <Button variant="outline" onClick={() => setIsUnsubmitDialogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
+                        <Button variant="outline" onClick={() => setIsUnsubmitDialogOpen(false)} className="flex-1 h-11">Cancel</Button>
                         <Button 
                             disabled={!unsubmitReason.trim()}
                             onClick={handleRequestUnsubmit} 
-                            className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white shadow-lg"
+                            className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white shadow-lg"
                         >
                             <Send size={16} className="mr-2" /> Send request
                         </Button>
@@ -1411,7 +1415,7 @@ function TechWeeklyLogPageContent() {
 
             {/* Post-approval dispute — simple popup for logs that have left Draft. */}
             <Dialog open={isPayrollDisputeOpen} onOpenChange={(open) => { setIsPayrollDisputeOpen(open); if (!open) { setPayrollDisputeReason(''); setPayrollDisputeWorkOrderId(''); setPayrollDisputeNotes(''); } }}>
-                <DialogContent className="sm:max-w-[480px] bg-bg-elevated border-border-default shadow-2xl">
+                <DialogContent keepInput className="sm:max-w-[480px] bg-bg-elevated border-border-default shadow-2xl">
                     <DialogHeader className="text-left">
                         <div className="flex items-center gap-2 mb-1 text-left">
                             <AlertTriangle className="text-brand-red h-5 w-5" />
@@ -1474,11 +1478,11 @@ function TechWeeklyLogPageContent() {
                         </div>
                     </div>
                     <DialogFooter className="gap-3 flex-row">
-                        <Button variant="outline" onClick={() => setIsPayrollDisputeOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
+                        <Button variant="outline" onClick={() => setIsPayrollDisputeOpen(false)} className="flex-1 h-11">Cancel</Button>
                         <Button
                             disabled={!payrollDisputeReason || !payrollDisputeNotes.trim() || payrollDisputeSaving}
                             onClick={handleSubmitPayrollDispute}
-                            className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white shadow-lg"
+                            className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white shadow-lg"
                         >
                             <Send size={16} className="mr-2" /> {payrollDisputeSaving ? 'Filing...' : 'File Dispute'}
                         </Button>
@@ -1494,7 +1498,7 @@ type AdjPlacement = { weekOf: string; paidOut: boolean; amount: number; adj?: Pa
 /** Plain status of a payment: paid out, scheduled on a week, or not on a week yet. */
 function placementText(p: AdjPlacement | null | undefined, whose: 'your' | 'the'): string {
     if (!p) return 'Will be paid on your next log';
-    return p.paidOut ? `Paid on ${whose} week of ${p.weekOf}` : `Set to be paid on ${whose} week of ${p.weekOf} — not paid out yet`;
+    return p.paidOut ? `Paid on ${whose} week of ${displayDate(p.weekOf)}` : `Set to be paid on ${whose} week of ${displayDate(p.weekOf)} — not paid out yet`;
 }
 
 function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbursement, onConfirm, onDispute, onAddReimbursement, onDeleteReimbursement, canMove, onRequestMove, techId, onDisputeJob, hasOpenPayrollDispute, openPayrollReason, payAdjustedBy, adjPlacement, onsiteMinutes, onSetHours, canEstimate, onSetEstimate }: { canEstimate?: boolean, onSetEstimate?: (itemId: string, amount: number | null) => Promise<void>, onsiteMinutes?: number, onSetHours?: (itemId: string, hours: number | null) => Promise<void>, item: WeeklyLogItem, isLocked: boolean, workOrders: WorkOrder[], reimbursements: FinancialRecord[], canAddReimbursement: boolean, onConfirm: (id: string) => void, onDispute: (id: string, kind: DisputeKind, notes?: string) => void, onAddReimbursement: (item: WeeklyLogItem, data: { amount: number; description: string; note?: string; receiptUrl?: string }) => void, onDeleteReimbursement: (reimbId: string) => void, canMove?: boolean, onRequestMove?: () => void, techId: string | null, onDisputeJob?: (item: WeeklyLogItem) => void, hasOpenPayrollDispute?: boolean, openPayrollReason?: PayrollDispute["reason"], payAdjustedBy?: PayrollDispute, adjPlacement?: Map<string, AdjPlacement> }) {
@@ -1597,18 +1601,18 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                                 )}
                                 {settledReimbursement > 0 && (
                                     <Badge variant="active" className="text-[10px] uppercase tracking-wide flex items-center gap-1">
-                                        <DollarSign size={10} /> Reimbursement · ${settledReimbursement.toFixed(2)}
+                                        <DollarSign size={10} /> Reimbursement · ${cents(settledReimbursement)}
                                     </Badge>
                                 )}
                                 {requestedReimbursement > 0 && (
                                     <Badge variant="pending" className="text-[10px] uppercase tracking-wide flex items-center gap-1">
-                                        <DollarSign size={10} /> Requested · ${requestedReimbursement.toFixed(2)}
+                                        <DollarSign size={10} /> Requested · ${cents(requestedReimbursement)}
                                     </Badge>
                                 )}
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 mt-1 text-[12px] text-text-muted text-left">
                                 <span className="flex items-center gap-1.5 text-left"><MapPin size={12} className="text-brand-red shrink-0"/> {formatCityState(shown.location)}</span>
-                                <span className="flex items-center gap-1.5 text-left"><CalendarIcon size={12} className="shrink-0"/> {shown.scheduleDate}{shown.scheduleTime ? ` · ${shown.scheduleTime}` : ''}</span>
+                                <span className="flex items-center gap-1.5 text-left"><CalendarIcon size={12} className="shrink-0"/> {displayDate(shown.scheduleDate, 'TBD')}{shown.scheduleTime ? ` · ${formatClock(shown.scheduleTime)}` : ''}</span>
                                 <span className="id-text text-left">{shown.id.toUpperCase()}</span>
                                 {isImported(shown) && externalWorkOrderId(shown) && (
                                     <a
@@ -1636,9 +1640,9 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                         {itemReimbursements.length > 0 && (
                             <div className="text-right px-4 border-l border-border-sub/30 min-w-[100px]">
                                 <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider text-right">Reimbursement</p>
-                                <p className="text-sm font-mono font-bold text-accent-gold text-right">${settledReimbursement.toFixed(2)}</p>
+                                <p className="text-sm font-mono font-bold text-accent-gold text-right">${cents(settledReimbursement)}</p>
                                 <p className="text-[11px] text-text-muted text-right">
-                                    {requestedReimbursement > 0 ? `$${requestedReimbursement.toFixed(2)} requested`
+                                    {requestedReimbursement > 0 ? `$${cents(requestedReimbursement)} requested`
                                         : settledReimbursement > 0 ? 'Approved net of fee'
                                         : 'Rejected — excluded'}
                                 </p>
@@ -1653,11 +1657,11 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                             {showLabor && (
                                 <div className="mb-1" title="The job's full labor pay as entered by payroll. Compare it with the work order on Field Nation.">
                                     <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider text-right">Labor pay</p>
-                                    <p className="text-[12px] font-mono font-semibold text-text-primary text-right">${Number(shown.pay ?? item.jobPay ?? 0).toFixed(2)}</p>
+                                    <p className="text-[12px] font-mono font-semibold text-text-primary text-right">${cents(Number(shown.pay ?? item.jobPay ?? 0))}</p>
                                 </div>
                             )}
                             <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider text-right">{isDisputed ? 'Excluded (disputed)' : showLabor ? 'Your pay' : 'Pay'}</p>
-                            <p className="text-sm font-mono font-bold text-text-green text-right">${(isDisputed ? 0 : effectiveJobPay(item, shown)).toFixed(2)}</p>
+                            <p className="text-sm font-mono font-bold text-text-green text-right">${cents(isDisputed ? 0 : effectiveJobPay(item, shown))}</p>
                             {showLabor && (
                                 <p className="text-[10px] text-text-muted text-right whitespace-nowrap">after 15.85% FN fee, ÷ 2</p>
                             )}
@@ -1743,7 +1747,7 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                     return (
                         <div className="mx-4 mb-3 rounded-lg border border-accent-gold/40 bg-accent-gold/5 p-2.5 space-y-0.5 text-left">
                             <p className="text-[12px] font-semibold text-text-primary">
-                                Pay adjusted {amount >= 0 ? '+' : '−'}${Math.abs(amount).toFixed(2)}
+                                Pay adjusted {amount >= 0 ? '+' : '−'}${cents(Math.abs(amount))}
                             </p>
                             {correctionText(placed?.adj || a) && (
                                 <p className="text-[12px] font-mono text-text-secondary break-words">{correctionText(placed?.adj || a)}</p>
@@ -1763,7 +1767,7 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                                     <p className="text-[11px] text-text-muted text-left">{r.date}</p>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
-                                    <span className="text-xs font-mono font-bold text-accent-gold">${(r.status === 'pending' || r.status === 'rejected' ? r.amount || 0 : netOfFieldNationFee(r.amount)).toFixed(2)}</span>
+                                    <span className="text-xs font-mono font-bold text-accent-gold">${cents(r.status === 'pending' || r.status === 'rejected' ? r.amount || 0 : netOfFieldNationFee(r.amount))}</span>
                                     <StatusBadge
                                         kind="log"
                                         value={r.status === 'rejected' ? 'rejected' : r.status === 'pending' ? 'submitted' : 'approved'}
@@ -1934,7 +1938,7 @@ function ReportMissingJobDialog({ isOpen, setIsOpen, onSave }: { isOpen: boolean
 
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
-            <DialogContent className="sm:max-w-[600px] bg-bg-elevated border-border-default shadow-2xl">
+            <DialogContent keepInput className="sm:max-w-[600px] bg-bg-elevated border-border-default shadow-2xl">
                 <DialogHeader className="text-left">
                     <div className="flex items-center gap-2 mb-1 text-left">
                         <Search className="text-brand-red h-5 w-5" />
@@ -1998,8 +2002,8 @@ function ReportMissingJobDialog({ isOpen, setIsOpen, onSave }: { isOpen: boolean
                         <Textarea name="summary" required className="bg-bg-primary min-h-[120px] text-xs leading-relaxed font-medium text-left" placeholder="What job was it and what did you do on site?" />
                     </div>
                     <DialogFooter className="pt-4 border-t border-border-sub flex-row gap-3">
-                        <Button variant="outline" type="button" onClick={() => setIsOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-                        <Button type="submit" className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 uppercase font-bold text-[10px] tracking-wider text-white shadow-lg">
+                        <Button variant="outline" type="button" onClick={() => setIsOpen(false)} className="flex-1">Cancel</Button>
+                        <Button type="submit" className="flex-1 bg-brand-red hover:bg-brand-red-hover h-11 text-white shadow-lg">
                             <Send size={14} className="mr-2" /> Send report
                         </Button>
                     </DialogFooter>
@@ -2113,7 +2117,7 @@ function TripLogsView({ tripLogs, workOrders, mileageUnit, techId, techName }: {
                                     <td className="px-3 py-2.5 id-text whitespace-nowrap">{woNum}</td>
                                     <td className="px-3 py-2.5 text-[12px] text-text-primary max-w-[200px] truncate">{t.jobTitle || job?.title || job?.description || t.purpose || '—'}</td>
                                     <td className="px-3 py-2.5 text-[12px] text-text-muted max-w-[220px] truncate">{[t.startLocation, t.endLocation].filter(Boolean).join(' → ') || '—'}</td>
-                                    <td className="px-3 py-2.5 text-[12px] text-text-muted whitespace-nowrap">{[t.startTime, t.endTime].filter(Boolean).join(' – ') || '—'}</td>
+                                    <td className="px-3 py-2.5 text-[12px] text-text-muted whitespace-nowrap">{[t.startTime, t.endTime].filter(Boolean).map(x => formatClock(x)).join(' – ') || '—'}</td>
                                     <td className={cn('px-3 py-2.5 text-[12px] font-mono font-semibold whitespace-nowrap', counts(t) ? 'text-text-primary' : 'text-text-muted line-through')}
                                         title={counts(t) ? undefined : "Covered by this day's route — not added to the total"}>{miles ? formatDistance(miles, mileageUnit) : '—'}</td>
                                     <td className="px-3 py-2.5 text-[12px] text-text-muted whitespace-nowrap">{TRIP_SOURCE_LABEL[t.source || 'manual'] || 'Manual'}</td>
@@ -2186,7 +2190,7 @@ function PayEstimateBox({ item, editable, onSetEstimate }: {
         <div className="px-4 border-l border-border-sub/30 min-w-[130px] text-left" onClick={e => e.stopPropagation()}>
             <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider" title="What you expect for Your pay on this job (your share after the Field Nation fee and split), not the full labor pay.">Your pay estimate</p>
             {!editable ? (
-                <p className="text-sm font-mono font-bold text-text-muted">{saved != null ? `$${saved.toFixed(2)}` : '—'}</p>
+                <p className="text-sm font-mono font-bold text-text-muted">{saved != null ? `$${cents(saved)}` : '—'}</p>
             ) : (
                 <div className="flex items-center gap-1.5 mt-0.5">
                     <Input type="number" inputMode="decimal" step="0.01" min="0" value={value} placeholder="$"

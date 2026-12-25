@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { adminApp } from '@/lib/firebase-admin';
+import { quoteExpired } from '@/lib/quote-access';
 import { approvedQuoteTotal } from '@/lib/quote-deposit';
 import { buildProjectFromLead } from '@/lib/crm-handoff';
 import { deliverNotification, opsAdmins, usersById } from '@/lib/server/notify-delivery';
@@ -80,7 +81,9 @@ export async function GET(req: NextRequest) {
 /** Internal fields that never go to the customer's browser (cost and margin,
  *  who made it, and links to internal records). */
 const INTERNAL_FIELDS = ['estimate', 'createdBy', 'leadId', 'siteWalkId', 'requestId',
-  'convertedToWorkOrderId', 'convertedToProjectId', 'convertedToInvoiceId', 'originalQuoteId', 'supersededByQuoteId'];
+  'convertedToWorkOrderId', 'convertedToProjectId', 'convertedToInvoiceId', 'originalQuoteId', 'supersededByQuoteId',
+  // Reviewers' notes from the office sign-off.
+  'internalApproval'];
 function clientSafe(data: FirebaseFirestore.DocumentData) {
   const out = { ...data };
   INTERNAL_FIELDS.forEach(k => { delete out[k]; });
@@ -138,9 +141,12 @@ export async function POST(req: NextRequest) {
   if (action === 'reject' && !rejectReason) return NextResponse.json({ error: 'A reason is required' }, { status: 400 });
   const data = await getFirestore(adminApp).runTransaction(async tx => {
     const current = (await tx.get(doc.ref)).data();
+    if (action === 'approve' && current?.status === 'expired' && (token ? current.publicToken === token : true)) return 'expired' as const;
     if (!current || !ANSWERABLE.has(current.status)) return null;
     // Verify ownership/token on the exact record being changed.
     if (token ? current.publicToken !== token : current.clientId !== doc.data()!.clientId) return null;
+    // Prices are only held until the expiry date. Declining is always fine.
+    if (action === 'approve' && quoteExpired(current as { status: string; expirationDate?: string | null })) return 'expired' as const;
     const patch = action === 'approve' ? {
       status: 'approved', approvedAt: now, approvedByName: approverName,
       approvedByEmail: approverEmail, approvalNote: str(payload.approvalNote, 2000) || null,
@@ -150,6 +156,7 @@ export async function POST(req: NextRequest) {
     tx.update(doc.ref, patch);
     return { ...current, ...patch } as FirebaseFirestore.DocumentData;
   });
+  if (data === 'expired') return NextResponse.json({ error: 'This quote has expired. Contact Aaromach for an updated quote.', expired: true }, { status: 409 });
   if (!data) return NextResponse.json({ error: 'This quote can no longer be answered' }, { status: 409 });
 
   if (typeof data.leadId === 'string' && data.leadId) {

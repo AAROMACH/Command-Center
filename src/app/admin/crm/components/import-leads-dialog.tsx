@@ -247,7 +247,7 @@ export function ImportLeadsDialog({ open, onClose, currentUserId, currentUserNam
 
   return (
     <Dialog open={open} onOpenChange={v => !v && handleClose()}>
-      <DialogContent className="bg-bg-elevated border-border-main sm:max-w-2xl max-h-[85vh] flex flex-col p-0">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main sm:max-w-2xl max-h-[85vh] flex flex-col p-0">
         <DialogHeader className="p-6 pb-4 border-b border-border-sub">
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             <Upload size={14} className="text-brand-red" /> Import leads
@@ -313,7 +313,7 @@ export function ImportLeadsDialog({ open, onClose, currentUserId, currentUserNam
             <div className="flex items-center gap-3">
               <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Lead Source</span>
               <Select value={source} onValueChange={v => setSource(v as Lead['source'])}>
-                <SelectTrigger className="h-8 w-[180px] text-xs bg-bg-tertiary border-border-main"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Lead source" className="h-8 w-[180px] text-xs bg-bg-tertiary border-border-main"><SelectValue /></SelectTrigger>
                 <SelectContent className="bg-bg-elevated border-border-main">
                   {SOURCES.map(s => <SelectItem key={s.key} value={s.key}>{s.label}</SelectItem>)}
                 </SelectContent>

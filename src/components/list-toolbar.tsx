@@ -174,7 +174,7 @@ export function DateRangeButton({
   className?: string;
 }) {
   const label = value?.from
-    ? (value.to ? `${format(value.from, 'MM/dd/yy')} – ${format(value.to, 'MM/dd/yy')}` : format(value.from, 'MM/dd/yy'))
+    ? (value.to ? `${format(value.from, 'MMM d')} – ${format(value.to, 'MMM d, yyyy')}` : format(value.from, 'MMM d, yyyy'))
     : 'Date';
   return (
     <Popover>
@@ -217,7 +217,7 @@ export function DateRangeFilter({ value, onChange }: { value: DateRange | undefi
     >
       <p className="text-[10px] font-semibold text-text-primary">
         {value?.from
-          ? (value.to ? <>{format(value.from, 'MM-dd-yyyy')} – {format(value.to, 'MM-dd-yyyy')}</> : format(value.from, 'MM-dd-yyyy'))
+          ? (value.to ? <>{format(value.from, 'MMM d')} – {format(value.to, 'MMM d, yyyy')}</> : format(value.from, 'MMM d, yyyy'))
           : <span className="text-text-muted">All dates</span>}
       </p>
       <div className="overflow-hidden rounded-md border border-border-sub">

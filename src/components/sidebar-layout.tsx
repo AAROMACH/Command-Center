@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Link from "next/link";
 import { NavHistoryTracker } from '@/components/nav-history';
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -18,7 +19,7 @@ import { HelpAssistant } from "@/components/help-assistant";
 import { AnnouncementBanner } from "@/components/announcement-banner";
 import { getAvailablePortals } from "@/lib/permissions";
 import { canAccessPath } from "@/lib/route-permissions";
-import { Home, CalendarDays, FileText, Coins, Wrench, ClipboardList, Inbox, Receipt, Target, Users, FileSearch, Settings } from "lucide-react";
+import { Home, CalendarDays, FileText, Coins, Wrench, ClipboardList, Inbox, Receipt, Target, Users, FileSearch, Settings, Briefcase } from "lucide-react";
 
 export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -28,6 +29,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
   const isTechPortal = pathname.startsWith("/tech");
   const isAdminPortal = pathname.startsWith("/admin");
   const isSalesPortal = pathname.startsWith("/sales");
+  const isClientPortal = pathname.startsWith("/client");
 
   // Enforce one composite effective-access decision (portal lock + page
   // permission) for direct-URL/refresh access — the same result the nav and
@@ -92,8 +94,10 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!denied) return;
     const portals = getAvailablePortals(user);
+    toast({ title: "You can't open that page", description: "Your account doesn't have access to it. Ask the office if you need it." });
     router.replace(portals[0]?.path ?? "/portal-select");
-  }, [denied, user, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- say it once per refused page, not on every profile update
+  }, [denied, pathname]);
 
   return (
     <SidebarProvider defaultOpen={true}>
@@ -104,7 +108,7 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
         <AppSidebar />
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
           {/* Top strip: trigger on desktop, minimal on mobile */}
-          <div className="flex items-center shrink-0 bg-sidebar border-b border-border-main z-40 pt-[env(safe-area-inset-top)]">
+          <div className="dark flex items-center shrink-0 bg-sidebar border-b border-border-main z-40 pt-[env(safe-area-inset-top)]">
             <div className="flex items-center gap-2 px-2 py-1.5 border-r border-border-sub">
               <SidebarTrigger className="text-text-muted hover:text-text-primary h-7 w-7" />
             </div>
@@ -129,10 +133,11 @@ export function SidebarLayout({ children }: { children: React.ReactNode }) {
               {!denied && user && <HelpAssistant />}
             </main>
           </div>
-          {/* Tech mobile bottom nav */}
+          {/* Phone bottom tabs, one set per portal */}
           {isTechPortal && <BottomNav items={TECH_NAV} />}
           {isAdminPortal && <BottomNav items={ADMIN_NAV} />}
           {isSalesPortal && <BottomNav items={SALES_NAV} />}
+          {isClientPortal && <BottomNav items={CLIENT_NAV} />}
         </div>
       </div>
     </SidebarProvider>
@@ -168,6 +173,15 @@ const SALES_NAV: NavItem[] = [
   { href: "/sales/settings", label: "Settings", Icon: Settings },
 ];
 
+// Client: what they ask for, what they approve and what they owe, Home in the middle.
+const CLIENT_NAV: NavItem[] = [
+  { href: "/client/tickets", label: "Requests", Icon: Inbox },
+  { href: "/client/projects", label: "Projects", Icon: Briefcase },
+  { href: "/client/dashboard", label: "Home", Icon: Home },
+  { href: "/client/quotes", label: "Quotes", Icon: FileSearch },
+  { href: "/client/financials", label: "Billing", Icon: Receipt },
+];
+
 /** Phone-only bottom tabs; hides pages the user can't open (e.g. Earnings for project managers). */
 function BottomNav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
@@ -179,10 +193,10 @@ function BottomNav({ items }: { items: NavItem[] }) {
   const shown = items.filter(({ href, gate }) => !user || canAccessPath(user, gate || href)).slice(0, 5);
 
   return (
-    <nav className="md:hidden shrink-0 bg-sidebar border-t border-border-main z-50 pb-[env(safe-area-inset-bottom)]">
+    <nav className="dark md:hidden shrink-0 bg-sidebar border-t border-border-main z-50 pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center">
         {shown.map(({ href, label, Icon }) => (
-          <a
+          <Link
             key={href}
             href={href}
             aria-current={isActive(href) ? "page" : undefined}
@@ -192,7 +206,7 @@ function BottomNav({ items }: { items: NavItem[] }) {
           >
             <Icon size={18} strokeWidth={2} />
             <span className="text-[11px] font-medium leading-none truncate max-w-full px-0.5">{label}</span>
-          </a>
+          </Link>
         ))}
       </div>
     </nav>

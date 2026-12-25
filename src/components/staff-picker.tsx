@@ -73,7 +73,7 @@ export function StaffPicker({ value, onChange, onResolve, className, placeholder
 
   return (
     <Select value={value || '__none'} onValueChange={v => onChange(v === '__none' ? '' : v, staff.find(s => s.id === v) || null)}>
-      <SelectTrigger className={className}><SelectValue placeholder={placeholder} /></SelectTrigger>
+      <SelectTrigger aria-label="Person" className={className}><SelectValue placeholder={placeholder} /></SelectTrigger>
       <SelectContent className="bg-bg-elevated border-border-main">
         {allowNone && <SelectItem value="__none">{noneLabel}</SelectItem>}
         {staff.map(u => (

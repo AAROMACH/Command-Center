@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
+import { cents } from '@/lib/display-money';
 
 const formatCurrency = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 
@@ -214,7 +215,7 @@ export function ProjectEconomicsCard({ project, projectEconomics }: { project: P
                                                 {projectEconomics.estimate && projectEconomics.estimate.materials.length > 0 && (
                                                     <div className="mt-3 border-t border-border-sub pt-2">
                                                         <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1.5">On quote #{projectEconomics.estimate.quoteNumber} (billed)</p>
-                                                        <ItemList empty="" items={projectEconomics.estimate.materials.map(m => ({ label: m.name, amount: m.total, detail: `${m.quantity} × $${m.unitPrice.toFixed(2)}` }))} />
+                                                        <ItemList empty="" items={projectEconomics.estimate.materials.map(m => ({ label: m.name, amount: m.total, detail: `${m.quantity} × $${cents(m.unitPrice)}` }))} />
                                                     </div>
                                                 )}
                                             </BreakdownRow>

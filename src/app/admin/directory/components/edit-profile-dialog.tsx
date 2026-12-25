@@ -192,7 +192,7 @@ function personToForm(p: Technician): FormState {
   };
 }
 
-const labelCls = 'text-[10px] font-bold uppercase tracking-wider text-text-muted';
+const labelCls = 'text-[12px] font-medium text-text-secondary';
 const inputCls = 'h-9 text-[11px] bg-bg-secondary border-border-main focus-visible:ring-brand-red';
 const sectionHeading = 'text-[10px] font-bold text-text-muted uppercase tracking-wider border-b border-border-sub pb-2 mb-4 flex items-center gap-2';
 
@@ -413,7 +413,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v && !saving) onClose(); }}>
-      <DialogContent className="bg-bg-elevated border-border-main max-w-3xl p-0 gap-0 overflow-hidden max-h-[90vh] flex flex-col">
+      <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-3xl p-0 gap-0 overflow-hidden max-h-[90vh] flex flex-col">
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-border-sub shrink-0">
           <DialogTitle className="text-base font-semibold flex items-center gap-2">
             <User size={14} className="text-brand-red" />
@@ -622,7 +622,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
                   </div>
 
                   <div className="space-y-2">
-                    <Label className={labelCls}>Primary Portal <span className="text-text-muted/60 normal-case tracking-normal">— default landing after login</span></Label>
+                    <Label className={labelCls}>Primary Portal <span className="text-text-muted normal-case tracking-normal">— default landing after login</span></Label>
                     <Select
                       value={form.primaryPortal || '__none__'}
                       onValueChange={v => set('primaryPortal', v === '__none__' ? '' : v)}
@@ -667,7 +667,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
                         placeholder="Add a skill..."
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSkill(); } }}
                       />
-                      <Button size="sm" type="button" onClick={addSkill} className="h-9 px-3 bg-brand-red hover:bg-brand-red/90 text-white">
+                      <Button aria-label="Add skill" size="sm" type="button" onClick={addSkill} className="h-9 px-3 bg-brand-red hover:bg-brand-red/90 text-white">
                         <Plus size={13} />
                       </Button>
                     </div>
@@ -676,7 +676,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
                         {form.skills.map(s => (
                           <Badge key={s} variant="scheduled" className="text-[11px] px-2 py-0.5 gap-1 h-auto">
                             {s}
-                            <button type="button" onClick={() => set('skills', form.skills.filter(x => x !== s))}>
+                            <button aria-label={`Remove ${s}`} type="button" onClick={() => set('skills', form.skills.filter(x => x !== s))}>
                               <X size={9} />
                             </button>
                           </Badge>
@@ -695,7 +695,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
                         placeholder="Add a certification..."
                         onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCert(); } }}
                       />
-                      <Button size="sm" type="button" onClick={addCert} className="h-9 px-3 bg-brand-red hover:bg-brand-red/90 text-white">
+                      <Button aria-label="Add certification" size="sm" type="button" onClick={addCert} className="h-9 px-3 bg-brand-red hover:bg-brand-red/90 text-white">
                         <Plus size={13} />
                       </Button>
                     </div>
@@ -704,7 +704,7 @@ export function EditProfileDialog({ open, onClose, person }: EditProfileDialogPr
                         {form.certifications.map(c => (
                           <Badge key={c} className="text-[11px] px-2 py-0.5 gap-1 h-auto bg-text-green/10 text-text-green border-text-green/20">
                             {c}
-                            <button type="button" onClick={() => set('certifications', form.certifications.filter(x => x !== c))}>
+                            <button aria-label={`Remove ${c}`} type="button" onClick={() => set('certifications', form.certifications.filter(x => x !== c))}>
                               <X size={9} />
                             </button>
                           </Badge>

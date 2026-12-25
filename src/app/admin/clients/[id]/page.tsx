@@ -62,6 +62,7 @@ import { ClientLaborRatesEditor } from '@/components/client-labor-rates-editor';
 import { normalizeClientLaborRates, validateClientLaborRates, type ClientLaborRate } from '@/lib/client-labor-rates';
 import { invoiceTitle } from '@/lib/invoice-title';
 import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
+import { displayDate } from '@/lib/display-date';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
@@ -505,7 +506,7 @@ export default function ClientWorkspacePage() {
                                         <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-2.5 rounded-lg border border-border-sub bg-bg-secondary hover:border-brand-red/30 transition-colors mb-2 group">
                                             <div className="min-w-0">
                                                 <p className="text-[12px] font-bold text-text-primary truncate group-hover:text-brand-red transition-colors">{wo.title || wo.description}</p>
-                                                <p className="text-[11px] text-text-muted">{wo.scheduleDate} · {wo.location}</p>
+                                                <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')} · {wo.location}</p>
                                             </div>
                                             <StatusBadge kind="job" value={wo.status} className="ml-2" />
                                         </Link>
@@ -543,7 +544,7 @@ export default function ClientWorkspacePage() {
                                         <div>
                                             <p className="text-[12px] font-bold text-text-primary">{invoiceTitle(inv) || inv.invoiceNumber}</p>
                                             {invoiceTitle(inv) && <p className="text-[11px] text-text-muted">{inv.invoiceNumber}</p>}
-                                            <p className="text-[10px] text-text-muted">Due {inv.dueDate}</p>
+                                            <p className="text-[10px] text-text-muted">Due {displayDate(inv.dueDate)}</p>
                                         </div>
                                         <div className="text-right">
                                             <p className="text-[11px] font-bold text-text-red font-mono">${inv.total}</p>
@@ -738,7 +739,7 @@ export default function ClientWorkspacePage() {
                                 <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-3.5 rounded-xl border border-border-sub bg-bg-secondary hover:border-brand-red/30 transition-colors group">
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-primary group-hover:text-brand-red transition-colors truncate">{wo.title || wo.description}</p>
-                                        <p className="text-[11px] text-text-muted">{wo.scheduleDate} · {wo.location}</p>
+                                        <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')} · {wo.location}</p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
                                         <span className="text-[12px] font-bold font-mono text-text-primary">${wo.pay}</span>
@@ -796,7 +797,7 @@ export default function ClientWorkspacePage() {
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-primary">{invoiceTitle(inv) || inv.invoiceNumber}</p>
                                         {invoiceTitle(inv) && <p className="text-[11px] text-text-muted">{inv.invoiceNumber}</p>}
-                                        <p className="text-[11px] text-text-muted">Issued {inv.issueDate} · Due {inv.dueDate}</p>
+                                        <p className="text-[11px] text-text-muted">Issued {displayDate(inv.issueDate)} · Due {displayDate(inv.dueDate)}</p>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">
                                         <p className={cn('text-[13px] font-bold font-mono', inv.status === 'paid' ? 'text-text-green' : inv.status === 'overdue' ? 'text-text-red' : 'text-text-primary')}>${inv.total}</p>
@@ -820,7 +821,7 @@ export default function ClientWorkspacePage() {
                             />
                             <div className="flex items-center gap-3 flex-wrap">
                                 <div className="flex items-center gap-2">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted whitespace-nowrap">Type:</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary whitespace-nowrap">Type:</Label>
                                     <Select value={noteType} onValueChange={v => setNoteType(v as 'client' | 'site')}>
                                         <SelectTrigger className="h-7 w-24 text-[10px] bg-bg-primary border-border-main">
                                             <SelectValue />
@@ -833,7 +834,7 @@ export default function ClientWorkspacePage() {
                                 </div>
                                 {noteType === 'site' && clientSites.length > 0 && (
                                     <Select value={noteSiteId} onValueChange={setNoteSiteId}>
-                                        <SelectTrigger className="h-7 w-40 text-[10px] bg-bg-primary border-border-main">
+                                        <SelectTrigger aria-label="Site for this note" className="h-7 w-40 text-[10px] bg-bg-primary border-border-main">
                                             <SelectValue placeholder="Select site" />
                                         </SelectTrigger>
                                         <SelectContent className="bg-bg-elevated border-border-main">
@@ -902,10 +903,10 @@ export default function ClientWorkspacePage() {
                                                         <Badge variant="scheduled" className="text-[10px] h-4">{CDOC_TYPE_LABELS[d.documentType] || d.documentType}</Badge>
                                                     </TableCell>
                                                     <TableCell className="text-[12px] text-text-muted">
-                                                        {d.uploadedAt ? format(new Date(d.uploadedAt), 'MM/dd/yyyy') : '—'}
+                                                        {d.uploadedAt ? format(new Date(d.uploadedAt), 'MMM d, yyyy') : '—'}
                                                     </TableCell>
                                                     <TableCell className={cn('text-[10px]', expiringSoon ? 'text-accent-gold font-bold' : expired ? 'text-text-red font-bold' : 'text-text-muted')}>
-                                                        {d.expirationDate ? format(new Date(d.expirationDate), 'MM/dd/yyyy') : '—'}
+                                                        {d.expirationDate ? format(new Date(d.expirationDate), 'MMM d, yyyy') : '—'}
                                                         {expiringSoon && <span className="ml-1 text-[10px]">({daysLeft}d)</span>}
                                                         {expired && <span className="ml-1 text-[10px]">Expired</span>}
                                                     </TableCell>
@@ -959,7 +960,7 @@ export default function ClientWorkspacePage() {
                                         { key: 'specialSafetyRequirements', label: 'Special Safety Requirements' },
                                     ].map(field => (
                                         <div key={field.key} className="space-y-1">
-                                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">{field.label}</Label>
+                                            <Label className="text-[12px] font-medium text-text-secondary">{field.label}</Label>
                                             <Input
                                                 className="h-9 text-[11px] bg-bg-primary border-border-main"
                                                 value={(accessForm as any)[field.key] || ''}
@@ -1040,7 +1041,7 @@ export default function ClientWorkspacePage() {
 
             {/* Add Contact Dialog */}
             <Dialog open={contactOpen} onOpenChange={setContactOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-md">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <User size={14} className="text-brand-red" /> Add Contact
@@ -1049,27 +1050,27 @@ export default function ClientWorkspacePage() {
                     <div className="space-y-3 py-2">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Name *</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Name *</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Full name" value={contactForm.name} onChange={e => setContactForm(f => ({ ...f, name: e.target.value }))} />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Title / Role</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Title / Role</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Site Manager" value={contactForm.title} onChange={e => setContactForm(f => ({ ...f, title: e.target.value }))} />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Phone</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Phone</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000" value={contactForm.phone} onChange={e => setContactForm(f => ({ ...f, phone: e.target.value }))} />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Email</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Email</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="email@co.com" value={contactForm.email} onChange={e => setContactForm(f => ({ ...f, email: e.target.value }))} />
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Contact Type</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Contact Type</Label>
                                 <Select value={contactForm.contactType} onValueChange={v => setContactForm(f => ({ ...f, contactType: v }))}>
                                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">
@@ -1080,7 +1081,7 @@ export default function ClientWorkspacePage() {
                                 </Select>
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Our contact</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Our contact</Label>
                                 <StaffPicker
                                     value={contactForm.ownerId}
                                     onChange={(ownerId, staff) => setContactForm(f => ({ ...f, ownerId, ownerName: staff?.name || '' }))}
@@ -1089,7 +1090,7 @@ export default function ClientWorkspacePage() {
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Site (optional)</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Site (optional)</Label>
                                 <Select value={contactForm.siteId} onValueChange={v => setContactForm(f => ({ ...f, siteId: v }))}>
                                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue placeholder="None" /></SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">
@@ -1113,7 +1114,7 @@ export default function ClientWorkspacePage() {
 
             {/* Upload Client Document Dialog */}
             <Dialog open={cdocOpen} onOpenChange={setCdocOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-sm">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-sm">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Upload size={14} className="text-brand-red" /> Upload Document
@@ -1121,11 +1122,11 @@ export default function ClientWorkspacePage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Document Name</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Document Name</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="e.g. Master Service Agreement" value={cdocForm.name} onChange={e => setCdocForm(p => ({ ...p, name: e.target.value }))} />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Document Type</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Document Type</Label>
                             <Select value={cdocForm.documentType} onValueChange={v => setCdocForm(p => ({ ...p, documentType: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">
@@ -1136,7 +1137,7 @@ export default function ClientWorkspacePage() {
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Expiration Date (optional)</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Expiration Date (optional)</Label>
                             <Input type="date" className="h-9 text-[11px] bg-bg-secondary border-border-main" value={cdocForm.expirationDate} onChange={e => setCdocForm(p => ({ ...p, expirationDate: e.target.value }))} />
                         </div>
                     </div>
@@ -1151,7 +1152,7 @@ export default function ClientWorkspacePage() {
 
             {/* Edit Client Dialog */}
             <Dialog open={editClientOpen} onOpenChange={setEditClientOpen}>
-                <DialogContent className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogContent keepInput className="bg-bg-elevated border-border-main max-w-lg max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <PenLine size={14} className="text-brand-red" /> Edit Client
@@ -1159,25 +1160,25 @@ export default function ClientWorkspacePage() {
                     </DialogHeader>
                     <div className="space-y-3 py-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Company Name</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Company Name</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Acme Corp" value={editClientForm.company} onChange={e => setEditClientForm(f => ({ ...f, company: e.target.value }))} />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Contact Name</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Contact Name</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Jane Smith" value={editClientForm.name} onChange={e => setEditClientForm(f => ({ ...f, name: e.target.value }))} />
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Email</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Email</Label>
                                 <Input type="email" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="jane@acme.com" value={editClientForm.email} onChange={e => setEditClientForm(f => ({ ...f, email: e.target.value }))} />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Phone</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Phone</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000" value={editClientForm.phone} onChange={e => setEditClientForm(f => ({ ...f, phone: e.target.value }))} />
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Business Type</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Business Type</Label>
                             <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Property management, retail, healthcare…"
                                 value={editClientForm.businessType} onChange={e => setEditClientForm(f => ({ ...f, businessType: e.target.value }))} />
                         </div>
@@ -1188,24 +1189,24 @@ export default function ClientWorkspacePage() {
                         <div className="space-y-3 rounded-lg border border-border-sub bg-bg-primary p-3">
                             <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing</p>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Contact</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Billing Contact</Label>
                                 <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="Accounts payable contact"
                                     value={editClientForm.billingContactName} onChange={e => setEditClientForm(f => ({ ...f, billingContactName: e.target.value }))} />
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Email</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">Billing Email</Label>
                                     <Input type="email" className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="ap@acme.com"
                                         value={editClientForm.billingEmail} onChange={e => setEditClientForm(f => ({ ...f, billingEmail: e.target.value }))} />
                                 </div>
                                 <div className="space-y-1">
-                                    <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Billing Phone</Label>
+                                    <Label className="text-[12px] font-medium text-text-secondary">Billing Phone</Label>
                                     <Input className="h-9 text-[11px] bg-bg-secondary border-border-main" placeholder="555-000-0000"
                                         value={editClientForm.billingPhone} onChange={e => setEditClientForm(f => ({ ...f, billingPhone: e.target.value }))} />
                                 </div>
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Payment Terms</Label>
+                                <Label className="text-[12px] font-medium text-text-secondary">Payment Terms</Label>
                                 <Select value={editClientForm.billingTerms} onValueChange={v => setEditClientForm(f => ({ ...f, billingTerms: v }))}>
                                     <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                     <SelectContent className="bg-bg-elevated border-border-main">
@@ -1227,7 +1228,7 @@ export default function ClientWorkspacePage() {
                         </div>
 
                         <div className="space-y-1">
-                            <Label className="text-[10px] font-bold uppercase tracking-wider text-text-muted">Account Status</Label>
+                            <Label className="text-[12px] font-medium text-text-secondary">Account Status</Label>
                             <Select value={editClientForm.accountStatus} onValueChange={v => setEditClientForm(f => ({ ...f, accountStatus: v }))}>
                                 <SelectTrigger className="h-9 text-[11px] bg-bg-secondary border-border-main"><SelectValue /></SelectTrigger>
                                 <SelectContent className="bg-bg-elevated border-border-main">

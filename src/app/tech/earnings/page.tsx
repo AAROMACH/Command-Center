@@ -56,6 +56,7 @@ import { money } from '@/lib/financial-summary';
 import { EarningsOverview, type AdjustmentFeed } from './earnings-overview';
 import type { WaitingAdjustment } from '@/lib/earnings-overview';
 import { WeeklyPayCard } from './weekly-pay-card';
+import { cents } from '@/lib/display-money';
 
 type LogSortOption = 'date-desc' | 'date-asc' | 'payout-desc' | 'status';
 type ReimType = 'receipt' | 'mileage';
@@ -308,7 +309,7 @@ export default function TechEarningsPage() {
                 createdAt: new Date().toISOString(),
             });
             NotificationService.notifyPayrollAdmins('Reimbursement requested',
-                `${tech?.name || 'A technician'} submitted a $${amount.toFixed(2)} ${receiptForm.purchaseType === 'company' ? 'company purchase' : 'receipt'}${receiptForm.vendorName.trim() ? ` from ${receiptForm.vendorName.trim()}` : ''}: ${receiptForm.description.trim().slice(0, 120)}.`).catch(() => {});
+                `${tech?.name || 'A technician'} submitted a $${cents(amount)} ${receiptForm.purchaseType === 'company' ? 'company purchase' : 'receipt'}${receiptForm.vendorName.trim() ? ` from ${receiptForm.vendorName.trim()}` : ''}: ${receiptForm.description.trim().slice(0, 120)}.`).catch(() => {});
             toast({ title: 'Receipt submitted', description: 'Your reimbursement request is pending review.' });
             setReceiptForm({ vendorName: '', purchaseDate: '', amount: '', description: '', relatedJobId: '', notes: '', purchaseType: 'personal' });
             setReceiptPhotoUrl(null);
@@ -343,8 +344,8 @@ export default function TechEarningsPage() {
                 createdAt: new Date().toISOString(),
             });
             NotificationService.notifyPayrollAdmins('Mileage reimbursement requested',
-                `${tech?.name || 'A technician'} submitted ${distanceMiles} mi ($${(distanceMiles * mileageRate).toFixed(2)}) for ${mileageForm.dateDriven}.`).catch(() => {});
-            toast({ title: 'Mileage submitted', description: `${distanceMiles} mi × $${mileageRate.toFixed(2)} = $${(distanceMiles * mileageRate).toFixed(2)}` });
+                `${tech?.name || 'A technician'} submitted ${distanceMiles} mi ($${cents(distanceMiles * mileageRate)}) for ${mileageForm.dateDriven}.`).catch(() => {});
+            toast({ title: 'Mileage submitted', description: `${distanceMiles} mi × $${cents(mileageRate)} = $${cents(distanceMiles * mileageRate)}` });
             setMileageForm({ fromLocation: '', toLocation: '', distanceMiles: '', dateDriven: '', relatedJobId: '', notes: '' });
             setIsReimDialogOpen(false);
         } catch (err: any) {
@@ -375,7 +376,7 @@ export default function TechEarningsPage() {
                 ? `${r.fromLocation || ''} → ${r.toLocation || ''}`
                 : (r.description || r.vendorName || ''),
             sub: r.type === 'mileage'
-                ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${(r.mileageRate || mileageRate).toFixed(2)}/mi`
+                ? `${r.distanceMiles?.toFixed(1) || '0'} mi × $${cents(r.mileageRate || mileageRate)}/mi`
                 : (r.vendorName || ''),
             receiptPhotoUrls: r.receiptPhotoUrls,
         }));
@@ -484,7 +485,7 @@ export default function TechEarningsPage() {
                                         <TableCell className="text-xs font-bold pl-4">{pp.projectId?.slice(0, 8)}</TableCell>
                                         <TableCell className="text-xs text-text-muted capitalize">{pp.role}</TableCell>
                                         <TableCell className="text-xs text-text-muted capitalize">{pp.payType?.replace('_', ' ')}</TableCell>
-                                        <TableCell className="font-mono text-sm font-bold tabular-nums">${(pp.amount || 0).toFixed(2)}</TableCell>
+                                        <TableCell className="font-mono text-sm font-bold tabular-nums">${cents(pp.amount || 0)}</TableCell>
                                         <TableCell>
                                             <StatusBadge kind="pay" value={pp.status} />
                                         </TableCell>
@@ -606,7 +607,7 @@ export default function TechEarningsPage() {
                                                 </span>
                                                 <span className="text-[12px] text-text-muted shrink-0">({items.length})</span>
                                             </div>
-                                            <span className="text-[13px] font-mono font-semibold text-text-green shrink-0">${total.toFixed(2)}</span>
+                                            <span className="text-[13px] font-mono font-semibold text-text-green shrink-0">${cents(total)}</span>
                                         </button>
                                         {!isCollapsed && (
                                             <div className="overflow-x-auto"><Table>
@@ -643,7 +644,7 @@ export default function TechEarningsPage() {
                                                                     </button>
                                                                 )}
                                                             </TableCell>
-                                                            <TableCell className="text-right font-mono text-[13px] font-semibold whitespace-nowrap">${item.amount.toFixed(2)}</TableCell>
+                                                            <TableCell className="text-right font-mono text-[13px] font-semibold whitespace-nowrap">${cents(item.amount)}</TableCell>
                                                             <TableCell className="text-center">
                                                                 <StatusBadge kind="request" value={item.status} />
                                                             </TableCell>
@@ -662,7 +663,7 @@ export default function TechEarningsPage() {
 
             {/* UNIFIED REIMBURSEMENT DIALOG */}
             <Dialog open={isReimDialogOpen} onOpenChange={setIsReimDialogOpen}>
-                <DialogContent className="sm:max-w-[520px] bg-bg-elevated border-border-default">
+                <DialogContent keepInput className="sm:max-w-[520px] bg-bg-elevated border-border-default">
                     <DialogHeader>
                         <DialogTitle className="text-base font-semibold flex items-center gap-2">
                             <Receipt size={16} className="text-brand-red" /> Add reimbursement
@@ -824,7 +825,7 @@ export default function TechEarningsPage() {
                                     <div>
                                         <p className="text-[10px] font-semibold uppercase text-text-muted tracking-wider">Reimbursement</p>
                                         <p className="text-sm font-mono font-bold text-text-primary">
-                                            {distanceMilesNum.toFixed(1)} mi × ${mileageRate.toFixed(2)}/mi = <span className="text-text-green">${calculatedMileageAmount.toFixed(2)}</span>
+                                            {distanceMilesNum.toFixed(1)} mi × ${cents(mileageRate)}/mi = <span className="text-text-green">${cents(calculatedMileageAmount)}</span>
                                         </p>
                                     </div>
                                 </div>
@@ -836,7 +837,7 @@ export default function TechEarningsPage() {
                         <Button
                             variant="outline"
                             onClick={() => setIsReimDialogOpen(false)}
-                            className="flex-1 uppercase font-bold text-[10px] tracking-wider"
+                            className="flex-1"
                         >
                             Cancel
                         </Button>
@@ -846,7 +847,7 @@ export default function TechEarningsPage() {
                                 ? !receiptForm.purchaseDate || !receiptForm.amount || !receiptForm.description
                                 : !mileageForm.dateDriven || !mileageForm.fromLocation || !mileageForm.toLocation || !mileageForm.distanceMiles
                             )}
-                            className="flex-1 bg-brand-red hover:bg-brand-red/90 uppercase font-bold text-[10px] tracking-wider text-white"
+                            className="flex-1 bg-brand-red hover:bg-brand-red/90 text-white"
                         >
                             {submitting ? 'Submitting...' : reimType === 'receipt' ? 'Submit receipt' : 'Submit mileage'}
                         </Button>

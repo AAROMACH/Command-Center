@@ -57,6 +57,9 @@ import { computeSla, slaStatusColor, SLA_DEFAULTS } from '@/lib/sla';
 import { Timer, AlertTriangle as SlaAlertIcon } from 'lucide-react';
 import { isSameDay } from 'date-fns';
 import { isOpenInvoice } from '@/lib/invoice-balance';
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
+import { cents } from '@/lib/display-money';
 
 export default function DashboardPage() {
     const [workOrders, setWorkOrders] = useState<WorkOrder[]>([]);
@@ -202,7 +205,7 @@ export default function DashboardPage() {
             if (n > 0) items.push({ id, n, text: `${n} ${n === 1 ? one : many}`, detail, href });
         };
         add('disputes', openDisputes.length, 'payroll dispute', 'payroll disputes',
-            'A tech disputed pay on a log that was already sent.', '/admin/payroll/audit');
+            'A tech disputed pay on a log that was already sent.', '/admin/payroll/audit?tab=corrections');
         const submitted = weeklyLogs.filter(l => l.status === 'Submitted');
         add('disputed-items', submitted.reduce((n, l) => n + (l.items || []).filter(i => i.confirmationStatus === 'disputed' && !i.resolution).length, 0),
             'flagged job waiting for a decision', 'flagged jobs waiting for a decision', 'Payroll decides yes or no before approving the log.', '/admin/payroll/audit');
@@ -523,7 +526,7 @@ export default function DashboardPage() {
                                             </Avatar>
                                         )}
                                         <div className="flex-1 min-w-0">
-                                            {wo.scheduleTime && <p className="text-[10px] font-mono text-text-muted">{wo.scheduleTime}</p>}
+                                            {wo.scheduleTime && <p className="text-[10px] font-mono text-text-muted">{formatClock(wo.scheduleTime)}</p>}
                                             <p className="text-[11px] font-bold text-text-primary leading-tight truncate">{wo.title || wo.description || wo.id.slice(0, 8)}</p>
                                             <p className="text-[10px] text-text-muted truncate">{wo.clientName}</p>
                                         </div>
@@ -548,9 +551,9 @@ export default function DashboardPage() {
                                 <Link key={r.log.id} href="/admin/payroll/audit" className={cn('flex items-center gap-3 rounded-lg border px-3 py-2 hover:bg-bg-tertiary', r.age > 13 ? 'border-brand-red/40' : 'border-border-sub')}>
                                     <div className="min-w-0 flex-1">
                                         <p className="text-[13px] font-semibold text-text-primary truncate">{techName(r.log.techId)}</p>
-                                        <p className={cn('text-[12px]', r.age > 13 ? 'text-brand-red' : 'text-text-muted')}>Week of {r.log.weekOf}{r.age > 13 ? ` · ${Math.floor(r.age / 7)} weeks ago` : ''}</p>
+                                        <p className={cn('text-[12px]', r.age > 13 ? 'text-brand-red' : 'text-text-muted')}>Week of {displayDate(r.log.weekOf)}{r.age > 13 ? ` · ${Math.floor(r.age / 7)} weeks ago` : ''}</p>
                                     </div>
-                                    <span className="font-mono text-[13px] font-bold text-text-primary">${r.total.toFixed(2)}</span>
+                                    <span className="font-mono text-[13px] font-bold text-text-primary">${cents(r.total)}</span>
                                     <ChevronRight size={14} className="text-text-muted" />
                                 </Link>
                             )) : <EmptyState compact icon={Banknote} title="Nothing waiting to be paid" />}
@@ -567,9 +570,9 @@ export default function DashboardPage() {
                                     <Link key={r.log.id} href="/admin/payroll/audit" className="flex items-center gap-3 rounded-lg border border-border-sub px-3 py-2 hover:bg-bg-tertiary">
                                         <div className="min-w-0 flex-1">
                                             <p className="text-[13px] font-semibold text-text-primary truncate">{techName(r.log.techId)}</p>
-                                            <p className="text-[12px] text-text-muted">Week of {r.log.weekOf}</p>
+                                            <p className="text-[12px] text-text-muted">Week of {displayDate(r.log.weekOf)}</p>
                                         </div>
-                                        <span className="font-mono text-[13px] text-text-secondary">≈ ${r.total.toFixed(2)}</span>
+                                        <span className="font-mono text-[13px] text-text-secondary">≈ ${cents(r.total)}</span>
                                     </Link>
                                 )) : <EmptyState compact icon={ClipboardList} title="No logs waiting" />}
                             </CardContent>
@@ -584,9 +587,9 @@ export default function DashboardPage() {
                                     <Link key={`${h.log.id}-${h.item.id}`} href="/admin/payroll/audit" className="flex items-center gap-3 rounded-lg border border-border-sub px-3 py-2 hover:bg-bg-tertiary">
                                         <div className="min-w-0 flex-1">
                                             <p className="text-[13px] font-semibold text-text-primary truncate">{jobsById.get(h.item.workOrderId)?.title || h.item.workOrderId.toUpperCase()}</p>
-                                            <p className="text-[12px] text-text-muted truncate">{techName(h.log.techId)} · week of {h.log.weekOf} · {h.hold.reason}</p>
+                                            <p className="text-[12px] text-text-muted truncate">{techName(h.log.techId)} · week of {displayDate(h.log.weekOf)} · {h.hold.reason}</p>
                                         </div>
-                                        <span className="font-mono text-[13px] font-bold text-accent-gold">${h.hold.amount.toFixed(2)}</span>
+                                        <span className="font-mono text-[13px] font-bold text-accent-gold">${cents(h.hold.amount)}</span>
                                     </Link>
                                 )) : <EmptyState compact icon={Clock} title="No jobs on hold" />}
                             </CardContent>
@@ -652,7 +655,7 @@ export default function DashboardPage() {
                                             <TableCell className="text-right pr-6">
                                                 <Button
                                                     size="sm"
-                                                    className="h-7 text-[10px] bg-brand-red hover:bg-brand-red/90 text-white uppercase font-bold tracking-wider px-3"
+                                                    className="h-7 bg-brand-red hover:bg-brand-red/90 text-white px-3"
                                                     onClick={() => router.push('/admin/dispatch?tab=dispatch')}
                                                 >
                                                     Assign tech
@@ -672,7 +675,7 @@ export default function DashboardPage() {
                         </CardContent>
                         {unassignedJobs.length > 8 && (
                             <CardFooter className="pt-0 border-t border-border-sub bg-bg-tertiary/20 p-4">
-                                <Button variant="ghost" className="w-full text-[10px] uppercase font-bold tracking-wider h-8" onClick={() => router.push('/admin/dispatch')}>
+                                <Button variant="ghost" className="w-full h-8" onClick={() => router.push('/admin/dispatch')}>
                                     View all {unassignedJobs.length} unassigned jobs <ChevronRight size={12} className="ml-2" />
                                 </Button>
                             </CardFooter>
@@ -772,8 +775,8 @@ export default function DashboardPage() {
                                     </div>
                                 </div>
                             )) : (
-                                <div className="py-6 text-center opacity-40">
-                                    <p className="text-[10px] font-bold text-text-muted">No active assignments</p>
+                                <div className="py-6 text-center">
+                                    <p className="text-[12px] text-text-muted">No active assignments</p>
                                 </div>
                             )}
                         </CardContent>
@@ -878,7 +881,7 @@ export default function DashboardPage() {
                                                 <p className="text-xs font-bold text-text-primary truncate max-w-[400px]">{[req.clientName, req.requestType].filter(Boolean).join(' — ') || 'Request'}</p>
                                                 <p className="text-[10px] text-text-muted font-medium uppercase tracking-wider">{(req.location || '').split(',')[0] || '—'}</p>
                                             </div>
-                                            <Button size="sm" variant="ghost" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/requests'); }}>Audit detail</Button>
+                                            <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/requests'); }}>Audit detail</Button>
                                         </div>
                                     ))}
                                     {pendingRequests.tickets.length === 0 && <EmptyState compact icon={ClipboardList} title="No open service requests" />}
@@ -899,11 +902,11 @@ export default function DashboardPage() {
                                                         <p className="text-[10px] text-text-muted font-bold uppercase tracking-wider">{req.type} Request</p>
                                                         <div className="flex items-center gap-2 mt-1">
                                                             <Calendar className="h-3 w-3 text-brand-red" />
-                                                            <span className="text-[10px] font-mono font-bold">{req.startDate} — {req.endDate}</span>
+                                                            <span className="text-[10px] font-mono font-bold">{displayDate(req.startDate)} – {displayDate(req.endDate)}</span>
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <Button size="sm" variant="ghost" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/directory?tab=requests&subtab=personnel'); }}>Review Log</Button>
+                                                <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/directory?tab=requests&subtab=personnel'); }}>Review Log</Button>
                                             </div>
                                         );
                                     })}
@@ -925,11 +928,11 @@ export default function DashboardPage() {
                                                             <p className="text-xs font-bold text-text-primary tracking-wide">{tech?.name}</p>
                                                             <Badge variant="destructive" className="h-3.5 px-1 text-[10px]">Unsubmit request</Badge>
                                                         </div>
-                                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-wider">Week of {log.weekOf}</p>
+                                                        <p className="text-[10px] text-text-muted font-bold uppercase tracking-wider">Week of {displayDate(log.weekOf)}</p>
                                                         <p className="text-[10px] text-text-secondary leading-tight mt-1 line-clamp-1 ">&quot;{log.unsubmitReason}&quot;</p>
                                                     </div>
                                                 </div>
-                                                <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/financials?tab=payroll'); }}>Review payroll</Button>
+                                                <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/payroll/audit'); }}>Review payroll</Button>
                                             </div>
                                         );
                                     })}
@@ -947,7 +950,7 @@ export default function DashboardPage() {
                                                     <span className="text-[10px] text-text-secondary truncate max-w-[300px] font-medium">{req.location}</span>
                                                 </div>
                                             </div>
-                                            <Button size="sm" variant="ghost" className="h-8 text-[10px] font-bold uppercase tracking-wider" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/directory?tab=requests&subtab=client'); }}>Verify Site</Button>
+                                            <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/directory?tab=requests&subtab=client'); }}>Verify Site</Button>
                                         </div>
                                     ))}
                                     {pendingRequests.sites.length === 0 && <EmptyState compact icon={MapPin} title="No sites waiting for verification" />}
@@ -957,7 +960,7 @@ export default function DashboardPage() {
                     </Tabs>
 
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default">
-                        <Button variant="outline" className="w-full h-11 uppercase font-bold text-[10px] tracking-wider" onClick={() => setIsPendingDialogOpen(false)}>Close</Button>
+                        <Button variant="outline" className="w-full h-11" onClick={() => setIsPendingDialogOpen(false)}>Close</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

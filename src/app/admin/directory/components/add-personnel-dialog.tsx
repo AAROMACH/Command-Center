@@ -44,6 +44,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useLiveUsers } from '@/hooks/use-live-users';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -57,7 +58,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type AddPersonnelDialogProps = {
   isOpen: boolean;
   setIsOpen: (isOpen: boolean) => void;
-  onSave: (newPerson: Technician) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (newPerson: Technician) => void | boolean | Promise<void | boolean>;
 };
 
 export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDialogProps) {
@@ -174,7 +176,8 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
     return Array.from(companies).sort();
   }, [technicians]);
 
-  const handleSave = async () => {
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
     if (!formData.name || !formData.email || (formData.roles || []).length === 0) {
         toast({
             variant: "destructive",
@@ -194,7 +197,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
                 userId,
                 role: (formData.roles || [])[0] || ''
             };
-            onSave(newPerson);
+            if ((await onSave(newPerson)) === false) return;
             toast({
                 title: "Person linked",
                 description: `Firestore profile created and linked to existing auth account for ${formData.email}.`
@@ -259,7 +262,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
         };
         // Pay is payroll's (rules): only send a rate someone allowed to set it entered.
         if (!(canEditUserPay(me) && (newPerson.hourlyRate || 0) > 0)) delete (newPerson as Partial<Technician>).hourlyRate;
-        onSave(newPerson);
+        if ((await onSave(newPerson)) === false) return;
 
         // The server only creates the account; this actually emails the
         // person a link to set their password (it used to claim an email was
@@ -282,7 +285,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
     } catch (e: any) {
         toast({ variant: "destructive", title: "Could not add person", description: e.message });
     }
-};
+});
   
   const handleReset = () => {
     setFormData({
@@ -336,7 +339,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if(!open) handleReset(); setIsOpen(open); }}>
-      <DialogContent 
+      <DialogContent keepInput 
         className="sm:max-w-[900px] bg-bg-elevated border-border-default max-h-[90vh] overflow-y-auto"
         onPointerDownOutside={(e) => {
           if (e.target instanceof Element && e.target.closest('.pac-container')) {
@@ -359,16 +362,16 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
              </div>
              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2 text-left">
-                    <Label htmlFor="fullName" className="text-[10px] uppercase font-bold tracking-wider text-text-muted">Full legal name</Label>
+                    <Label htmlFor="fullName" className="text-[12px] font-medium text-text-secondary">Full legal name</Label>
                     <Input id="fullName" value={formData.name || ''} onChange={(e) => setFormData({...formData, name: e.target.value})} className="bg-bg-primary h-9 text-xs font-bold" />
                 </div>
                 <div className="space-y-2 text-left">
-                    <Label htmlFor="email" className="text-[10px] uppercase font-bold tracking-wider text-text-muted">Email</Label>
+                    <Label htmlFor="email" className="text-[12px] font-medium text-text-secondary">Email</Label>
                     <Input id="email" type="email" value={formData.email || ''} onChange={(e) => setFormData({...formData, email: e.target.value})} className="bg-bg-primary h-9 text-xs" />
                 </div>
              </div>
              <div className="space-y-2 text-left">
-                <Label htmlFor="existingUid" className="text-[10px] uppercase font-bold tracking-wider text-text-muted flex items-center gap-2">
+                <Label htmlFor="existingUid" className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
                     <Lock size={10} className="text-text-muted" />
                     Firebase UID <span className="text-text-muted font-normal normal-case tracking-normal">(optional — paste if auth account already exists)</span>
                 </Label>
@@ -382,11 +385,11 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
              </div>
              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2 text-left">
-                    <Label htmlFor="phone" className="text-[10px] uppercase font-bold tracking-wider text-text-muted">Phone number</Label>
+                    <Label htmlFor="phone" className="text-[12px] font-medium text-text-secondary">Phone number</Label>
                     <Input id="phone" type="tel" value={formData.phone || ''} onChange={(e) => setFormData({...formData, phone: e.target.value})} className="bg-bg-primary h-9 text-xs" />
                 </div>
                 <div className="space-y-2 text-left">
-                    <Label htmlFor="address" className="text-[10px] uppercase font-bold tracking-wider text-text-muted">Home base address</Label>
+                    <Label htmlFor="address" className="text-[12px] font-medium text-text-secondary">Home base address</Label>
                     <div className="relative group">
                         <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-text-muted" />
                         <Input 
@@ -494,8 +497,8 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
                         {isClientRole && (
                             <div className="space-y-2 text-left">
                                 <div className="flex items-center justify-between">
-                                    <Label htmlFor="company" className="text-[10px] uppercase font-bold tracking-wider text-text-muted flex items-center gap-2">
-                                        <Info size={12}/> Associated Organization / Client Entity
+                                    <Label htmlFor="company" className="text-[12px] font-medium text-text-secondary flex items-center gap-2">
+                                        <Info size={12}/> Client company
                                     </Label>
                                     <button 
                                         type="button"
@@ -521,7 +524,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
                                         value={formData.clientCompany || ''} 
                                         onValueChange={(val) => setFormData({...formData, clientCompany: val})}
                                     >
-                                        <SelectTrigger className="bg-bg-primary h-9 text-xs border-border-sub">
+                                        <SelectTrigger aria-label="Client company" className="bg-bg-primary h-9 text-xs border-border-sub">
                                             <SelectValue placeholder="Choose a company…" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -541,7 +544,7 @@ export function AddPersonnelDialog({ isOpen, setIsOpen, onSave }: AddPersonnelDi
 
         <DialogFooter className="bg-bg-tertiary/50 -mx-6 -mb-6 p-6 border-t border-border-default">
           <Button variant="outline" onClick={() => setIsOpen(false)} className="px-6">Cancel</Button>
-          <Button onClick={handleSave} className="px-10 font-bold text-[10px] uppercase tracking-wider bg-brand-red hover:bg-brand-red-hover group">
+          <Button onClick={handleSave} disabled={busy} className="px-10 bg-brand-red hover:bg-brand-red-hover group">
             Add person
             <ChevronRight size={14} className="ml-2 group-hover:translate-x-1 transition-transform" />
           </Button>

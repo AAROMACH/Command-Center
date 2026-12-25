@@ -31,6 +31,7 @@ import { SendInvoiceButton } from '@/components/send-invoice-button';
 import { RequestInvoiceReview } from '@/components/request-invoice-review';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { askConfirm } from '@/lib/ask';
 
 const fmt = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0);
 
@@ -90,7 +91,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
         finally { setSavingInvoice(false); }
     };
     const doDeleteInvoice = async () => {
-        if (!invoice || !confirm(`Delete invoice ${invoice.invoiceNumber}? This can't be undone. The project can be invoiced again.`)) return;
+        if (!invoice || !(await askConfirm(`Delete invoice ${invoice.invoiceNumber}? This can't be undone. The project can be invoiced again.`))) return;
         setDeletingInvoice(true);
         try {
             await deleteInvoice(invoice);
@@ -163,7 +164,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
         finally { setBusy(false); }
     };
     const doRemovePart = async (id: string, name: string) => {
-        if (!confirm(`Remove "${name}" from this project${quote ? ' and its quote' : ''}?`)) return;
+        if (!(await askConfirm(`Remove "${name}" from this project${quote ? ' and its quote' : ''}?`))) return;
         try { await removeProjectPart(project, id, pricing); } catch (e: any) { toast({ variant: 'destructive', title: 'Could not remove', description: e.message }); }
     };
 
@@ -195,7 +196,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
                             </Button>
                         )}
                         <Button size="sm" variant="outline" className="h-8" onClick={() => setLinkOpen(true)}><Link2 size={13} className="mr-1" /> {quote ? 'Change' : 'Link a quote'}</Button>
-                        {quote && <Button size="sm" variant="ghost" className="h-8 text-text-muted" onClick={() => confirm('Unlink this quote? The budget stays as it is.') && unlinkQuote(project)}><Unlink size={13} /></Button>}
+                        {quote && <Button size="sm" variant="ghost" className="h-8 text-text-muted" aria-label="Unlink quote" onClick={async () => { if (await askConfirm('Unlink this quote? The budget stays as it is.')) unlinkQuote(project); }}><Unlink size={13} /></Button>}
                     </div>
                 </div>
                 {quote && est ? (
@@ -308,7 +309,7 @@ export function ProjectBillingPanel({ project }: { project: Project }) {
 
             {/* Add part dialog */}
             <Dialog open={partOpen} onOpenChange={setPartOpen}>
-                <DialogContent className="sm:max-w-lg">
+                <DialogContent keepInput className="sm:max-w-lg">
                     <DialogHeader className="text-left">
                         <DialogTitle>Add materials & parts</DialogTitle>
                         <DialogDescription>{quote ? `Added to quote ${quote.quoteNumber} at its price-book sell price, so it's billed on the invoice. Its cost counts in project costs.` : 'No quote linked — it counts in project costs only. Link a quote to bill it.'}</DialogDescription>

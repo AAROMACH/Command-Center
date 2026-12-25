@@ -12,7 +12,7 @@ const ProgressChart = dynamic(() => import('./charts').then(m => m.ProgressChart
 import { db } from "@/lib/firebase";
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useClientInvoices } from '@/hooks/use-client-invoices';
-import { useClientProjects, useClientJobs } from '@/hooks/use-client-data';
+import { useClientData } from '@/hooks/use-client-data';
 import type { ServiceRequest } from '@/lib/types';
 import { useAuth } from '@/contexts/auth-context';
 import { outstandingTotal } from '@/lib/invoice-balance';
@@ -22,8 +22,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/page-header';
 import { StatCard } from '@/components/stat-card';
 import { StatusBadge } from '@/components/status-badge';
-import { EmptyState } from '@/components/empty-state';
-import { requestDate, formatRequestDate, requestKind } from '../_lib/requests';
+import { EmptyState, LoadingState } from '@/components/empty-state';
+import { requestDate, formatRequestDate, requestKind, requestStanding } from '../_lib/requests';
+import { displayDate } from '@/lib/display-date';
 import {
     LayoutDashboard,
     Briefcase,
@@ -57,8 +58,7 @@ export default function ClientDashboardPage() {
     // Projects, jobs (pool + dispatched) and sent invoices, via the shared
     // client hooks — each query is filtered the way the rules allow, so none
     // is rejected outright.
-    const myProjects = useClientProjects(currentUser);
-    const myWorkOrders = useClientJobs(currentUser);
+    const { projects: myProjects, jobs: myWorkOrders, ready } = useClientData(currentUser);
     const myInvoices = useClientInvoices(currentUser);
     // Response target comes from the client's actual plan (was hard-coded by
     // plan id, with ids that didn't match the Plans page).
@@ -149,11 +149,6 @@ export default function ClientDashboardPage() {
         [myProjects, showTrends]
     );
 
-    const formatDateStr = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        return dateStr.replace(/-/g, '/');
-    };
-
     if (loading) {
         return (
             <div className="space-y-6">
@@ -184,7 +179,7 @@ export default function ClientDashboardPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <StatCard label="Active projects" icon={Briefcase} value={myProjects.filter(p => p.status === 'active').length} onClick={() => router.push('/client/projects')} />
                 <StatCard label="Open requests" icon={ClipboardList}
-                    value={myRequests.filter(r => ['new', 'reviewed', 'pending_review', 'approved'].includes(r.status as string)).length} onClick={() => router.push('/client/tickets')} />
+                    value={myRequests.filter(r => requestStanding(r, myWorkOrders, myProjects).stage !== 'done').length} onClick={() => router.push('/client/tickets')} />
                 <StatCard label="Balance due" icon={Coins} tone={outstandingBalance > 0 ? 'progress' : 'done'} value={`$${outstandingBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} onClick={() => router.push('/client/financials')} />
                 <StatCard label="Jobs in progress" icon={Activity} value={myWorkOrders.filter(wo => wo.status === 'in-progress').length} />
             </div>
@@ -208,16 +203,17 @@ export default function ClientDashboardPage() {
                                 <div className="divide-y divide-border-sub">
                                     {recentRequests.map(request => {
                                         const hours = responseTargets.get(request.id);
+                                        const standing = requestStanding(request, myWorkOrders, myProjects);
                                         return (
                                             <button
                                                 type="button"
                                                 key={request.id}
                                                 className="flex w-full flex-col gap-1.5 p-3 text-left transition-colors hover:bg-bg-tertiary"
-                                                onClick={() => router.push('/client/tickets')}
+                                                onClick={() => router.push(`/client/tickets?request=${encodeURIComponent(request.id)}`)}
                                             >
                                                 <div className="flex w-full items-start justify-between gap-2">
-                                                    <p className="line-clamp-1 flex-1 text-[13px] font-medium text-text-primary">{request.description}</p>
-                                                    <StatusBadge kind="request" value={request.status} className="shrink-0" />
+                                                    <p className="line-clamp-1 flex-1 text-[13px] font-medium text-text-primary">{request.title || request.description}</p>
+                                                    <StatusBadge kind="request" value={standing.value} label={standing.label} className="shrink-0" />
                                                 </div>
                                                 <p className="text-[12px] text-text-muted">
                                                     {requestKind(request)} · {formatRequestDate(request)}
@@ -251,12 +247,12 @@ export default function ClientDashboardPage() {
                         <CardContent className="p-0">
                             {myProjects.length === 0 ? (
                                 <div className="p-4 pt-0">
-                                    <EmptyState compact icon={Briefcase} title="No projects yet" description="Contact Aaromach to start a new project." />
+                                    {ready ? <EmptyState compact icon={Briefcase} title="No projects yet" description="Contact Aaromach to start a new project." /> : <LoadingState label="Loading…" rows={2} />}
                                 </div>
                             ) : (
                                 <div className="divide-y divide-border-sub">
                                     {dashboardProjects.map(project => (
-                                        <Link key={project.id} href="/client/projects" className="group flex items-center justify-between p-4 text-left transition-colors hover:bg-bg-tertiary">
+                                        <Link key={project.id} href={`/client/projects?project=${encodeURIComponent(project.id)}`} className="group flex items-center justify-between p-4 text-left transition-colors hover:bg-bg-tertiary">
                                             <div className="mr-4 min-w-0 flex-1 space-y-1">
                                                 <p className="truncate text-sm font-semibold text-text-primary">{project.name}</p>
                                                 <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-muted">
@@ -266,7 +262,7 @@ export default function ClientDashboardPage() {
                                                     </span>
                                                     <span className="flex items-center gap-1.5">
                                                         <Calendar size={12} />
-                                                        {formatDateStr(project.startDate)}
+                                                        {displayDate(project.startDate, 'Start date to be set')}
                                                     </span>
                                                 </div>
                                             </div>
@@ -289,7 +285,7 @@ export default function ClientDashboardPage() {
                         <CardContent className="p-0">
                             {recentActivity.length === 0 ? (
                                 <div className="p-4 pt-0">
-                                    <EmptyState compact icon={Clock} title="No jobs yet" />
+                                    {ready ? <EmptyState compact icon={Clock} title="No jobs yet" /> : <LoadingState label="Loading…" rows={2} />}
                                 </div>
                             ) : (
                                 <div className="divide-y divide-border-sub">
@@ -300,9 +296,9 @@ export default function ClientDashboardPage() {
                                                     <Clock size={14} />
                                                 </div>
                                                 <div className="min-w-0 text-left">
-                                                    <p className="truncate text-[13px] font-medium text-text-primary">{activity.description || activity.title}</p>
+                                                    <p className="truncate text-[13px] font-medium text-text-primary">{activity.title || activity.description}</p>
                                                     <p className="mt-0.5 truncate text-[12px] text-text-muted">
-                                                        {activity.location} · {formatDateStr(activity.scheduleDate)}
+                                                        {activity.location} · {displayDate(activity.scheduleDate, 'Date to be set')}
                                                     </p>
                                                 </div>
                                             </div>

@@ -114,7 +114,7 @@ export function ClientPlanCard({ client }: { client: Technician | null | undefin
       </Card>
 
       <Dialog open={open} onOpenChange={v => { if (!v && !sending) setOpen(false); }}>
-        <DialogContent className="sm:max-w-[760px] max-h-[90vh] p-0 flex flex-col bg-bg-elevated border-border-main">
+        <DialogContent keepInput className="sm:max-w-[760px] max-h-[90vh] p-0 flex flex-col bg-bg-elevated border-border-main">
           <DialogHeader className="p-4 sm:p-6 pb-3 border-b border-border-sub text-left">
             <DialogTitle className="text-base font-semibold">{current ? 'Change plan' : 'Choose a plan'}</DialogTitle>
             <DialogDescription className="text-[13px]">Pick a plan and billing option. Your account manager confirms before anything changes.</DialogDescription>

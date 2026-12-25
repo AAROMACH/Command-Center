@@ -34,9 +34,9 @@
     --brand-red-dim: #ffeeee;
     --brand-red-dim-rgb: 255 238 238;
 
-    --brand-cyan: #0095A8;
+    --brand-cyan: #007484;
 
-    --brand-cyan-rgb: 0 149 168;
+    --brand-cyan-rgb: 0 116 132;
 
     /* Blue = "in progress / info" semantic and the Tech-portal accent.
        Emerald = the Client-portal accent (its own labeled dimension, kept
@@ -150,6 +150,7 @@
   }
 
   .dark {
+    color-scheme: dark; /* native date pickers and scrollbars match the theme */
     /* Design System Palette - Dark Mode */
     --bg-primary: #121212;
     --bg-primary-rgb: 18 18 18;
@@ -191,8 +192,8 @@
     --text-primary-rgb: 255 255 255;
     --text-secondary: #B4B4B4;
     --text-secondary-rgb: 180 180 180;
-    --text-muted: #8a8f99;     /* lifted so muted/ghost text is legible */
-    --text-muted-rgb: 138 143 153;
+    --text-muted: #999ea8;     /* 4.5:1 or better on every surface, bg-tertiary included */
+    --text-muted-rgb: 153 158 168;
     --text-red: #FF7257;
     --text-red-rgb: 255 114 87;
     --text-gold: #C89B3C;
@@ -314,7 +315,8 @@
     @apply min-h-screen bg-bg-primary;
   }
   .page-content {
-    @apply mx-auto max-w-[1400px] px-4 md:px-6 py-6;
+    /* The extra room below lets the last row scroll clear of the help button. */
+    @apply mx-auto max-w-[1400px] px-4 md:px-6 pt-6 pb-20;
     /* Let flex/grid children shrink to the viewport instead of forcing width
        (which caused sideways scroll). Wide blocks like tables keep their own
        overflow-x-auto scroll. We deliberately do NOT clip here — clipping cut
@@ -357,7 +359,7 @@
     @apply bg-brand-red text-white shadow-none;
   }
   .tab-count {
-    @apply ml-1 opacity-80;
+    @apply ml-1 font-normal;
   }
   /* The count pill on a tab. It used to be brand red with white text, which
      is also the selected tab's own background — so the count on the tab you

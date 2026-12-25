@@ -31,6 +31,7 @@ import {
 import Link from 'next/link';
 import { format, addDays, subDays, isToday, parseISO } from 'date-fns';
 import { cn, compareScheduleTime } from '@/lib/utils';
+import { formatClock } from '@/lib/time-on-site';
 
 const AdminMapView = dynamic(() => import('./components/admin-map-view'), {
   ssr: false,
@@ -148,7 +149,7 @@ export default function AdminMapPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 text-[10px] font-bold uppercase tracking-wider text-text-muted hover:text-text-primary"
+                className="h-8 text-text-muted hover:text-text-primary"
                 onClick={goToday}
               >
                 Today
@@ -283,7 +284,7 @@ export default function AdminMapPage() {
                       {job.scheduleTime && (
                         <div className="flex items-center gap-2">
                           <Clock size={10} className="flex-shrink-0" />
-                          <span>{job.scheduleTime}</span>
+                          <span>{formatClock(job.scheduleTime)}</span>
                         </div>
                       )}
                     </div>
@@ -303,7 +304,7 @@ export default function AdminMapPage() {
                         Directions
                       </Button>
                       <Link href={`/admin/dispatch`} onClick={(e) => e.stopPropagation()}>
-                        <Button size="sm" variant="ghost" className="h-8 text-[11px] font-bold px-2">
+                        <Button aria-label="Open details" size="sm" variant="ghost" className="h-8 text-[11px] font-bold px-2">
                           <ChevronRight size={14} />
                         </Button>
                       </Link>

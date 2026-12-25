@@ -1,6 +1,6 @@
 'use client';
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { clearRecordLink } from '@/hooks/use-record-link';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { projectLead } from '@/components/project-views';
@@ -9,11 +9,14 @@ import { useSessionState } from '@/hooks/use-session-state';
 import { useState, useEffect, useMemo } from 'react';
 import { db } from "@/lib/firebase";
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { useClientProjects } from '@/hooks/use-client-data';
+import { useClientData } from '@/hooks/use-client-data';
 import { useDirectory } from '@/hooks/use-directory';
+import { displayDate } from '@/lib/display-date';
 import type { Project, ProjectDailyLog, Technician } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
+import { statusLabel } from '@/lib/status-styles';
 import { Button } from '@/components/ui/button';
 import { 
     Briefcase, 
@@ -36,7 +39,7 @@ import { cn } from '@/lib/utils';
 import { ViewToggle, useViewMode, type ViewMode } from '@/components/view-toggle';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
 
 export default function ClientProjectsPage() {
     return <Suspense fallback={null}><ClientProjectsContent /></Suspense>;
@@ -60,7 +63,7 @@ function ClientProjectsContent() {
         });
     }, []);
 
-    const allProjects = useClientProjects(currentUser);
+    const { projects: allProjects, ready } = useClientData(currentUser);
     const targetId = useSearchParams().get('project');
     const linkedProject = allProjects.find(p => p.id === targetId);
 
@@ -102,14 +105,7 @@ function ClientProjectsContent() {
         return Math.round((completedTasks / totalTasks) * 100);
     };
 
-    const formatDateStr = (dateStr: string) => {
-        if (!dateStr) return 'TBD';
-        try {
-            return dateStr.replace(/-/g, '/');
-        } catch (e) {
-            return dateStr;
-        }
-    };
+    const formatDateStr = (dateStr: string) => displayDate(dateStr, 'To be set');
 
     if (!mounted) return null;
 
@@ -140,14 +136,15 @@ function ClientProjectsContent() {
                     </TabsTrigger>
                 </TabsList>
 
+                {!ready && <LoadingState label="Loading your projects…" rows={3} />}
                 <TabsContent value="active" className="space-y-6 mt-0">
-                    <ProjectsList projects={activeProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={activeProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
                 <TabsContent value="on-hold" className="space-y-6 mt-0">
-                    <ProjectsList projects={onHoldProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={onHoldProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
                 <TabsContent value="completed" className="space-y-6 mt-0">
-                    <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
             </Tabs>
             <Dialog open={!!targetId} onOpenChange={open => { if (!open) clearRecordLink('project'); }}>
@@ -162,21 +159,24 @@ function ClientProjectsContent() {
     );
 }
 
-function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, expandPhases?: boolean }) {
+function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, ready = true, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, ready?: boolean, expandPhases?: boolean }) {
+    const router = useRouter();
     if (projects.length === 0) {
+        if (!ready) return null;
         return (
             <EmptyState icon={Briefcase} title={searching ? 'No projects match your search' : 'No projects here yet'} />
         );
     }
 
     if (viewMode === 'list') {
+        const open = (id: string) => router.push(`/client/projects?project=${encodeURIComponent(id)}`, { scroll: false });
         return (
             <div className="space-y-1">
                 {projects.map(project => {
                     const progress = getProjectProgress(project);
                     const phaseCount = project.phases?.length || 0;
                     return (
-                        <div key={project.id} className="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary">
+                        <button key={project.id} type="button" onClick={() => open(project.id)} className="flex w-full items-center gap-3 px-4 py-2.5 rounded-lg border border-border-sub bg-bg-secondary text-left transition-colors hover:border-text-muted">
                             <div className="flex-1 min-w-0">
                                 <p className="text-[13px] font-semibold text-text-primary truncate">{project.name}</p>
                                 <p className="text-[11px] text-text-muted truncate">
@@ -185,11 +185,11 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                 </p>
                             </div>
                             <div className="hidden md:flex items-center gap-2 w-32 shrink-0">
-                                <Progress value={progress} className="h-1.5 flex-1" />
+                                <Progress value={progress} aria-label="Project progress" className="h-1.5 flex-1" />
                                 <span className="text-[11px] font-mono text-text-muted w-8 text-right">{progress}%</span>
                             </div>
-                            <Badge variant={project.status} className="shrink-0 text-[10px] uppercase tracking-wide">{project.status}</Badge>
-                        </div>
+                            <StatusBadge kind="job" value={project.status === 'active' ? 'in-progress' : project.status} label={statusLabel(project.status)} />
+                        </button>
                     );
                 })}
             </div>
@@ -209,9 +209,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                 <div className="space-y-1 text-left">
                                     <div className="flex items-center gap-3 text-left">
                                         <span className="text-[11px] font-semibold text-text-muted font-mono">{(project.id || '').toUpperCase()}</span>
-                                        <Badge variant={project.status} className="text-[10px] uppercase tracking-wide">
-                                            {project.status}
-                                        </Badge>
+                                        <StatusBadge kind="job" value={project.status === 'active' ? 'in-progress' : project.status} label={statusLabel(project.status)} />
                                     </div>
                                     <CardTitle className="text-xl font-semibold text-text-primary text-left">{project.name}</CardTitle>
                                     <div className="flex flex-wrap items-center gap-4 text-[12px] text-text-muted text-left mt-2">
@@ -224,7 +222,7 @@ function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians
                                         <p className="text-[10px] font-semibold text-text-muted uppercase tracking-wider mb-1">Complete</p>
                                         <p className="text-3xl font-bold tabular-nums text-text-primary">{progress}%</p>
                                     </div>
-                                    <Progress value={progress} className="relative overflow-hidden rounded-full w-full h-2 bg-bg-tertiary" />
+                                    <Progress value={progress} aria-label="Project progress" className="relative overflow-hidden rounded-full w-full h-2 bg-bg-tertiary" />
                                 </div>
                             </div>
                         </CardHeader>

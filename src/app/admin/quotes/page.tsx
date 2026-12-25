@@ -71,6 +71,7 @@ import {
   Building2, User, Mail, Phone, DollarSign, FileText, Loader2,
   Edit3, ArrowRight, Settings, Download, ClipboardCheck,
 } from 'lucide-react';
+import { askConfirm } from '@/lib/ask';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -545,7 +546,7 @@ function QuoteDetailDialog({
                   <Copy size={10} className="mr-1" /> Copy Link
                 </Button>
                 <a href={publicUrl} target="_blank" rel="noreferrer">
-                  <Button size="sm" variant="outline" className="h-7 text-[11px] font-bold">
+                  <Button aria-label="Open" size="sm" variant="outline" className="h-7 text-[11px] font-bold">
                     <ExternalLink size={10} />
                   </Button>
                 </a>
@@ -687,7 +688,7 @@ function QuoteDetailDialog({
       </DialogContent>
     </Dialog>
       <Dialog open={!!sendTo} onOpenChange={v => !v && setSendTo(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent keepInput className="sm:max-w-md">
           <DialogHeader className="text-left"><DialogTitle>Send quote {quote.quoteNumber}</DialogTitle></DialogHeader>
           <p className="text-[12px] text-text-muted">Everyone below gets the quote email with the link to review and approve it.</p>
           <RecipientsField value={sendTo || ['']} onChange={setSendTo} disabled={acting} options={sendOptions} why={sendWhy} />
@@ -844,11 +845,11 @@ function AdminQuotesPageContent() {
   });
   const invoiceTarget = useSearchParams().get('invoice');
   useEffect(() => {
-    if (invoiceTarget && !inSalesPortal) {
+    if (invoiceTarget && (!inSalesPortal || canSendInvoices || canCreateInvoices)) {
       setSelectedQuoteId(null);
       setTab('invoices');
     }
-  }, [invoiceTarget, inSalesPortal, setTab]);
+  }, [invoiceTarget, inSalesPortal, canSendInvoices, canCreateInvoices, setTab]);
 
   // Search + sort apply to every tab; tab counts follow the search.
   const shown = useMemo(() => {
@@ -966,7 +967,7 @@ function AdminQuotesPageContent() {
           <SiteWalkList walks={walks} loading={walksLoading} onOpen={openWalk} techs={salesOwner ? undefined : walkTechs} search={search} viewMode={viewMode}
             canDelete={w => !salesOwner || (w.createdBy === salesOwner && w.status === 'draft')}
             onDelete={async w => {
-              if (!confirm(`Delete the site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`)) return;
+              if (!(await askConfirm(`Delete the site walk${w.customerCompany ? ` for ${w.customerCompany}` : ''}? This can't be undone.`))) return;
               try { await deleteSiteWalk(w.id); toast({ title: 'Site walk deleted' }); }
               catch (e: any) { toast({ variant: 'destructive', title: 'Could not delete', description: e.message }); }
             }} />

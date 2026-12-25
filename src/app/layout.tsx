@@ -3,6 +3,7 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
 import { AuthProvider } from "@/contexts/auth-context";
 import { RegisterServiceWorker } from "@/components/register-sw";
+import { AskHost } from '@/components/ask-host';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -48,6 +49,7 @@ export default function RootLayout({
         <AuthProvider>
           {children}
           <Toaster />
+          <AskHost />
         </AuthProvider>
       </body>
     </html>

@@ -13,6 +13,7 @@ import {
   type ProjectScheduleWindow, changedProjectAttendance, editableProjectWindows, groupProjectDates,
   projectCrewIds, projectScheduleFromWindows, readProjectSchedule, scheduleSignature, validateProjectWindows,
 } from '@/lib/project-schedule';
+import { formatClock } from '@/lib/time-on-site';
 
 export function ScheduleTab({ project, technicians, readOnly }: {
   project: Project; technicians: Technician[]; readOnly: boolean;
@@ -77,7 +78,7 @@ export function ScheduleTab({ project, technicians, readOnly }: {
       <p className="text-xs text-text-muted">One assignment per date window, including the last day. Select the technicians returning for each round. Create separate windows for breaks or different crews; no work orders or time logs are created.</p>
       <ProjectWindowEditor windows={draft} crew={crew} nameOf={id => technicians.find(t => t.id === id)?.name || id} disabled={locked}
         onChange={windows => { setDraft(windows); setDirty(true); }}/>
-      {project.startTime && <p className="text-xs text-text-muted">Daily start time: {project.startTime} (from Edit project)</p>}
+      {project.startTime && <p className="text-xs text-text-muted">Daily start time: {formatClock(project.startTime)} (from Edit project)</p>}
       {project.status !== 'active' && <p className="text-xs text-accent-gold">Upcoming windows appear on technician schedules only while the project is active.</p>}
       {validation && <p role="alert" className="text-xs text-text-red">{validation}</p>}
     </section>

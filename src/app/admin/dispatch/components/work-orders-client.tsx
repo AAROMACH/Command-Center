@@ -13,6 +13,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { WorkOrdersTable } from "../../components/work-orders-table";
+import { displayDate } from '@/lib/display-date';
+import { formatClock } from '@/lib/time-on-site';
 
 type WorkOrdersClientProps = {
   workOrders: WorkOrder[];
@@ -145,7 +147,7 @@ export function WorkOrdersClient(props: WorkOrdersClientProps) {
               <div className="flex flex-wrap gap-x-4 gap-y-1 mb-3">
                 <span className="flex items-center gap-1.5 text-xs text-text-secondary">
                   <Calendar className="w-3.5 h-3.5" />
-                  {wo.scheduleDate} · {wo.scheduleTime}
+                  {displayDate(wo.scheduleDate, 'TBD')} · {formatClock(wo.scheduleTime)}
                 </span>
                 <span className="flex items-center gap-1.5 text-xs text-text-secondary">
                   <MapPin className="w-3.5 h-3.5" />
@@ -174,7 +176,7 @@ export function WorkOrdersClient(props: WorkOrdersClientProps) {
                   <Button
                     size="sm"
                     onClick={(event) => { event.stopPropagation(); setMobileAssignOrder(wo); }}
-                    className="h-8 px-3 text-[10px] font-bold uppercase tracking-wider bg-brand-red text-white hover:bg-brand-red/90"
+                    className="h-8 px-3 bg-brand-red text-white hover:bg-brand-red/90"
                   >
                     Assign
                   </Button>

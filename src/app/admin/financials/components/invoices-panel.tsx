@@ -38,6 +38,8 @@ import { invoiceMatchesSearch, invoiceTitle } from '@/lib/invoice-title';
 import { statusLabel, statusTone, TONE_BORDER, TONE_TEXT } from '@/lib/status-styles';
 import { shortDate } from '@/lib/doc-list-info';
 import type { ViewMode } from '@/components/view-toggle';
+import { askConfirm } from '@/lib/ask';
+import { cents } from '@/lib/display-money';
 
 /**
  * Preview · Download · Review · Send, in four fixed columns so they sit in the
@@ -103,9 +105,9 @@ function InvoiceCard({ invoice, onOpen, onRestore }: {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-muted">
                     <span className="font-mono text-[13px] font-bold text-text-primary tabular-nums">
-                        ${(Number(invoice.total) || 0).toFixed(2)}
+                        ${cents(Number(invoice.total) || 0)}
                         {invoice.status === 'partial' && (
-                            <span className="ml-1.5 font-semibold text-accent-gold">${invoiceBalance(invoice).toFixed(2)} left</span>
+                            <span className="ml-1.5 font-semibold text-accent-gold">${cents(invoiceBalance(invoice))} left</span>
                         )}
                     </span>
                     {shortDate(invoice.issueDate) && <span>Issued {shortDate(invoice.issueDate)}</span>}
@@ -216,7 +218,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
         const inv = selectedInvoice;
         if (!inv) return;
         const title = inv.jobRefs?.find(r => r.id === jobId)?.title || jobId.toUpperCase();
-        if (!confirm(`Move ${title} onto its own invoice? Its lines come off ${inv.invoiceNumber} and both are re-totalled.`)) return;
+        if (!(await askConfirm(`Move ${title} onto its own invoice? Its lines come off ${inv.invoiceNumber} and both are re-totalled.`))) return;
         setSplittingJobId(jobId);
         try {
             const newId = await splitJobToOwnInvoice(inv, jobId);
@@ -253,7 +255,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
      * work was done and still has to be paid for.
      */
     const restoreInvoice = async (inv: Invoice) => {
-        if (!confirm(`Reopen invoice ${inv.invoiceNumber} as a draft?${inv.workOrderIds?.length ? ` Its ${inv.workOrderIds.length} job(s) count as invoiced again.` : ''}`)) return;
+        if (!(await askConfirm(`Reopen invoice ${inv.invoiceNumber} as a draft?${inv.workOrderIds?.length ? ` Its ${inv.workOrderIds.length} job(s) count as invoiced again.` : ''}`))) return;
         try {
             await updateDoc(doc(db, 'invoices', inv.id), { status: 'draft' });
             toast({ title: 'Invoice reopened', description: `${inv.invoiceNumber} is a draft again.` });
@@ -265,7 +267,7 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
     const handleDeleteInvoice = async () => {
         const inv = selectedInvoice;
         if (!inv) return;
-        if (!confirm(`Delete invoice ${inv.invoiceNumber}${inv.status === 'paid' ? ' (marked PAID)' : ''}? This can't be undone.${inv.projectId ? ' The project can be invoiced again.' : ''}${inv.quoteId ? ' Its quote goes back to Approved.' : ''}`)) return;
+        if (!(await askConfirm(`Delete invoice ${inv.invoiceNumber}${inv.status === 'paid' ? ' (marked PAID)' : ''}? This can't be undone.${inv.projectId ? ' The project can be invoiced again.' : ''}${inv.quoteId ? ' Its quote goes back to Approved.' : ''}`))) return;
         setDeleting(true);
         try {
             await deleteInvoice(inv);
@@ -364,11 +366,11 @@ export function InvoicesPanel({ search = '', onResetSearch, hideNewButton = fals
                                     <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.issueDate) || '—'}</TableCell>
                                     <TableCell className="text-xs text-text-muted whitespace-nowrap">{shortDate(invoice.dueDate) || '—'}</TableCell>
                                     <TableCell className="font-mono text-sm font-bold text-text-primary tabular-nums">
-                                        ${(Number(invoice.total) || 0).toFixed(2)}
+                                        ${cents(Number(invoice.total) || 0)}
                                         {/* Part paid: the total alone would read as what's owed. */}
                                         {invoice.status === 'partial' && (
                                             <span className="block text-[11px] font-semibold text-accent-gold">
-                                                ${invoiceBalance(invoice).toFixed(2)} left
+                                                ${cents(invoiceBalance(invoice))} left
                                             </span>
                                         )}
                                     </TableCell>

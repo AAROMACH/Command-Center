@@ -1,7 +1,7 @@
 "use client";
 import { onSharedSnapshot } from '@/lib/shared-snapshot';
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -26,6 +26,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import {
   LayoutDashboard,
@@ -319,8 +320,23 @@ export function AppSidebar() {
   const isActive = (href: string) => {
     if (href.endsWith("/dashboard")) return pathname === href;
     if (href === "/admin/crm" && pathname.startsWith("/admin/crm/accounts")) return false;
-    return pathname.startsWith(href);
+    // A client's own page lives under /admin/clients but belongs to Clients.
+    if (href === "/admin/sites" && pathname.startsWith("/admin/clients/")) return true;
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
+
+  // Phones: the menu covers the page, so close it once a page is chosen.
+  const { setOpenMobile, openMobile } = useSidebar();
+  useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
+
+  // The admin menu is taller than most laptop screens: keep the current page's
+  // item in view instead of leaving it below the fold.
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      menuRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, mounted, currentUser?.id, openMobile]);
 
   return (
     <Sidebar collapsible="icon" className="border-r border-border-main" style={{ background: "#0f0f0f" }}>
@@ -349,12 +365,12 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="px-2 py-2">
-        <div className="space-y-1">
+        <div ref={menuRef} className="space-y-1">
           {filteredGroups.map((group, gi) => (
             <div key={gi}>
               {group.label && (
                 <div className={cn("px-2 pb-1", gi > 0 ? "pt-4" : "pt-1")}>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted/70 group-data-[collapsible=icon]:hidden">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-text-muted group-data-[collapsible=icon]:hidden">
                     {group.label}
                   </p>
                   <div className="h-px bg-border-main mt-1 group-data-[collapsible=icon]:hidden" />
@@ -383,7 +399,7 @@ export function AppSidebar() {
                             : "text-text-muted hover:!bg-bg-tertiary hover:!text-text-primary"
                         )}
                       >
-                        <Link href={item.href}>
+                        <Link href={item.href} aria-current={active ? "page" : undefined} onClick={() => setOpenMobile(false)}>
                           <item.icon className="h-4 w-4 shrink-0" />
                           <span className="flex-1">{item.label}</span>
                           {isAdminPortal && item.href === "/admin/dispatch" && <NewArrivalPing count={dispatchPing} className="group-data-[collapsible=icon]:hidden" />}

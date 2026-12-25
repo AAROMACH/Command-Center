@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { MANUAL_SOURCE_URL, type ManualSection } from '@/content/operations-manual';
 import { useHandbookSync, type HandbookSection } from '@/lib/use-handbook';
 import { GlossaryTip, rehypeGlossary } from '@/components/glossary-terms';
+import { askConfirm } from '@/lib/ask';
 
 const MD = cn(
   'text-[14px] leading-relaxed text-text-secondary break-words',
@@ -93,7 +94,7 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!draft?.id || draft.isNew || !confirm(`Delete “${draft.title}” from the manual? It’s also removed from the Google Doc.`)) return;
+    if (!draft?.id || draft.isNew || !(await askConfirm(`Delete “${draft.title}” from the manual? It’s also removed from the Google Doc.`))) return;
     setBusy(true);
     try { const d = await call('DELETE', undefined, `?id=${encodeURIComponent(draft.id)}`); setDraft(null); setOpen(sections[0]?.id || ''); docToast(d.doc); }
     catch (e) { toast({ variant: 'destructive', title: 'Couldn’t delete', description: (e as Error).message }); }
@@ -107,8 +108,8 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <aside className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <aside className="min-w-0 space-y-2 lg:sticky lg:top-4 lg:self-start">
         <SearchField value={q} onChange={setQ} placeholder="Search the manual" />
         <nav className="rounded-xl border border-border-sub bg-bg-secondary p-1.5 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible">
           {shown.map(s => (
@@ -179,7 +180,7 @@ export function OperationsManualViewer({ sections, showSource, editable }: { sec
       )}
 
       <Dialog open={!!draft} onOpenChange={v => !v && !busy && setDraft(null)}>
-        <DialogContent className="sm:max-w-3xl max-h-[92svh] overflow-y-auto">
+        <DialogContent keepInput className="sm:max-w-3xl max-h-[92svh] overflow-y-auto">
           <DialogHeader className="text-left"><DialogTitle>{draft?.isNew ? 'New section' : `Edit ${draft?.title || ''}`}</DialogTitle></DialogHeader>
           {draft && (
             <div className="space-y-3">

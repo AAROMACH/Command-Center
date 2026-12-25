@@ -52,7 +52,7 @@ import { DEFAULT_HOLD_REASON, heldJobs, holdJobPay, reholdReleasedJob, releaseHe
 import { DISPUTE_CARDS, PAYROLL_TICKET_CARDS, disputeKindOf, firstName, isLegacyOtherReason, shortWeek, type CardContext } from '@/lib/disputes';
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
-import { fieldNationUrl, displayWorkOrderNumber, externalWorkOrderId } from '@/lib/work-order-identity';
+import { fieldNationUrl, displayWorkOrderNumber, externalWorkOrderId, normalizeExternalId } from '@/lib/work-order-identity';
 import { WorkOrderId } from '@/components/work-order-id';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -76,6 +76,8 @@ import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { PayrollTicketDecision } from '@/components/payroll-ticket-decision';
 import { adjustmentForText, updatePayAdjustment } from '@/lib/pay-adjustments';
 import { toggleVerified, unverifiedItems } from '@/lib/payroll-verify';
+import { heldPaidOnRate, itemsNeedingTotal, needsTotalPay, suggestTotalPay, type SuggestedTotal } from '@/lib/job-total-pay';
+import { FN_ROWS } from '@/lib/fn-reports';
 import { PAY_KIND_DOT, PAY_KIND_SOFT, PAY_KIND_TEXT } from '@/lib/pay-kinds';
 import { PayKindLegend, WeeklyPayBreakdown } from '@/components/pay-kind-legend';
 import { StaffPayOnLog, useStaffPayOnLog } from '@/components/staff-pay-on-log';
@@ -318,16 +320,25 @@ function HelperPayEditor({ workOrderId, leadLog, allWeeklyLogs, allTechnicians, 
  *
  * Financial formulas below are untouched — only layout/sizing changed for
  * legibility, plus a non-destructive auto-fill of the Reimb. field from
- * approved job reimbursements (see approvedReimbTotal effect).
+ * approved job reimbursements (see approvedReimbTotal effect), and of Pay on
+ * hourly / blended jobs that still hold only their rate (lib/job-total-pay).
  */
+type PayDrafts = Map<string, () => Partial<WorkOrder> | null>;
+
 function ImportedJobAudit({
     wo,
+    suggested = null,
+    drafts,
     onUpdateWorkOrder,
     approvedReimbTotal = 0,
     isLocked = false,
     commitLabel,
 }: {
     wo: WorkOrder;
+    /** Total worked out for a job that still holds only its rate. */
+    suggested?: SuggestedTotal | null;
+    /** Where Verify finds what this calculator shows, to save it in one step. */
+    drafts?: PayDrafts;
     onUpdateWorkOrder: (id: string, updates: Partial<WorkOrder>) => void;
     approvedReimbTotal?: number;
     isLocked?: boolean;
@@ -338,7 +349,13 @@ function ImportedJobAudit({
     // text — read everything as a number so every field is editable.
     const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
     const savedPay = num(wo.pay), savedReimb = num(wo.auditReimbursement), savedOverhead = num(wo.auditOverhead);
-    const [localPay, setLocalPay] = useState(savedPay);
+    // Hourly / blended with no total saved: `pay` is only the rate, so show the
+    // worked-out total, or blank when there's nothing to work it out from.
+    const missingTotal = !isLocked && needsTotalPay(wo);
+    const [typedPay, setTypedPay] = useState<number | null>(null);
+    const basePay = missingTotal ? suggested?.amount ?? 0 : savedPay;
+    const localPay = typedPay ?? basePay;
+    const canSavePay = !missingTotal || typedPay !== null || !!suggested;
     const [localReimb, setLocalReimb] = useState(savedReimb || approvedReimbTotal || 0);
     const [localOverhead, setLocalOverhead] = useState(savedOverhead);
     const prevApprovedTotal = useRef(approvedReimbTotal);
@@ -353,7 +370,8 @@ function ImportedJobAudit({
         }
     }, [approvedReimbTotal]);
 
-    const isDirty = localPay !== savedPay || localReimb !== savedReimb || localOverhead !== savedOverhead;
+    const isEdited = localPay !== basePay || localReimb !== savedReimb || localOverhead !== savedOverhead;
+    const isDirty = isEdited || missingTotal;
 
     // Dynamic Financial Projections (Local).
     // The Field Nation fee is taken off labor AND reimbursement; the tech nets
@@ -368,20 +386,26 @@ function ImportedJobAudit({
     const reimbPayout = netOfFieldNationFee(localReimb); // tech's reimbursement, net of the FN fee
     const aaromachPay = laborPayout + localOverhead;     // overhead goes back to Aaromach (added)
 
+    const updates = (): Partial<WorkOrder> => ({
+        pay: localPay,
+        auditReimbursement: localReimb,
+        auditOverhead: localOverhead,
+        // Store LABOR ONLY. Reimbursement is added once, net of fee, at the
+        // log-total level so it is never double-counted.
+        finalPay: Math.max(0, laborPayout)
+    });
     const handleCommit = () => {
-        if (isLocked) return;
-        onUpdateWorkOrder(wo.id, {
-            pay: localPay,
-            auditReimbursement: localReimb,
-            auditOverhead: localOverhead,
-            // Store LABOR ONLY. Reimbursement is added once, net of fee, at the
-            // log-total level so it is never double-counted.
-            finalPay: Math.max(0, laborPayout)
-        });
+        if (isLocked || !canSavePay) return;
+        onUpdateWorkOrder(wo.id, updates());
     };
+    useEffect(() => {
+        if (!drafts) return;
+        drafts.set(wo.id, () => (canSavePay ? updates() : null));
+        return () => { drafts.delete(wo.id); };
+    });
 
     const handleReset = () => {
-        setLocalPay(savedPay);
+        setTypedPay(null);
         setLocalReimb(savedReimb);
         setLocalOverhead(savedOverhead);
     };
@@ -401,8 +425,8 @@ function ImportedJobAudit({
                             value={localPay === 0 ? '' : localPay}
                             placeholder="0"
                             disabled={isLocked}
-                            onChange={(e) => setLocalPay(parseFloat(e.target.value) || 0)}
-                            className="h-7 w-full sm:w-20 text-xs pl-5 bg-bg-secondary font-mono font-bold border border-border-sub shadow-none focus-visible:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                            onChange={(e) => setTypedPay(e.target.value === '' && missingTotal ? null : parseFloat(e.target.value) || 0)}
+                            className="h-7 w-full sm:w-28 text-xs pl-5 bg-bg-secondary font-mono font-bold border border-border-sub shadow-none focus-visible:ring-1 disabled:opacity-50 disabled:cursor-not-allowed"
                         />
                     </div>
                 </div>
@@ -460,9 +484,17 @@ function ImportedJobAudit({
                 </div>
              </div>
 
+             {missingTotal && (
+                <p className={cn("w-full text-[11px]", suggested ? "text-text-muted" : "text-accent-gold")}>
+                    {suggested
+                        ? <>Total filled in: {suggested.note}. Check it, then {drafts ? 'Verify or Save' : 'save'}.</>
+                        : <>Only the {wo.payType === 'hourly' ? `hourly rate ($${cents(savedPay)}/hr)` : `base pay ($${cents(savedPay)})`} is on this job and no hours were found. Enter the total pay.</>}
+                </p>
+             )}
+
              {(isDirty || (commitLabel && !isLocked)) && (
                 <div className="flex items-center gap-1.5 ml-auto">
-                    {isDirty && (
+                    {isEdited && (
                         <button
                             onClick={handleReset}
                             className="h-7 px-2.5 rounded-md bg-bg-tertiary flex items-center gap-1 text-text-muted hover:text-text-primary transition-colors text-[12px] font-medium"
@@ -473,7 +505,8 @@ function ImportedJobAudit({
                     )}
                     <button
                         onClick={handleCommit}
-                        className={cn("rounded-md bg-brand-red flex items-center gap-1 text-white hover:bg-brand-red-hover transition-colors shadow-sm font-medium", commitLabel ? "h-9 px-3 text-[13px]" : "h-7 px-2.5 text-[12px]")}
+                        disabled={!canSavePay}
+                        className={cn("disabled:opacity-50 disabled:cursor-not-allowed rounded-md bg-brand-red flex items-center gap-1 text-white hover:bg-brand-red-hover transition-colors shadow-sm font-medium", commitLabel ? "h-9 px-3 text-[13px]" : "h-7 px-2.5 text-[12px]")}
                         title="Save pay changes"
                     >
                         <Save size={12}/> {commitLabel ? `${commitLabel} $${cents(laborPayout + reimbPayout)}` : 'Save'}
@@ -494,8 +527,8 @@ function ImportedJobAudit({
  * A held job from an earlier week, paid on this log. Field Nation jobs get
  * the same pay calculator as this week's jobs; others a plain amount.
  */
-function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
-    adj: PayAdjustment; wo?: WorkOrder; open: boolean; locked: boolean; onSave: (amount: number) => Promise<void>; onRehold?: () => Promise<void>;
+function HeldPaidCard({ adj, wo, suggested, open, locked, onSave, onRehold }: {
+    adj: PayAdjustment; wo?: WorkOrder; suggested?: SuggestedTotal | null; open: boolean; locked: boolean; onSave: (amount: number) => Promise<void>; onRehold?: () => Promise<void>;
 }) {
     const [editing, setEditing] = useState(open);
     useEffect(() => { if (open) setEditing(true); }, [open]);
@@ -514,7 +547,7 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
             </div>
             {!locked && !adj.paidOutAt && (editing ? (
                 isImported && wo ? (
-                    <ImportedJobAudit wo={wo} commitLabel="Save pay"
+                    <ImportedJobAudit wo={wo} suggested={suggested} commitLabel="Save pay"
                         onUpdateWorkOrder={(_id, u) => onSave(Math.max(0, Number(u.finalPay) || 0) + netOfFieldNationFee(Number(u.auditReimbursement) || 0))} />
                 ) : (
                     <div className="flex items-center gap-2">
@@ -680,6 +713,11 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
     const toggleHold = async (item: WeeklyLogItem, hold: boolean) => {
         if (!localLog) return;
         let reason = DEFAULT_HOLD_REASON;
+        if (hold && !item.isHelper && needsTotalPay(findWorkOrder(item.workOrderId))) {
+            // The hold remembers the amount, so it has to be the real one.
+            toast({ variant: 'destructive', title: 'Save the total pay first', description: 'This job still has only its rate. Save its pay, then hold it.' });
+            return;
+        }
         if (hold) {
             const r = await askText('Hold this job’s pay?', { label: 'Reason (the technician sees this)', value: DEFAULT_HOLD_REASON, confirmLabel: 'Hold pay' });
             if (r === null) return;
@@ -721,6 +759,43 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
             () => setTechSessions([]),
         );
     }, [isOpen, technician?.id]);
+    const siteHoursOf = useCallback((woId: string): number | null => {
+        const sessions = applySiteCorrections(techSessions, allJobs, technician?.id).filter(s => s.workOrderId === woId);
+        if (!sessions.length || sessions.some(s => !s.checkOutTime)) return null;
+        return Math.round(sessions.reduce((sum, s) => sum + (s.minutesWorked || 0), 0) / 60 * 100) / 100;
+    }, [techSessions, allJobs, technician?.id]);
+
+    // Field Nation's own labor figure for jobs still missing a total, when
+    // their report has been uploaded (Insights → Performance).
+    const [fnLabor, setFnLabor] = useState<Record<string, number>>({});
+    const fnLookup = useMemo(() => {
+        const ids = [...(localLog?.items || []).map(i => i.workOrderId), ...(localLog?.payAdjustments || []).map(a => a.workOrderId || '')];
+        const nums = ids.map(id => (id ? findWorkOrder(id) : undefined)).filter(needsTotalPay).map(j => normalizeExternalId(externalWorkOrderId(j)));
+        return [...new Set(nums.filter(Boolean))].sort().join(',');
+    }, [localLog, findWorkOrder]);
+    useEffect(() => {
+        if (!isOpen || !fnLookup) return;
+        let live = true;
+        Promise.all(fnLookup.split(',').map(async n => {
+            const snap = await getDoc(doc(db, FN_ROWS, n)).catch(() => null);
+            return [n, Number(snap?.data()?.labor) || 0] as const;
+        })).then(found => { if (live) setFnLabor(Object.fromEntries(found)); });
+        return () => { live = false; };
+    }, [isOpen, fnLookup]);
+
+    /** The total to fill in on a job that still holds only its rate. */
+    const suggestedTotal = (wo: WorkOrder | undefined, techHours?: number | null) => suggestTotalPay(wo, {
+        fnLabor: wo ? fnLabor[normalizeExternalId(externalWorkOrderId(wo))] : null,
+        techHours,
+        siteHours: wo ? siteHoursOf(wo.id) : null,
+    });
+    const heldTotal = (a: PayAdjustment) => suggestedTotal(a.workOrderId ? findWorkOrder(a.workOrderId) : undefined,
+        allWeeklyLogs.find(l => l.id === a.heldLogId)?.items?.find(i => i.id === a.heldItemId)?.hoursWorked);
+    const heldOnRate = (a: PayAdjustment) => heldPaidOnRate(a, a.workOrderId ? findWorkOrder(a.workOrderId) : undefined, heldTotal(a));
+    const payDrafts = useRef<PayDrafts>(new Map());
+    // Approving now would pay these for one hour (or the base) only.
+    const missingTotalCount = (localLog ? itemsNeedingTotal(localLog, findWorkOrder).length : 0) + paidHeldHere.filter(heldOnRate).length;
+
     const getHoursOnsite = useCallback((woId: string) => {
         const sessions = applySiteCorrections(techSessions, allJobs, technician?.id).filter(s => s.workOrderId === woId);
         if (sessions.length === 0) return 'TBD';
@@ -773,6 +848,10 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         }
         if (status === 'Approved' && undecidedCount > 0) {
             toast({ variant: 'destructive', title: 'Decide the flagged jobs first', description: `${undecidedCount} flagged job${undecidedCount === 1 ? '' : 's'} still need a yes or no.` });
+            return;
+        }
+        if (status === 'Approved' && missingTotalCount > 0) {
+            toast({ variant: 'destructive', title: 'Enter the total pay first', description: `${missingTotalCount} job${missingTotalCount === 1 ? ' has' : 's have'} only a rate saved. Save the pay on each, then approve.` });
             return;
         }
         if (localLog && !statusBusy) {
@@ -935,6 +1014,15 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         ).catch(() => {});
     }, [technician]);
 
+    const updateJobDoc = async (woId: string, updates: Partial<WorkOrder>) => {
+        await updateDoc(doc(db, 'assignments', woId), updates).catch(async () => {
+            await updateDoc(doc(db, 'workOrders', woId), updates).catch(async () => {
+                // Finished jobs archived to History.
+                await updateDoc(doc(db, 'activityArchive', woId), updates);
+            });
+        });
+    };
+
     const handleUpdateWorkOrder = useCallback(async (woId: string, updates: Partial<WorkOrder>) => {
         // The log may file the job under its original work-order id.
         const job = allJobs.find(j => j.id === woId);
@@ -960,14 +1048,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         }
 
         try {
-            const asmtRef = doc(db, 'assignments', woId);
-            const woRef = doc(db, 'workOrders', woId);
-            await updateDoc(asmtRef, updates).catch(async () => {
-                await updateDoc(woRef, updates).catch(async () => {
-                    // Finished jobs archived to History.
-                    await updateDoc(doc(db, 'activityArchive', woId), updates);
-                });
-            });
+            await updateJobDoc(woId, updates);
         } catch (e: any) {
             console.error("Weekly log update error", e);
         }
@@ -1007,11 +1088,25 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
 
         const item = (localLog.items || []).find(i => i.id === itemId);
         if (!item) return;
-        const toggled = toggleVerified(item);
+        let toggled = toggleVerified(item);
         if (!toggled) return; // disputed: settled elsewhere, never by this tick
 
+        // Verifying a job that still holds only its rate saves the total its
+        // calculator shows, so what was checked is what gets paid.
+        const wo = findWorkOrder(item.workOrderId);
+        let payUpdates: Partial<WorkOrder> | null = null;
+        if (toggled.isAdminReviewed && !item.isHelper && needsTotalPay(wo)) {
+            payUpdates = payDrafts.current.get(wo.id)?.() ?? null;
+            if (!payUpdates) {
+                toast({ variant: 'destructive', title: 'Enter the total pay first', description: 'This job still has only its rate, and no hours were found to work out the total.' });
+                return;
+            }
+            toggled = { ...toggled, jobPay: payUpdates.finalPay ?? 0 };
+        }
+
         const nextStatus = toggled.isAdminReviewed;
-        const updatedItems = (localLog.items || []).map(i => i.id === itemId ? toggled : i);
+        const verified = toggled;
+        const updatedItems = (localLog.items || []).map(i => i.id === itemId ? verified : i);
 
         // Flip it on screen right away; save behind it and undo if the save fails.
         const before = localLog;
@@ -1019,6 +1114,17 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
         try {
             const logRef = doc(db, 'weeklyLogs', localLog.id);
             await updateDoc(logRef, { items: updatedItems });
+            if (wo && payUpdates) {
+                const saved = payUpdates;
+                try {
+                    await updateJobDoc(wo.id, saved);
+                    setExtraJobs(prev => prev.map(j => j.id === wo.id ? { ...j, ...saved } : j));
+                    toast({ title: 'Pay saved and verified', description: `Total labor $${cents(saved.pay || 0)}.` });
+                } catch (e: any) {
+                    // The job keeps its rate, so approval stays blocked until it's saved.
+                    toast({ variant: 'destructive', title: 'Verified, but the pay was not saved', description: `Press Save on this job's pay. ${e.message}` });
+                }
+            }
 
             // The job's own audit flag — doesn't hold up the screen.
             const auditUpdates = {
@@ -1339,7 +1445,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
     // never blocks approving or paying out the rest of the week.
     const auditCompleteCount = (localLog?.items || []).filter(i => (i.isAdminReviewed && i.confirmationStatus !== 'disputed') || !!i.payHold).length + (localLog?.missingAssignmentReports || []).filter(isReportDecided).length;
     const isManifestFullyAudited = auditCompleteCount === totalJobsCount && totalJobsCount > 0;
-    const canApproveNow = isManifestFullyAudited && undecidedCount === 0;
+    const canApproveNow = isManifestFullyAudited && undecidedCount === 0 && missingTotalCount === 0;
 
 
     // ── Flagged-job cards ─────────────────────────────────────────────────
@@ -1558,7 +1664,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                     <p className="text-[12px] font-medium text-text-muted">Pay</p>
                     {isImported && wo ? (
                         <>
-                            <ImportedJobAudit wo={wo} onUpdateWorkOrder={handleUpdateWorkOrder} approvedReimbTotal={approvedReimbTotal} isLocked={isLogLockedForEdit} />
+                            <ImportedJobAudit wo={wo} suggested={suggestedTotal(wo, item.hoursWorked)} onUpdateWorkOrder={handleUpdateWorkOrder} approvedReimbTotal={approvedReimbTotal} isLocked={isLogLockedForEdit} />
                             <p className="text-[11px] text-text-muted">Changed the pay? Press Save in the pay box first.</p>
                         </>
                     ) : (
@@ -2141,7 +2247,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                                     onSaved={items => setLocalLog(prev => prev ? { ...prev, items } : prev)} />
                                                             ) : isImported && wo ? (
                                                                 <div className="border-t border-border-sub/40 pt-2">
-                                                                    <ImportedJobAudit wo={wo} onUpdateWorkOrder={handleUpdateWorkOrder} approvedReimbTotal={approvedReimbTotal} isLocked={isLogLockedForEdit} />
+                                                                    <ImportedJobAudit wo={wo} suggested={suggestedTotal(wo, item.hoursWorked)} drafts={payDrafts.current} onUpdateWorkOrder={handleUpdateWorkOrder} approvedReimbTotal={approvedReimbTotal} isLocked={isLogLockedForEdit} />
                                                                 </div>
                                                             ) : (
                                                                 <div className="flex items-center gap-6 px-3 py-2 rounded-md bg-bg-tertiary/30 border border-border-sub">
@@ -2209,7 +2315,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                                 <p className="text-[12px] text-text-muted">Not done this week. Each was held from an earlier week and is paid out on this week’s log.</p>
                                                 {paidHeldHere.map(a => (
                                                     <HeldPaidCard key={a.id} adj={a} wo={a.workOrderId ? findWorkOrder(a.workOrderId) : undefined}
-                                                        open={justPaidId === a.id} locked={isLogLockedForEdit} onSave={amount => saveHeldPay(a, amount)} onRehold={() => reholdHere(a)} />
+                                                        suggested={heldTotal(a)} open={justPaidId === a.id || heldOnRate(a)} locked={isLogLockedForEdit} onSave={amount => saveHeldPay(a, amount)} onRehold={() => reholdHere(a)} />
                                                 ))}
                                             </div>
                                         )}
@@ -2322,7 +2428,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                 {canApproveLog && (
                                     <Button
                                         disabled={!canApproveNow || !!statusBusy}
-                                        title={canApproveNow ? undefined : undecidedCount ? 'Answer every flagged job under Needs a decision first' : 'Verify every job before approving'}
+                                        title={canApproveNow ? undefined : undecidedCount ? 'Answer every flagged job under Needs a decision first' : isManifestFullyAudited ? 'Some jobs have only a rate saved. Save their total pay first' : 'Verify every job before approving'}
                                         className={cn(
                                             "w-full sm:w-auto order-1 sm:order-4 h-10 px-6 sm:px-8 shadow-sm transition-all",
                                             canApproveNow ? "bg-brand-red hover:bg-brand-red-hover" : "bg-bg-tertiary text-text-muted cursor-not-allowed border border-border-sub"
@@ -2332,6 +2438,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                                         {statusBusy === 'Approved' ? <Loader2 size={16} className="mr-2 animate-spin"/> : <Check size={16} className="mr-2"/>}
                                         {statusBusy === 'Approved' ? 'Approving…' : undecidedCount > 0
                                             ? `Decide the ${undecidedCount} flagged job${undecidedCount === 1 ? '' : 's'} first`
+                                            : isManifestFullyAudited && missingTotalCount > 0 ? `Save total pay on ${missingTotalCount} job${missingTotalCount === 1 ? '' : 's'} first`
                                             : isManifestFullyAudited ? 'Approve log' : `Verify ${totalJobsCount - auditCompleteCount} more to approve`}
                                     </Button>
                                 )}

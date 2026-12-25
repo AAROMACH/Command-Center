@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { format, parseISO, differenceInDays } from 'date-fns';
 import Link from 'next/link';
 import { mergeJobs } from '@/lib/jobs';
+import { displayDate } from '@/lib/display-date';
 
 const CDOC_TYPE_LABELS: Record<string, string> = {
     contract: 'Contract', blueprint: 'Blueprint', compliance: 'Compliance',
@@ -243,7 +244,7 @@ export default function SiteDetailPage() {
                                 <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-3 rounded-xl border border-border-sub bg-bg-secondary hover:border-brand-red/30 transition-colors mb-2 group">
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-primary truncate group-hover:text-brand-red transition-colors">{wo.title || wo.description}</p>
-                                        <p className="text-[11px] text-text-muted">{wo.scheduleDate} · {wo.projectType}</p>
+                                        <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')} · {wo.projectType}</p>
                                     </div>
                                     <StatusBadge kind="job" value={wo.status} className="ml-2" />
                                 </Link>
@@ -263,7 +264,7 @@ export default function SiteDetailPage() {
                                 <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-2.5 rounded-lg border border-border-sub bg-bg-secondary/50 hover:bg-bg-secondary transition-colors mb-1.5 group">
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-secondary truncate group-hover:text-brand-red transition-colors">{wo.title || wo.description}</p>
-                                        <p className="text-[11px] text-text-muted">{wo.scheduleDate}</p>
+                                        <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')}</p>
                                     </div>
                                     <StatusBadge kind="job" value="completed" label="Done" />
                                 </Link>

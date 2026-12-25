@@ -35,7 +35,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ArrowLeft, Receipt, Search, ChevronDown, ChevronRight, DollarSign, CheckCircle, Clock, X, Download, Plus, SlidersHorizontal, MergeIcon, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, parseISO, isWithinInterval } from 'date-fns';
-import type { Technician, WeeklyLog, WeeklyLogItem, WorkOrder, FinancialRecord } from '@/lib/types';
+import type { Technician, WeeklyLog, WeeklyLogItem, WorkOrder, FinancialRecord, PayrollDispute } from '@/lib/types';
+import { displayDate } from '@/lib/display-date';
 import { getSubroles, isClient, isSuperAdmin } from '@/lib/permissions';
 import { mergeJobs, parseLocalDate } from '@/lib/jobs';
 import { effectiveJobPay, computeWeeklyLogSettlement, computeWeeklyLogPay, type WeeklyLogPay } from '@/lib/payroll';
@@ -54,7 +55,7 @@ import { WagesButton } from '@/components/wages-dialog';
 import { PayrollReviewDialog } from '@/app/admin/financials/components/payroll-review-dialog';
 import { JobDetailDialog } from '@/components/job-detail-dialog';
 import { displayWorkOrderNumber } from '@/lib/work-order-identity';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
 import { EmptyState } from '@/components/empty-state';
 import { SearchField } from '@/components/search-field';
@@ -98,8 +99,20 @@ export default function PayrollAuditPage() {
     return <Suspense fallback={null}><PayrollAuditPageContent /></Suspense>;
 }
 
+const AUDIT_TABS = ['weekly', 'projects', 'history', 'staff', 'corrections'];
+const DISPUTE_REASON: Record<PayrollDispute['reason'], string> = { incorrect_pay: 'Incorrect pay', missing_reimbursement: 'Missing reimbursement', missing_job: 'Missing job' };
+
 function PayrollAuditPageContent() {
     const router = useRouter();
+    // ?tab= from an alert or the dashboard. "adjustments" is the old name.
+    const tabParam = useSearchParams().get('tab');
+    const [auditTab, setAuditTab] = useState('weekly');
+    useEffect(() => {
+        const want = tabParam === 'adjustments' ? 'corrections' : tabParam;
+        if (want && AUDIT_TABS.includes(want)) setAuditTab(want);
+    }, [tabParam]);
+    const [reviewTab, setReviewTab] = useState<'post-approval' | undefined>();
+    const [openDisputes, setOpenDisputes] = useState<PayrollDispute[]>([]);
     const [technicians, setTechnicians] = useState<Technician[]>([]);
     const [weeklyLogs, setWeeklyLogs] = useState<WeeklyLog[]>([]);
     const [logsReady, setLogsReady] = useState(false);
@@ -214,7 +227,10 @@ function PayrollAuditPageContent() {
         const unsubEntries = onSharedSnapshot('staffPayEntries', snap => {
             setStaffPayEntries(snap.docs.map(d => ({ ...d.data(), id: d.id } as StaffPayEntry)));
         }, () => setStaffPayEntries([]));
-        return () => { unsubT(); unsubL(); unsubAdj(); unsubWO(); unsubAsmt(); unsubPlans(); unsubEntries(); };
+        const unsubDisputes = onSnapshot(query(collection(db, 'payrollDisputes'), where('status', '==', 'open')), snap => {
+            setOpenDisputes(snap.docs.map(d => ({ ...d.data(), id: d.id } as PayrollDispute)).sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')));
+        }, () => setOpenDisputes([]));
+        return () => { unsubT(); unsubL(); unsubAdj(); unsubWO(); unsubAsmt(); unsubPlans(); unsubEntries(); unsubDisputes(); };
     }, []);
 
     // The open log is kept in the address (?log=<id>) so a refresh reopens it.
@@ -225,7 +241,7 @@ function PayrollAuditPageContent() {
             window.history.replaceState(window.history.state, '', url.toString());
         } catch { /* address unchanged */ }
     };
-    const openReview = (log: WeeklyLog) => { setReviewLog(log); setReviewOpen(true); setLogParam(log.id); };
+    const openReview = (log: WeeklyLog, tab?: 'post-approval') => { setReviewTab(tab); setReviewLog(log); setReviewOpen(true); setLogParam(log.id); };
     const setReviewOpenAndUrl = (open: boolean) => { setReviewOpen(open); if (!open) setLogParam(null); };
     useRecordLink('log', weeklyLogs, logsReady, log => {
         setReviewLog(log); setReviewOpen(true);
@@ -904,14 +920,14 @@ function PayrollAuditPageContent() {
             </AlertDialog>
 
             {/* Tabs */}
-            <Tabs defaultValue="weekly" className="w-full">
+            <Tabs value={auditTab} onValueChange={setAuditTab} className="w-full">
                 <TabsList className="border-b border-border-sub bg-transparent rounded-none h-auto p-0 gap-x-4 sm:gap-8 justify-start mb-4 w-full sm:w-auto">
                     {[
                         { value: 'weekly', label: 'Weekly', count: filteredLogs.length },
                         { value: 'projects', label: 'Project timesheets', short: 'Projects', count: 0 },
                         { value: 'history', label: 'Paystub history', short: 'Paystubs', count: approvedLogsByTech.length },
                         { value: 'staff', label: 'Staff bank', short: 'Staff bank', count: 0 },
-                        { value: 'corrections', label: 'Adjustments & holds', short: 'Corrections', count: adjustments.length + heldCount },
+                        { value: 'corrections', label: 'Adjustments & holds', short: 'Corrections', count: adjustments.length + heldCount + openDisputes.length },
                     ].map(t => (
                         <TabsTrigger key={t.value} value={t.value} className="tab-underline">
                             {'short' in t ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}
@@ -1100,6 +1116,30 @@ function PayrollAuditPageContent() {
                     outside their logs?" meant checking two. Both are money
                     payroll has moved deliberately, so they read together. */}
                 <TabsContent value="corrections" className="m-0 space-y-6">
+                    {openDisputes.length > 0 && (
+                        <section className="space-y-3">
+                            <div className="flex items-center gap-2 border-b border-border-sub pb-2">
+                                <AlertTriangle size={13} className="text-brand-red" />
+                                <h3 className="text-[13px] font-semibold text-text-primary">Waiting for your answer ({openDisputes.length})</h3>
+                                <span className="text-[11px] text-text-muted">Pay a technician disputed after the log was approved</span>
+                            </div>
+                            <ul className="space-y-2">
+                                {openDisputes.map(d => {
+                                    const log = weeklyLogs.find(l => l.id === d.weeklyLogId);
+                                    return (
+                                        <li key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border-main bg-bg-secondary px-4 py-3">
+                                            <div className="min-w-0 flex-1 basis-[220px]">
+                                                <p className="text-[13px] font-semibold text-text-primary">{d.techName || 'Technician'} · {DISPUTE_REASON[d.reason] || 'Dispute'}</p>
+                                                <p className="text-[12px] text-text-muted">Week of {displayDate(d.weekOf)}{d.workOrderId ? ` · ${d.workOrderId.toUpperCase()}` : ''} · sent {displayDate(d.createdAt)}</p>
+                                                {d.notes && <p className="mt-1 text-[13px] text-text-secondary break-words">“{d.notes}”</p>}
+                                            </div>
+                                            <Button size="sm" className="h-9" disabled={!log} onClick={() => { if (log) openReview(log, 'post-approval'); }}>{log ? 'Review' : logsReady ? 'Log not found' : 'Loading…'}</Button>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </section>
+                    )}
                     <section className="space-y-4">
                     <div className="flex items-center gap-2 border-b border-border-sub pb-2">
                         <Plus size={13} className={PAY_KIND_TEXT.adjustment} />
@@ -1315,6 +1355,7 @@ function PayrollAuditPageContent() {
                     isOpen={reviewOpen}
                     setIsOpen={setReviewOpenAndUrl}
                     log={reviewLog}
+                    initialTab={reviewTab}
                     technician={technicians.find(t => t.id === reviewLog.techId)}
                     missions={missions}
                     allTechnicians={technicians}

@@ -280,28 +280,36 @@ export function DispatchPageClient() {
         
         const client = technicians.find(t => t.clientCompany === order.clientName);
         if (client) {
-            await NotificationService.notify(
+            NotificationService.notify(
                 client.id, 
-                "New Assignment Staged", 
-                `A new work order [${order.title}] has been created for your site at ${order.location}.`,
+                "New job", 
+                `We created a job for you: ${order.title}, at ${order.location}.`,
                 { id: order.id, type: 'assignment' },
                 { portal: 'client' }
-            );
+            ).catch(() => {});
         }
     } catch (e: any) {
         toast({ variant: "destructive", title: "Save failed", description: e.message });
+        return false;
     }
   };
 
-  const handleImportOrders = async (newOrders: WorkOrder[]) => {
+  const handleImportOrders = async (orders: WorkOrder[]) => {
     // Each job's Field Nation fee from its buyer (16.35% where the buyer carries
     // the OAI charge, else 15.85%) — lib/fn-fees.
     const feeCfg = await loadFnFeeConfig();
-    newOrders.forEach(order => {
-        setDoc(doc(db, 'workOrders', order.id), { ...sanitize(order), source: 'Imported', fieldNationFeeRate: feeRateForBuyer(order.clientName, feeCfg) })
-            .catch(e => console.error("Import error", e));
-    });
-    toast({ title: "Import complete", description: `${newOrders.length} job${newOrders.length === 1 ? '' : 's'} imported.` });
+    const results = await Promise.allSettled(orders.map(order =>
+        setDoc(doc(db, 'workOrders', order.id), { ...sanitize(order), source: 'Imported', fieldNationFeeRate: feeRateForBuyer(order.clientName, feeCfg) })));
+    // Count and record only what was really saved.
+    const newOrders = orders.filter((_, i) => results[i].status === 'fulfilled');
+    const failed = orders.filter((_, i) => results[i].status === 'rejected');
+    results.forEach(r => { if (r.status === 'rejected') console.error('Import error', r.reason); });
+    if (failed.length) {
+        toast({ variant: 'destructive', title: `${failed.length} of ${orders.length} jobs not imported`,
+            description: `Import these again: ${failed.slice(0, 5).map(o => o.title || o.id).join(', ')}${failed.length > 5 ? `, and ${failed.length - 5} more` : ''}.` });
+    } else {
+        toast({ title: "Import complete", description: `${newOrders.length} job${newOrders.length === 1 ? '' : 's'} imported.` });
+    }
     // One record per import so App Activity can show who imported how many
     // jobs and when.
     if (newOrders.length > 0) {
@@ -333,14 +341,15 @@ export function DispatchPageClient() {
         
         // Logged by an admin, so the other admins get an in-app heads-up only
         // (the server leaves out whoever logged it).
-        await NotificationService.notifyAdmins(
+        NotificationService.notifyAdmins(
             "New service request",
             `${request.clientName} — ${request.location}. Logged by dispatch.`,
             { id: request.id, type: 'request' },
             { inAppOnly: true }
-        );
+        ).catch(() => {});
     } catch (e: any) {
         toast({ variant: "destructive", title: "Save failed", description: e.message });
+        return false;
     }
   };
 

@@ -271,8 +271,8 @@ export function AlertBand() {
           text: `${activeWeeklyLogs.length} log${activeWeeklyLogs.length > 1 ? 's' : ''} pending`,
           description: `Technicians have submitted weekly logs that need review and approval.`,
           icon: FileCheck,
-          actionPath: '/admin/financials?tab=payroll',
-          actionLabel: 'Payroll'
+          actionPath: '/admin/payroll/audit?tab=weekly',
+          actionLabel: 'Review logs'
         });
       }
 
@@ -307,7 +307,7 @@ export function AlertBand() {
           text: `${activePayrollDisputes.length} payroll dispute${activePayrollDisputes.length > 1 ? 's' : ''}`,
           description: `Technicians have disputed a job or log after payout. Review them to resolve the difference.`,
           icon: AlertTriangle,
-          actionPath: '/admin/payroll/audit?tab=adjustments',
+          actionPath: '/admin/payroll/audit?tab=corrections',
           actionLabel: 'Review disputes'
         });
       }

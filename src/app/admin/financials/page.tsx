@@ -65,7 +65,10 @@ export default function FinancialsPage() {
     const [reimScope, setReimScope] = useSessionState<'job' | 'manual'>('admin/financials:reimScope', 'job');
     const [reimStatusFilter, setReimStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'paid'>('all');
     const [searchQuery, setSearchQuery] = useSessionState('admin/financials:searchQuery', "");
-    const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'summary');
+    const [activeTab, setActiveTab] = useState(() => {
+        const t = searchParams.get('tab') || '';
+        return ['summary', 'invoices', 'reimbursements'].includes(t) ? t : 'summary';
+    });
 
     
     const [isClosePeriodOpen, setIsClosePeriodOpen] = useState(false);

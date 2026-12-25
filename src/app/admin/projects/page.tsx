@@ -97,7 +97,8 @@ export default function ProjectsPage() {
           description: `${newProject.name} is ready to staff.`,
         });
     } catch (e: any) {
-        toast({ variant: "destructive", title: "Creation Failed", description: e.message });
+        toast({ variant: "destructive", title: "Could not create project", description: e.message });
+        return false;
     }
   };
 

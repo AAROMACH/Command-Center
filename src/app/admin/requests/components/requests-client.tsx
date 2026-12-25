@@ -82,6 +82,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { LiveRequestTracker } from '@/components/request-tracker';
 import { PriceDocEditor, type PriceDocResult } from '@/components/price-doc-editor';
 import { createQuoteFromEditor } from '@/lib/quote-actions';
+import { useBusy } from '@/hooks/use-busy';
 
 type RequestsClientProps = {
     requests: ServiceRequest[];
@@ -264,7 +265,8 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
         }
     };
 
-    const executeConversion = async () => {
+    const { busy, run } = useBusy();
+    const executeConversion = () => run(async () => {
         if (!selectedRequest || !conversionType || !conversionTitle.trim()) return;
 
         const docRef = doc(db, 'clientRequests', selectedRequest.id);
@@ -312,6 +314,8 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                 const newProject: any = {
                     name: conversionTitle.trim(),
                     client: selectedRequest.clientName,
+                    requestId: selectedRequest.id,
+                    ...(selectedRequest.clientId ? { clientId: selectedRequest.clientId } : {}),
                     location: selectedRequest.location,
                     status: 'active',
                     startDate: today,
@@ -344,7 +348,7 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Conversion failed', description: e.message });
         }
-    };
+    });
 
     const VerifyToggle = ({ field, label }: { field: string, label: string }) => (
         <button 
@@ -988,11 +992,11 @@ export function RequestsClient({ requests = [], workOrders = [], isHistory = fal
                     <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default flex gap-3">
                         <Button variant="outline" onClick={() => setIsConversionDialogOpen(false)} className="flex-1 uppercase font-bold text-[10px] tracking-wider h-11">Cancel</Button>
                         <Button 
-                            disabled={!conversionTitle.trim()}
-                            onClick={executeConversion} 
+                            onClick={executeConversion}
+                            disabled={busy || !conversionTitle.trim()}
                             className="flex-1 bg-brand-red hover:bg-brand-red-hover uppercase font-bold text-[10px] tracking-wider h-11 text-white shadow-lg"
                         >
-                            <CheckCircle2 size={16} className="mr-2" /> Create
+                            <CheckCircle2 size={16} className="mr-2" /> {busy ? 'Creating…' : 'Create'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

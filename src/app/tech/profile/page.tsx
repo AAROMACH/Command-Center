@@ -36,6 +36,7 @@ import { auditFieldChange } from '@/lib/audit';
 import { getSubroles, isTech as isTechRole, SUBROLE_DEFINITIONS } from '@/lib/permissions';
 import { resolveNotificationPrefs, withNotificationPref } from '@/lib/notification-prefs';
 import { hasW9OnFile } from '@/lib/accounting-readiness';
+import { useBusy } from '@/hooks/use-busy';
 
 const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
 type DaySlot = { on: boolean; start: string; end: string };
@@ -285,11 +286,17 @@ export default function TechProfilePage() {
         }
     };
 
-    const handleTimeOffSubmit = async () => {
+    const { busy: sendingTimeOff, run: runTimeOff } = useBusy();
+    const handleTimeOffSubmit = () => runTimeOff(async () => {
         if (!timeOffForm.startDate || !timeOffForm.endDate || !timeOffForm.reason) {
-            toast({ variant: 'destructive', title: 'Missing details', description: 'Please fill in all required fields.' });
+            toast({ variant: 'destructive', title: 'Missing details', description: `Still needed: ${[!timeOffForm.startDate && 'start date', !timeOffForm.endDate && 'end date', !timeOffForm.reason && 'reason'].filter(Boolean).join(', ')}.` });
             return;
         }
+        if (timeOffForm.endDate < timeOffForm.startDate) {
+            toast({ variant: 'destructive', title: 'Check the dates', description: 'The end date is before the start date.' });
+            return;
+        }
+        try {
         const id = await createDocId(ID_PREFIXES.TIME_OFF_REQUEST);
         const newRequest: TimeOffRequest = {
             id,
@@ -307,7 +314,10 @@ export default function TechProfilePage() {
         toast({ title: 'Request submitted', description: 'Your time-off request is pending review.' });
         setIsTimeOffDialogOpen(false);
         setTimeOffForm({ type: 'Vacation', startDate: '', endDate: '', reason: '' });
-    };
+        } catch (e: any) {
+            toast({ variant: 'destructive', title: 'Request not sent', description: e.message });
+        }
+    });
 
     if (!mounted) return <PageLoading label="Loading your profile…" />;
 
@@ -792,7 +802,7 @@ export default function TechProfilePage() {
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setIsTimeOffDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleTimeOffSubmit}>Submit request</Button>
+                        <Button onClick={handleTimeOffSubmit} disabled={sendingTimeOff}>{sendingTimeOff ? 'Sending…' : 'Submit request'}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

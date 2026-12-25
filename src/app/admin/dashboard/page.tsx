@@ -202,7 +202,7 @@ export default function DashboardPage() {
             if (n > 0) items.push({ id, n, text: `${n} ${n === 1 ? one : many}`, detail, href });
         };
         add('disputes', openDisputes.length, 'payroll dispute', 'payroll disputes',
-            'A tech disputed pay on a log that was already sent.', '/admin/payroll/audit');
+            'A tech disputed pay on a log that was already sent.', '/admin/payroll/audit?tab=corrections');
         const submitted = weeklyLogs.filter(l => l.status === 'Submitted');
         add('disputed-items', submitted.reduce((n, l) => n + (l.items || []).filter(i => i.confirmationStatus === 'disputed' && !i.resolution).length, 0),
             'flagged job waiting for a decision', 'flagged jobs waiting for a decision', 'Payroll decides yes or no before approving the log.', '/admin/payroll/audit');
@@ -929,7 +929,7 @@ export default function DashboardPage() {
                                                         <p className="text-[10px] text-text-secondary leading-tight mt-1 line-clamp-1 ">&quot;{log.unsubmitReason}&quot;</p>
                                                     </div>
                                                 </div>
-                                                <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/financials?tab=payroll'); }}>Review payroll</Button>
+                                                <Button size="sm" variant="ghost" className="h-8" onClick={() => { setIsPendingDialogOpen(false); router.push('/admin/payroll/audit'); }}>Review payroll</Button>
                                             </div>
                                         );
                                     })}

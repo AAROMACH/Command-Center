@@ -35,6 +35,7 @@ import { cn } from '@/lib/utils';
 import { ID_PREFIXES } from '@/lib/constants';
 import { createDocId } from '@/lib/generateId';
 import { useDirectory } from '@/hooks/use-directory';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -48,7 +49,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type NewProjectDialogProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  onSave: (project: Project) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (project: Project) => void | boolean | Promise<void | boolean>;
 };
 
 export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialogProps) {
@@ -199,8 +201,12 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     });
   };
 
-  const handleSave = async () => {
-    if (!formData.name || !formData.client || !formData.location) return;
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
+    if (!formData.name || !formData.client || !formData.location) {
+      toast({ variant: 'destructive', title: 'Missing details', description: `Still needed: ${[!formData.name && 'project name', !formData.client && 'client', !formData.location && 'location'].filter(Boolean).join(', ')}.` });
+      return;
+    }
 
     try {
     const validation = validateProjectWindows(windows, []);
@@ -222,7 +228,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
         : clientByName(dir.clients, formData.client) ? { clientId: clientByName(dir.clients, formData.client)!.id } : {}),
     } as Project;
 
-    onSave(newProject);
+    if ((await onSave(newProject)) === false) return;
     setWindows([]);
     setIsOpen(false);
     setFormData({
@@ -241,7 +247,7 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
     }
-  };
+  });
 
   return (
     <>
@@ -257,9 +263,9 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
             <DialogHeader className="p-6 pb-2 text-left">
               <div className="flex items-center gap-2 mb-1 text-left">
                 <Building2 className="text-brand-red h-5 w-5" />
-                <DialogTitle className="text-lg font-bold text-text-primary">Create Record</DialogTitle>
+                <DialogTitle className="text-lg font-bold text-text-primary">New project</DialogTitle>
               </div>
-              <DialogDescription className="text-xs font-bold text-text-muted text-left">Create a new high-fidelity project entry in the system.</DialogDescription>
+              <DialogDescription className="text-xs font-bold text-text-muted text-left">Set up the client, site and dates. You can add phases and staff next.</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-6 px-6 py-4 text-left">
@@ -412,9 +418,9 @@ export function NewProjectDialog({ isOpen, setIsOpen, onSave }: NewProjectDialog
 
             <DialogFooter className="bg-bg-tertiary/30 -mx-6 -mb-6 p-6 border-t border-border-default mt-4">
               <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-              <Button onClick={handleSave} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
                 <Check size={16} className="mr-2" />
-                Create Record
+                {busy ? 'Saving…' : 'Create project'}
               </Button>
             </DialogFooter>
           </DialogContent>

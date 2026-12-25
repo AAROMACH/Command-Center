@@ -98,6 +98,7 @@ import { ID_PREFIXES } from '@/lib/constants';
 import { NotificationService } from '@/lib/notification-service';
 import { techDisplayName } from '@/lib/utils';
 import { TECH_DISPUTE_OPTIONS, DISPUTE_CARDS, decisionText, disputeKindOf, isLegacyOtherReason } from '@/lib/disputes';
+import { displayDate } from '@/lib/display-date';
 
 
 // Sortable timestamp for a job's scheduled date + time. Accepts ISO
@@ -1608,7 +1609,7 @@ function JobAuditCard({ item, isLocked, workOrders, reimbursements, canAddReimbu
                             </div>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 mt-1 text-[12px] text-text-muted text-left">
                                 <span className="flex items-center gap-1.5 text-left"><MapPin size={12} className="text-brand-red shrink-0"/> {formatCityState(shown.location)}</span>
-                                <span className="flex items-center gap-1.5 text-left"><CalendarIcon size={12} className="shrink-0"/> {shown.scheduleDate}{shown.scheduleTime ? ` · ${shown.scheduleTime}` : ''}</span>
+                                <span className="flex items-center gap-1.5 text-left"><CalendarIcon size={12} className="shrink-0"/> {displayDate(shown.scheduleDate, 'TBD')}{shown.scheduleTime ? ` · ${shown.scheduleTime}` : ''}</span>
                                 <span className="id-text text-left">{shown.id.toUpperCase()}</span>
                                 {isImported(shown) && externalWorkOrderId(shown) && (
                                     <a

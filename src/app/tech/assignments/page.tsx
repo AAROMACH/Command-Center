@@ -705,7 +705,7 @@ export default function TechAssignmentsPage() {
                                     </div>
                                     <div className="flex items-center gap-1.5 justify-end">
                                         <CalendarIcon size={13} className="text-text-muted shrink-0" />
-                                        <span>{wo.scheduleDate}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</span>
+                                        <span>{displayDate(wo.scheduleDate, 'TBD')}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</span>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex items-center justify-between gap-2">
@@ -778,7 +778,7 @@ export default function TechAssignmentsPage() {
                                             </td>
                                             <td>
                                                 <div className="text-center">
-                                                  <div className="text-xs text-text-secondary">{wo.scheduleDate}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</div>
+                                                  <div className="text-xs text-text-secondary">{displayDate(wo.scheduleDate, 'TBD')}{wo.scheduleTime ? ` · ${wo.scheduleTime}` : ''}</div>
                                                   <div className="mt-1">
                                                     <Badge variant="active" className="text-[10px] uppercase tracking-wide">
                                                         <FileCheck size={12} className="mr-1"/>

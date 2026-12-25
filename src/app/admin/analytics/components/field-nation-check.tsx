@@ -15,6 +15,7 @@ import { saveFnRows } from '@/lib/fn-reports';
 import { learnFromReport, stampActualFees } from '@/lib/fn-fees';
 import { useAuth } from '@/contexts/auth-context';
 import { useToast } from '@/hooks/use-toast';
+import { displayDate } from '@/lib/display-date';
 
 const money = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n || 0);
 const signed = (n: number, f: (x: number) => string) => (n > 0 ? '+' : n < 0 ? '−' : '') + f(Math.abs(n));
@@ -194,7 +195,7 @@ export function FieldNationCheck() {
                     {result.appOnly.map(a => (
                       <TableRow key={a.job.id}>
                         <TableCell className="font-mono text-[12px]">{a.job.externalWorkOrderId || a.job.id}</TableCell>
-                        <TableCell className="text-[12px]">{a.job.scheduleDate}</TableCell>
+                        <TableCell className="text-[12px]">{displayDate(a.job.scheduleDate, 'TBD')}</TableCell>
                         <TableCell className="text-[12px]">{a.job.clientName}</TableCell>
                         <TableCell className="text-[12px]">{a.techName || '—'}</TableCell>
                         <TableCell className="text-right font-mono text-[12px]">{money(a.job.pay || 0)}</TableCell>

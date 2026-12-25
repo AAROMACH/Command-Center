@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { PAY_TYPE_LABELS } from '@/lib/constants';
 import { normalizeExternalId } from '@/lib/work-order-identity';
+import { displayDate } from '@/lib/display-date';
 
 // A record the importer can match a parsed row against — anything in the app
 // that already carries an external work order number (active/assigned/completed
@@ -398,7 +399,7 @@ export function ImportJobsDialog({ isOpen, setIsOpen, onImport, existingOrders, 
                                   Matched {job.match.label} in {job.match.where}
                                   {job.match.status ? ` · status: ${job.match.status}` : ''}
                                   {job.match.techName ? ` · ${job.match.techName}` : ''}
-                                  {job.match.scheduleDate ? ` · ${job.match.scheduleDate}` : ''}
+                                  {job.match.scheduleDate ? ` · ${displayDate(job.match.scheduleDate, 'TBD')}` : ''}
                                 </p>
                               </div>
                             )}

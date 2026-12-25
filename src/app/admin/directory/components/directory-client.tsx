@@ -253,10 +253,11 @@ export function DirectoryClient({ technicians: personnel, timeOffRequests, workO
             }
             toast({
                 title: "Person added",
-                description: `${newPerson.name} has been successfully registered.`
+                description: `${newPerson.name} is in the Directory.`
             });
         } catch (e: any) {
             toast({ variant: "destructive", title: "Could not add person", description: e.message });
+            return false;
         }
     };
 

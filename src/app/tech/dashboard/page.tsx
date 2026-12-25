@@ -54,6 +54,7 @@ import { cn } from '@/lib/utils';
 import { canConfirm, canStartTrip, canCheckIn, canCheckOut, canComplete, canPause, canResume } from '@/lib/trip-flow';
 import { useHelperLogSync } from '@/hooks/use-helper-log-sync';
 import { techDisplayName } from '@/lib/utils';
+import { displayDate } from '@/lib/display-date';
 
 export default function TechDashboardPage() {
     const { user: tech, hasPermission } = useAuth();
@@ -201,7 +202,7 @@ export default function TechDashboardPage() {
                                             <MapPin size={12} className="text-brand-red"/> {activeJob.location}
                                         </p>
                                         <p className="text-[12px] text-text-muted flex items-center gap-1.5 text-left">
-                                            <CalendarIcon size={12} className="text-accent-gold"/> {activeJob.scheduleDate}
+                                            <CalendarIcon size={12} className="text-accent-gold"/> {displayDate(activeJob.scheduleDate, 'TBD')}
                                         </p>
                                         <p className="text-[12px] text-text-muted flex items-center gap-1.5 text-left">
                                             <Clock size={12} className="text-accent-gold"/> {activeJob.scheduleTime}

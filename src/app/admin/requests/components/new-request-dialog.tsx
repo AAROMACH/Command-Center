@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils';
 import { createDocId } from '@/lib/generateId';
 import { ID_PREFIXES } from '@/lib/constants';
 import { useLiveUsers } from '@/hooks/use-live-users';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -43,7 +44,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type NewRequestDialogProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  onSave: (request: ServiceRequest) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (request: ServiceRequest) => void | boolean | Promise<void | boolean>;
 };
 
 export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialogProps) {
@@ -189,12 +191,13 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
     });
   };
 
-  const handleSave = async () => {
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
     if (!formData.clientName || !formData.location || !formData.description) {
       toast({
         variant: "destructive",
         title: "Missing details",
-        description: "Please populate all critical fields.",
+        description: `Still needed: ${[!formData.clientName && 'client', !formData.location && 'location', !formData.description && 'scope of request'].filter(Boolean).join(', ')}.`,
       });
       return;
     }
@@ -208,13 +211,14 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
         imageUrls: images,
         documentUrls: docs,
       };
-      onSave(newRequest);
+      // Kept open when the save fails, so nothing typed is lost.
+      if ((await onSave(newRequest)) === false) return;
       setIsOpen(false);
       handleReset();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
     }
-  };
+  });
 
   const handleReset = () => {
     setFormData({
@@ -448,8 +452,8 @@ export function NewRequestDialog({ isOpen, setIsOpen, onSave }: NewRequestDialog
             <div className="flex-1">
               <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-2 text-center md:text-left">Next step</p>
               <div className="grid grid-cols-1">
-                <Button type="button" onClick={handleSave} className="h-11 text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red-hover shadow-lg">
-                  <SquarePlus size={14} className="mr-2" /> Create request
+                <Button type="button" onClick={handleSave} disabled={busy} className="h-11 text-[10px] uppercase font-bold tracking-wider bg-brand-red hover:bg-brand-red-hover shadow-lg">
+                  <SquarePlus size={14} className="mr-2" /> {busy ? 'Saving…' : 'Create request'}
                 </Button>
               </div>
             </div>

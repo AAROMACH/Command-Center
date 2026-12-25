@@ -93,6 +93,8 @@ type PayrollReviewDialogProps = {
     allWeeklyLogs?: WeeklyLog[];
     staffBankLogId: string | null;
     onStatusChange: (logId: string, status: WeeklyLog['status'], total?: number) => void;
+    /** Open on a pay dispute sent after approval. */
+    initialTab?: 'post-approval';
 };
 
 /**
@@ -529,7 +531,7 @@ function HeldPaidCard({ adj, wo, open, locked, onSave, onRehold }: {
     );
 }
 
-export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, technician, missions, allTechnicians = [], allWeeklyLogs = [], staffBankLogId, onStatusChange }: PayrollReviewDialogProps) {
+export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, technician, missions, allTechnicians = [], allWeeklyLogs = [], staffBankLogId, onStatusChange, initialTab }: PayrollReviewDialogProps) {
     const [localLog, setLocalLog] = useState<WeeklyLog | null>(null);
     // Approving pays money out. The last step is a deliberate one.
     const [confirmApprove, setConfirmApprove] = useState(false);
@@ -1946,7 +1948,7 @@ export function PayrollReviewDialog({ isOpen, setIsOpen, log: initialLog, techni
                         </div>
                     )}
 
-                    <Tabs defaultValue={undecidedCount > 0 ? 'discrepancy' : 'verified'} className="flex flex-col sm:flex-1 sm:min-h-0 sm:overflow-hidden">
+                    <Tabs defaultValue={initialTab ?? (undecidedCount > 0 ? 'discrepancy' : 'verified')} className="flex flex-col sm:flex-1 sm:min-h-0 sm:overflow-hidden">
                         <div className="px-4 sm:px-8 border-b border-border-sub bg-bg-secondary flex flex-col sm:flex-row sm:justify-between sm:items-center shrink-0">
                             <TabsList className="h-auto min-h-11 sm:h-12 bg-transparent p-0 gap-x-5 sm:gap-8 justify-start w-full sm:w-auto">
                                 <TabsTrigger value="verified" className="tab-trigger-payroll flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0">

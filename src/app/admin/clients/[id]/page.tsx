@@ -62,6 +62,7 @@ import { ClientLaborRatesEditor } from '@/components/client-labor-rates-editor';
 import { normalizeClientLaborRates, validateClientLaborRates, type ClientLaborRate } from '@/lib/client-labor-rates';
 import { invoiceTitle } from '@/lib/invoice-title';
 import { DEFAULT_PAYMENT_TERMS, PAYMENT_TERMS } from '@/lib/quote-deposit';
+import { displayDate } from '@/lib/display-date';
 
 const CONTACT_TYPE_LABELS: Record<string, string> = {
     main: 'Main', billing: 'Billing', site: 'Site', emergency: 'Emergency',
@@ -505,7 +506,7 @@ export default function ClientWorkspacePage() {
                                         <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-2.5 rounded-lg border border-border-sub bg-bg-secondary hover:border-brand-red/30 transition-colors mb-2 group">
                                             <div className="min-w-0">
                                                 <p className="text-[12px] font-bold text-text-primary truncate group-hover:text-brand-red transition-colors">{wo.title || wo.description}</p>
-                                                <p className="text-[11px] text-text-muted">{wo.scheduleDate} · {wo.location}</p>
+                                                <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')} · {wo.location}</p>
                                             </div>
                                             <StatusBadge kind="job" value={wo.status} className="ml-2" />
                                         </Link>
@@ -738,7 +739,7 @@ export default function ClientWorkspacePage() {
                                 <Link key={wo.id} href={`/admin/assignments/${wo.id}`} className="flex items-center justify-between p-3.5 rounded-xl border border-border-sub bg-bg-secondary hover:border-brand-red/30 transition-colors group">
                                     <div className="min-w-0">
                                         <p className="text-[12px] font-bold text-text-primary group-hover:text-brand-red transition-colors truncate">{wo.title || wo.description}</p>
-                                        <p className="text-[11px] text-text-muted">{wo.scheduleDate} · {wo.location}</p>
+                                        <p className="text-[11px] text-text-muted">{displayDate(wo.scheduleDate, 'TBD')} · {wo.location}</p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
                                         <span className="text-[12px] font-bold font-mono text-text-primary">${wo.pay}</span>

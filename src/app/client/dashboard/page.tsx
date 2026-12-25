@@ -22,7 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/page-header';
 import { StatCard } from '@/components/stat-card';
 import { StatusBadge } from '@/components/status-badge';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
 import { requestDate, formatRequestDate, requestKind, requestStanding } from '../_lib/requests';
 import { displayDate } from '@/lib/display-date';
 import {
@@ -58,7 +58,7 @@ export default function ClientDashboardPage() {
     // Projects, jobs (pool + dispatched) and sent invoices, via the shared
     // client hooks — each query is filtered the way the rules allow, so none
     // is rejected outright.
-    const { projects: myProjects, jobs: myWorkOrders } = useClientData(currentUser);
+    const { projects: myProjects, jobs: myWorkOrders, ready } = useClientData(currentUser);
     const myInvoices = useClientInvoices(currentUser);
     // Response target comes from the client's actual plan (was hard-coded by
     // plan id, with ids that didn't match the Plans page).
@@ -247,7 +247,7 @@ export default function ClientDashboardPage() {
                         <CardContent className="p-0">
                             {myProjects.length === 0 ? (
                                 <div className="p-4 pt-0">
-                                    <EmptyState compact icon={Briefcase} title="No projects yet" description="Contact Aaromach to start a new project." />
+                                    {ready ? <EmptyState compact icon={Briefcase} title="No projects yet" description="Contact Aaromach to start a new project." /> : <LoadingState label="Loading…" rows={2} />}
                                 </div>
                             ) : (
                                 <div className="divide-y divide-border-sub">
@@ -285,7 +285,7 @@ export default function ClientDashboardPage() {
                         <CardContent className="p-0">
                             {recentActivity.length === 0 ? (
                                 <div className="p-4 pt-0">
-                                    <EmptyState compact icon={Clock} title="No jobs yet" />
+                                    {ready ? <EmptyState compact icon={Clock} title="No jobs yet" /> : <LoadingState label="Loading…" rows={2} />}
                                 </div>
                             ) : (
                                 <div className="divide-y divide-border-sub">

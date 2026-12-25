@@ -9,7 +9,7 @@ import { useSessionState } from '@/hooks/use-session-state';
 import { useState, useEffect, useMemo } from 'react';
 import { db } from "@/lib/firebase";
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
-import { useClientProjects } from '@/hooks/use-client-data';
+import { useClientData } from '@/hooks/use-client-data';
 import { useDirectory } from '@/hooks/use-directory';
 import { displayDate } from '@/lib/display-date';
 import type { Project, ProjectDailyLog, Technician } from '@/lib/types';
@@ -39,7 +39,7 @@ import { cn } from '@/lib/utils';
 import { ViewToggle, useViewMode, type ViewMode } from '@/components/view-toggle';
 import { PageHeader } from '@/components/page-header';
 import { SearchField } from '@/components/search-field';
-import { EmptyState } from '@/components/empty-state';
+import { EmptyState, LoadingState } from '@/components/empty-state';
 
 export default function ClientProjectsPage() {
     return <Suspense fallback={null}><ClientProjectsContent /></Suspense>;
@@ -63,7 +63,7 @@ function ClientProjectsContent() {
         });
     }, []);
 
-    const allProjects = useClientProjects(currentUser);
+    const { projects: allProjects, ready } = useClientData(currentUser);
     const targetId = useSearchParams().get('project');
     const linkedProject = allProjects.find(p => p.id === targetId);
 
@@ -136,14 +136,15 @@ function ClientProjectsContent() {
                     </TabsTrigger>
                 </TabsList>
 
+                {!ready && <LoadingState label="Loading your projects…" rows={3} />}
                 <TabsContent value="active" className="space-y-6 mt-0">
-                    <ProjectsList projects={activeProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={activeProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
                 <TabsContent value="on-hold" className="space-y-6 mt-0">
-                    <ProjectsList projects={onHoldProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={onHoldProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
                 <TabsContent value="completed" className="space-y-6 mt-0">
-                    <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} />
+                    <ProjectsList projects={completedProjects} getProjectProgress={getProjectProgress} formatDateStr={formatDateStr} technicians={technicians} viewMode={viewMode} searching={!!searchQuery} ready={ready} />
                 </TabsContent>
             </Tabs>
             <Dialog open={!!targetId} onOpenChange={open => { if (!open) clearRecordLink('project'); }}>
@@ -158,9 +159,10 @@ function ClientProjectsContent() {
     );
 }
 
-function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, expandPhases?: boolean }) {
+function ProjectsList({ projects, getProjectProgress, formatDateStr, technicians, viewMode, searching, ready = true, expandPhases = false }: { projects: Project[], getProjectProgress: (p: Project) => number, formatDateStr: (s: string) => string, technicians: Technician[], viewMode: ViewMode, searching: boolean, ready?: boolean, expandPhases?: boolean }) {
     const router = useRouter();
     if (projects.length === 0) {
+        if (!ready) return null;
         return (
             <EmptyState icon={Briefcase} title={searching ? 'No projects match your search' : 'No projects here yet'} />
         );

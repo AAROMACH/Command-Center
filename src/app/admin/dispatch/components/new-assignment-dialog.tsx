@@ -39,6 +39,7 @@ import { ClientBillRateField } from '@/components/client-bill-rate-field';
 import { jobBillRateFromClient, type JobBillRate } from '@/lib/client-labor-rates';
 import { createDocId } from '@/lib/generateId';
 import { SLA_DEFAULTS } from '@/lib/sla';
+import { useBusy } from '@/hooks/use-busy';
 
 declare global {
   interface Window {
@@ -52,7 +53,8 @@ const MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 type NewAssignmentDialogProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  onSave: (order: WorkOrder) => void;
+  /** Return false when the save failed: the form stays open with what was typed. */
+  onSave: (order: WorkOrder) => void | boolean | Promise<void | boolean>;
 };
 
 export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignmentDialogProps) {
@@ -203,12 +205,13 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
     );
   }, [registrySearch, clients]);
 
-  const handleSave = async () => {
+  const { busy, run } = useBusy();
+  const handleSave = () => run(async () => {
     if (!formData.title || !formData.description || !formData.location || !formData.clientName) {
       toast({
         variant: "destructive",
         title: "Missing details",
-        description: "Fill in the required fields first.",
+        description: `Still needed: ${[!formData.title && 'job title', !formData.description && 'scope of work', !formData.clientName && 'client', !formData.location && 'location'].filter(Boolean).join(', ')}.`,
       });
       return;
     }
@@ -221,13 +224,14 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
         isAcknowledged: false,
         source: 'Manual',
       };
-      onSave(newOrder);
+      // Kept open when the save fails, so nothing typed is lost.
+      if ((await onSave(newOrder)) === false) return;
       setIsOpen(false);
       handleReset();
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
     }
-  };
+  });
 
   const handleReset = () => {
       setFormData({
@@ -569,8 +573,8 @@ export function NewAssignmentDialog({ isOpen, setIsOpen, onSave }: NewAssignment
 
             <DialogFooter className="bg-bg-tertiary/30 p-6 border-t border-border-default mt-4">
               <Button variant="outline" onClick={() => setIsOpen(false)} className="h-10 px-8 uppercase font-bold text-[10px] tracking-wider">Cancel</Button>
-              <Button onClick={handleSave} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
-                Create Dispatch Entry
+              <Button onClick={handleSave} disabled={busy} className="h-10 px-10 uppercase font-bold text-[10px] tracking-wider bg-brand-red hover:bg-brand-red-hover">
+                {busy ? 'Saving…' : 'Create Dispatch Entry'}
               </Button>
             </DialogFooter>
           </DialogContent>

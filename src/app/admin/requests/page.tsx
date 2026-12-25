@@ -295,6 +295,7 @@ function RequestsPageContent() {
       toast({ title: 'Request logged' });
     } catch (e: any) {
       toast({ variant: 'destructive', title: 'Save failed', description: e.message });
+      return false;
     }
   };
 
